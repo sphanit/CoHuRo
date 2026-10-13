@@ -1,0 +1,22 @@
+[
+  {
+    "key": "apartment",
+    "label": "Apartment (imported mesh)",
+    "env": { "preset": "custom", "model": { "url": "worlds/apartment.glb", "scale": 1 }, "lighting": "warm" }
+  },
+  {
+    "key": "lab",
+    "label": "Robotics lab (JSON layout)",
+    "env": {
+      "preset": "custom", "lighting": "bright", "floor": "vinyl", "walls": true, "ceiling": 3.2,
+      "walk": [[-9, -6, 9, 6], [9, -1.5, 15, 1.5]],
+      "obstacles": [
+        { "type": "desk", "x": -5, "z": -3 }, { "type": "desk", "x": -5, "z": 3 },
+        { "type": "desk", "x": 0, "z": -3 }, { "type": "desk", "x": 0, "z": 3 },
+        { "type": "shelf", "x": 5, "z": -5.3 }, { "type": "wall", "x": 4.5, "z": 2.5, "rot": 90 },
+        { "type": "plant", "x": 8.4, "z": 5.4 }, { "type": "plant", "x": -8.4, "z": 5.4 },
+        { "type": "crate", "x": 14, "z": 0.6 }
+      ]
+    }
+  }
+]

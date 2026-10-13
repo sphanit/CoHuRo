@@ -1,0 +1,1333 @@
+// Photoreal renderer: HDRI image-based lighting, HDRI sky backdrop, PBR materials, skinned humans,
+// GTAO ambient occlusion, bloom and SMAA. Reads simulator state; never writes to it.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { surfaceMaterial, worldUV, boxUV } from './materials.js';
+import { fetchBin, parseGLB } from './assets.js';
+import { CANON, PARENT, HEIGHT, frames, strideSpeed, gesture } from './motion.js';
+import { instantiate, spinWheels, modelMeta } from './urdf.js';
+import { worldObject } from './world.js';
+import { initMaterials, MAT, makeObstacle, makeRobot, makeChair } from './props.js';
+import { inRects } from './env.js';
+
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3(), _ve = new THREE.Vector3();
+const _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3(), _r5 = new THREE.Vector3(), _r6 = new THREE.Vector3();
+const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
+const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3();
+// Pedestrian skeleton (the animation library's): joints the renderer turns on top of the animation, by canonical name
+const UAL_NAMES = { Head: 'Head', Neck: 'neck_01', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r' };
+const LIB_HIP = 0.917;  // hip height (m) of the animation library's mannequin, which its clips were made for
+// What a character material is, from its name (tools/people/blender_people.py names them after their assets)
+const materialKind = m => m.name === 'skin' ? 'skin' : /^(high|low)-poly$/.test(m.name) ? 'eyes'
+  : /^(eyebrow|eyelash)/.test(m.name) ? 'brow' : m.transparent && m.map ? 'hair' : 'other';
+// Skin: light reaching a little past the shadow line, red furthest (light scattered under the skin), instead of
+// the hard falloff that makes skin look like plastic. Only the direct diffuse term changes.
+const SKIN_WRAP = 'vec3( 0.5, 0.24, 0.16 )';
+const LEATHER = /^shoes0[134]$/;  // MakeHuman's leather shoes and boots (the others are trainers)
+// Clothing colours: each person gets their own (sRGB), keeping the garment's shading, weave and folds; some keep
+// the outfit's own. A top and bottom of the same colour (a suit) stay matched.
+const CLOTH = {
+  top: [0xe8e6e1, 0xd9cfb8, 0x8d8f93, 0x3a3c40, 0x1c1c1e, 0x1f2a44, 0x2f4f9e, 0x7fa6c9, 0x1f6f73, 0x2e5136, 0x5c6136,
+    0xc9a13b, 0xb5583c, 0xa82a2a, 0x6b1f2c, 0xd99aa6, 0x9b8fbf, 0x6a4a33, 0xb3a27a],
+  bottom: [0x1e1e20, 0x37393d, 0x6e7075, 0x1f2740, 0x8f7d58, 0x55583a, 0x5a4030, 0x2a3a5a, 0x4d6d96],  // nothing skin-like
+  suit: [0x1c1c1e, 0x2e3034, 0x1c2338, 0x50535a, 0x4a3a2c, 0xa89a7c],
+};
+const CLOTH_KEEP = [0.25, 0.35, 0.5];  // chance of keeping the outfit's colour: main top, bottom, second top
+// Recolours the pixels of a garment that are close to its own main colour (clothRef, linear), so prints, piping,
+// buttons and a white shirt under a jacket keep theirs. clothSlot: 0 main top, 1 bottom, 2 second top, 3 none.
+const CLOTH_GLSL = `
+  int cs = int( vClothSlot + 0.5 );
+  if ( cs < 3 ) {
+    vec4 cc = cs == 0 ? clothCol[ 0 ] : cs == 1 ? clothCol[ 1 ] : clothCol[ 2 ];
+    vec3 cr = cs == 0 ? clothRef[ 0 ] : cs == 1 ? clothRef[ 1 ] : clothRef[ 2 ];
+    const vec3 LW = vec3( 0.2126, 0.7152, 0.0722 );
+    float L = max( dot( diffuseColor.rgb, LW ), 1e-4 ), L0 = max( dot( cr, LW ), 1e-4 );
+    vec2 o = vec2( diffuseColor.r - diffuseColor.b, diffuseColor.g - 0.5 * ( diffuseColor.r + diffuseColor.b ) ) / L;
+    vec2 o0 = vec2( cr.r - cr.b, cr.g - 0.5 * ( cr.r + cr.b ) ) / L0;
+    float sat = length( o ), sat0 = length( o0 );
+    float hue = sat * sat0 > 1e-4 ? 1.0 - dot( o, o0 ) / ( sat * sat0 ) : 0.0;
+    float d = 0.35 * abs( log2( L / L0 ) ) + 0.6 * hue * min( sat, sat0 ) + 0.3 * abs( sat - sat0 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, min( cc.rgb * ( L / L0 ), vec3( 1.0 ) ), cc.a * ( 1.0 - smoothstep( 0.55, 1.1, d ) ) );
+  }`;
+function clothMaterial(base, col) {
+  const m = base.clone(), ref = base.userData.cloth.ref;
+  m.onBeforeCompile = sh => {
+    sh.uniforms.clothCol = { value: col }; sh.uniforms.clothRef = { value: ref };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float clothSlot;\nvarying float vClothSlot;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClothSlot = clothSlot;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 clothCol[ 3 ];\nuniform vec3 clothRef[ 3 ];\nvarying float vClothSlot;')
+      .replace('#include <map_fragment>', '#include <map_fragment>' + CLOTH_GLSL);
+  };
+  m.customProgramCacheKey = () => 'cloth';
+  return m;
+}
+const srgbToLinear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// Sitting: the hips go this far behind the middle of the seat (m), so the back is near the backrest.
+const SIT_BACK = 0.05;
+const closestOnSeg = (p, a, b) => { const ab = _s3.subVectors(b, a), t = clamp(_s4.subVectors(p, a).dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1); return new THREE.Vector3().copy(a).addScaledVector(ab, t); };
+const segDist = (p, a, b) => closestOnSeg(p, a, b).distanceTo(p);
+// Is a point (sitter's frame) over the desk or table in front of them (seat.front), within `pad` of its edge?
+const overSurface = (F, p, pad) => F.round ? Math.hypot(p.x, p.z - F.edge - F.round) < F.round + pad : p.z > F.edge - pad && p.z < F.edge + F.depth;
+// Orthonormal frame (as a rotation matrix) with x along `dir` and y towards `ref`, or towards `alt` when `ref` is
+// (nearly) parallel to `dir`.
+function frame(m, dir, ref, alt) {
+  const x = _s1.copy(dir).normalize(), y = _s2.copy(ref).addScaledVector(x, -x.dot(ref));
+  if (y.lengthSq() < 1e-3) y.copy(alt).addScaledVector(x, -x.dot(alt));
+  y.normalize();
+  return m.makeBasis(x, y, _s3.crossVectors(x, y));
+}
+// A cardboard box (0.42 x 0.3 x 0.32 m) with a strip of tape.
+const CARDBOARD = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.85 }), TAPE = new THREE.MeshStandardMaterial({ color: 0xd9c9a3, roughness: 0.5 });
+function makeBox() {
+  const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.32), CARDBOARD), t = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.302, 0.322), TAPE);
+  b.castShadow = t.castShadow = true; g.add(b, t); return g;
+}
+// A rollator: four wheels, a seat, and two grips at gripY (m); it faces +z with the grips at its back.
+const FRAME = new THREE.MeshStandardMaterial({ color: 0x7a1d28, metalness: 0.6, roughness: 0.35 });
+function makeWalker(gripY) {
+  const g = new THREE.Group(), s = gripY / 0.86, wheels = [];
+  const tube = (a, b, r = 0.013, m = FRAME) => {
+    const A = new THREE.Vector3(...a).multiplyScalar(s), B = new THREE.Vector3(...b).multiplyScalar(s), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 8), m);
+    c.position.copy(A).add(B).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); c.castShadow = true; g.add(c);
+  };
+  for (const sg of [-1, 1]) {
+    tube([sg * 0.23, 0.86, -0.15], [sg * 0.25, 0.1, -0.2]);                 // back leg
+    tube([sg * 0.23, 0.8, -0.1], [sg * 0.24, 0.1, 0.3]);                    // front leg
+    tube([sg * 0.23, 0.86, -0.19], [sg * 0.23, 0.86, -0.06], 0.019, MAT.black);  // grip
+    for (const z of [-0.2, 0.3]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * s, 0.09 * s, 0.035 * s, 16).rotateZ(Math.PI / 2), MAT.black);
+      const p = new THREE.Group(); p.position.set(sg * 0.25 * s, 0.09 * s, z * s); w.castShadow = true; p.add(w); g.add(p); wheels.push(w);
+    }
+  }
+  tube([-0.24, 0.55, -0.17], [0.24, 0.55, -0.17]);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44 * s, 0.025 * s, 0.24 * s), MAT.black); seat.position.set(0, 0.56 * s, 0.05 * s); seat.castShadow = true; g.add(seat);
+  g.userData.wheels = wheels; g.userData.s = s;
+  return g;
+}
+
+function skinShader(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',
+    THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+      `vec3 wrapped = saturate( ( vec3( dot( geometryNormal, directLight.direction ) ) + ${SKIN_WRAP} ) / ( 1.0 + ${SKIN_WRAP} ) );
+      reflectedLight.directDiffuse += wrapped * directLight.color * BRDF_Lambert( material.diffuseColor );`));
+}
+const HDRI = { day: 'royal_esplanade', sunset: 'venice_sunset', overcast: 'pedestrian_overpass', night: 'moonless_golf' };
+const OUTDOOR = {
+  day: { sun: 3.2, sunColor: 0xfff3e2, exposure: 0.85, fog: 0xc9d6e2, hemi: 0.25 },
+  sunset: { sun: 2.4, sunColor: 0xffb070, exposure: 0.95, fog: 0xd9b89a, hemi: 0.2 },
+  overcast: { sun: 0.6, sunColor: 0xe8eef5, exposure: 1.1, fog: 0xbfc6cc, hemi: 0.5 },
+  night: { sun: 0.05, sunColor: 0x8fa6ff, exposure: 1.05, fog: 0x0b0e14, hemi: 0.03, lamps: true },
+};
+const INDOOR = {
+  bright: { color: 0xf4f7ff, key: 1.1, point: 5, exposure: 0.62 },
+  warm: { color: 0xffd6a5, key: 0.9, point: 5, exposure: 0.55 },
+  dim: { color: 0xffc58a, key: 0.35, point: 3, exposure: 0.42 },
+};
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
+
+// boundary segments of a union of axis-aligned rectangles (coordinate compression)
+export function boundary(walk) {
+  const xs = [...new Set(walk.flatMap(r => [r[0], r[2]]))].sort((a, b) => a - b);
+  const zs = [...new Set(walk.flatMap(r => [r[1], r[3]]))].sort((a, b) => a - b);
+  const W = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < zs.length - 1 && inRects(walk, (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2);
+  const segs = [];
+  for (let j = 0; j < zs.length; j++) {
+    let run = null;
+    for (let i = 0; i < xs.length - 1; i++) {
+      const a = W(i, j - 1), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
+      if (side && run && run.side === side && run.b === xs[i]) run.b = xs[i + 1];
+      else { if (run) segs.push(run); run = side ? { o: 'h', c: zs[j], a: xs[i], b: xs[i + 1], side } : null; }
+    }
+    if (run) segs.push(run);
+  }
+  for (let i = 0; i < xs.length; i++) {
+    let run = null;
+    for (let j = 0; j < zs.length - 1; j++) {
+      const a = W(i - 1, j), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
+      if (side && run && run.side === side && run.b === zs[j]) run.b = zs[j + 1];
+      else { if (run) segs.push(run); run = side ? { o: 'v', c: xs[i], a: zs[j], b: zs[j + 1], side } : null; }
+    }
+    if (run) segs.push(run);
+  }
+  return segs;
+}
+
+export class Renderer {
+  constructor(canvas, assets = 'assets/') {
+    this.assets = assets;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 600);
+    this.camera.position.set(-14, 13, 18);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.49; this.controls.minDistance = 1.5; this.controls.maxDistance = 90;
+    this.pmrem = new THREE.PMREMGenerator(r);
+    this.world = new THREE.Group(); this.scene.add(this.world);
+    this.dyn = new THREE.Group(); this.scene.add(this.dyn);
+    this.overlay = new THREE.Group(); this.scene.add(this.overlay);
+    this.avatars = new Map(); this.robotMeshes = new Map();
+    this.hdrCache = {}; this.quality = 'medium'; this.camMode = 'orbit'; this.selected = null;
+    this.show = { space: true, paths: true, trails: false, regions: true, groups: true };
+    this.clock = new THREE.Clock();
+    initMaterials(assets);
+    this._initLights(); this._initComposer(); this._initOverlayAssets();
+  }
+
+  _initLights() {
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
+    this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.02; this.sun.shadow.radius = 3;
+    this.scene.add(this.sun, this.sun.target);
+    this.hemi = new THREE.HemisphereLight(0xdde8ff, 0x5a5048, 0.3); this.scene.add(this.hemi);
+  }
+
+  _initComposer() {
+    const r = this.renderer;
+    this.composer = new EffectComposer(r);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.gtao = new GTAOPass(this.scene, this.camera, 2, 2);
+    this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 12 });
+    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    this.gtao.blendIntensity = 0.85;
+    // cut-outs (hair cards) and transparent overlays are left out of the occlusion pass, which would see whole cards
+    this.gtao.overrideVisibility = function () {
+      this.scene.traverse(o => { this._visibilityCache.set(o, o.visible); if (o.isPoints || o.isLine || o.material?.alphaTest > 0 || o.material?.transparent) o.visible = false; });
+    };
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.25, 0.5, 0.92);
+    this.smaa = new SMAAPass(2, 2);
+    this.output = new OutputPass();
+    for (const p of [this.renderPass, this.gtao, this.bloom, this.output, this.smaa]) this.composer.addPass(p);
+  }
+
+  setQuality(q) {
+    this.quality = q;
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 2) : q === 'medium' ? Math.min(dpr, 1.5) : 1);
+    this.gtao.enabled = q !== 'low';
+    this.bloom.enabled = q !== 'low';
+    if (q === 'high') this.gtao.updateGtaoMaterial({ samples: 16 }); else this.gtao.updateGtaoMaterial({ samples: 8 });
+    const sz = q === 'high' ? 4096 : q === 'medium' ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    this.resize(this.w || 2, this.h || 2);
+  }
+
+  resize(w, h) {
+    this.w = w; this.h = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    const pr = this.renderer.getPixelRatio();
+    this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
+  }
+
+  // ---------- assets ----------
+  // Pedestrians: MakeHuman characters (CC0 assets, generated by tools/people/) in assets/people/, all on the
+  // skeleton of the Universal Animation Library (Quaternius, CC0), walking with its clips (assets/anim/ual.glb) and
+  // standing, talking, jogging and running with this project's own (assets/anim/stand_run.glb). Gestures, looking at robots and holding a phone are laid over them
+  // procedurally (motion.js), which also animates everyone when the clips are missing. Extra characters listed in
+  // assets/humans/index.json (Mixamo-rigged glTF) use the procedural clips.
+  async loadHumans(onProgress) {
+    const json = async u => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : []; } catch { return []; } };
+    // clips: the library's walks and this project's own standing, talking and running (tools/people/make_clips.py);
+    // a clip in the second file replaces one of the same name in the first
+    const libs = [];
+    for (const f of ['ual.glb', 'stand_run.glb']) {
+      try { libs.push(await parseGLB(await fetchBin(this.assets + 'anim/' + f))); }
+      catch (e) { this.onWarn?.(`Animation clips ${f} not loaded (${e.message}); using the built-in procedural clips instead.`); }
+    }
+    const people = await json(this.assets + 'people/index.json'), extra = await json(this.assets + 'humans/index.json');
+    const list = [...(Array.isArray(people) ? people : []).filter(it => it?.file).map(it => ({ ...it, dir: 'people/' })),
+      ...(Array.isArray(extra) ? extra : []).filter(it => it?.file).map(it => ({ ...it, dir: 'humans/', extra: true }))];
+    let done = 0;
+    const loaded = await Promise.all(list.map(async it => {
+      try { return { it, g: await parseGLB(await fetchBin(this.assets + it.dir + it.file)) }; }
+      catch (e) { this.onWarn?.(`Character ${it.file} not loaded: ${e.message}`); return null; }
+      finally { onProgress?.(++done / list.length); }
+    }));
+    this.walkSpeed = strideSpeed('walk'); this.runSpeed = strideSpeed('run');
+    this.bodies = { man: [], woman: [], mannequin: [], child: [], elder: [] }; this.bases = {}; this.extraModels = [];
+    for (const x of loaded) {
+      if (!x) continue;
+      try {
+        if (x.it.extra) {
+          const key = 'h_' + x.it.file.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          this.bases[key] = this._prepBody(x.g.scene); this.extraModels.push({ key, label: x.it.label || x.it.file });
+        } else { const b = this._prepPerson(x.g.scene, x.it, libs); for (const c of [].concat(x.it.category)) (this.bodies[c] ||= []).push(b); }
+      } catch (e) { this.onWarn?.(`Character ${x.it.file} not used: ${e.message}`); }
+    }
+    if (!this.bodies.man.length && !this.bodies.woman.length) throw new Error('no pedestrian characters could be loaded (assets/people)');
+    for (const c of ['man', 'woman']) if (!this.bodies[c].length) this.bodies[c] = this.bodies[c === 'man' ? 'woman' : 'man'];
+    for (const c of ['child', 'elder']) if (!this.bodies[c].length) this.bodies[c] = [...this.bodies.man, ...this.bodies.woman];
+    if (!this.bodies.mannequin.length) this.bodies.mannequin = this.bodies.man;
+  }
+
+  // A character on the animation library's skeleton (its bones and rest rotations, see tools/people/fit_skeleton.py),
+  // so the library's clips apply as they are. Only the hips' height is scaled to the
+  // character's legs; the other bones keep the character's lengths (any translation tracks are dropped).
+  _prepPerson(scene, it, libs) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene, true);
+    const body = scene.getObjectByName('Human'), height = body ? new THREE.Box3().setFromObject(body, true).max.y - box.min.y : box.max.y - box.min.y;  // stature without the hair
+    const pelvis = scene.getObjectByName('pelvis');
+    if (!pelvis) throw new Error('no pelvis bone (characters come from tools/people)');
+    const k = pelvis.getWorldPosition(new THREE.Vector3()).y / LIB_HIP;
+    const bones = new Set(); scene.traverse(o => { if (o.isBone) bones.add(o.name); if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    this._prepMaterials(scene, pelvis.getWorldPosition(new THREE.Vector3()).y);
+    const fit = clip => new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.flatMap(t => {
+      const [node, prop] = t.name.split('.');
+      if (!bones.has(node)) return [];
+      if (prop === 'quaternion') return [t];
+      if (prop !== 'position' || node !== 'pelvis') return [];
+      const c = t.clone(); for (let i = 0; i < c.values.length; i++) c.values[i] *= k; return [c];
+    }));
+    // procedural clips, baked on a copy of the skeleton
+    const copy = SkeletonUtils.clone(scene), T = this._restInfo(copy, this._rig(copy), height), s = height / HEIGHT;
+    const clips = { run: this._bakeMotion('run', T) };
+    let walkSpeed = this.walkSpeed * s;
+    // clips by name: walk, walk_formal (library), idle, talk, run, run_fast (own), each with its ground speed
+    const by = {}, speed = {};
+    for (const lib of libs) lib.animations.forEach((c, i) => { by[c.name] = c; speed[c.name] = lib.parser?.json?.animations?.[i]?.extras?.speed || 0; });
+    let runSpeed = this.runSpeed * s, fastSpeed = 0;
+    if (by.idle && by.walk) {
+      Object.assign(clips, { idle: fit(by.idle), walk: fit(it.formal && by.walk_formal ? by.walk_formal : by.walk) });
+      if (by.talk) clips.talk = fit(by.talk);
+      if (by.run && speed.run) { clips.run = fit(by.run); runSpeed = speed.run * k; }
+      if (by.sit) clips.sit = fit(by.sit);
+      if (by.sit_talk) clips.sitTalk = fit(by.sit_talk);
+      if (by.run_fast && speed.run_fast) { clips.fast = fit(by.run_fast); fastSpeed = speed.run_fast * k; }
+      walkSpeed = speed.walk * k;
+    } else Object.assign(clips, { idle: this._bakeMotion('idle', T), walk: this._bakeMotion('walk', T) });
+    return { scene, category: it.category, file: it.file, clips, names: UAL_NAMES, height, minY: box.min.y, yawOff: 0, walkSpeed, runSpeed, fastSpeed };
+  }
+
+  // Shading of the MakeHuman materials: soft skin (skinShader); hair drawn as a depth-writing cut-out plus a blended
+  // copy for its soft edges (blended hair cards alone sort wrongly and show through each other); opaque eyes.
+  _prepMaterials(scene, hipY) {
+    const hair = [];
+    scene.traverse(o => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      const m = o.material, kind = materialKind(m);
+      if (kind === 'skin') { m.onBeforeCompile = skinShader; m.customProgramCacheKey = () => 'skin'; }
+      else if (kind === 'eyes') Object.assign(m, { transparent: false, depthWrite: true, alphaTest: 0.5 });
+      else if (kind === 'hair' && o.isSkinnedMesh) { m.roughness = 0.55; hair.push(o); }  // a little sheen
+      else if (kind === 'other' && LEATHER.test(m.name)) m.roughness = 0.4;
+      else if (kind === 'other' && m.map?.image && !/^(shoes|fedora)/.test(m.name)) this._clothSlots(o, hipY);  // hats and shoes keep theirs
+    });
+    for (const o of hair) {
+      const edge = new THREE.SkinnedMesh(o.geometry, Object.assign(o.material.clone(), { transparent: true, depthWrite: false, alphaTest: 0 }));
+      Object.assign(o.material, { transparent: false, depthWrite: true, alphaTest: 0.5 });
+      edge.name = o.name + '_edge'; edge.position.copy(o.position); edge.quaternion.copy(o.quaternion); edge.scale.copy(o.scale);
+      edge.bind(o.skeleton, o.bindMatrix); edge.userData.hairEdge = true; edge.receiveShadow = true; edge.frustumCulled = false;
+      o.parent.add(edge);
+    }
+  }
+
+  // Which garment each vertex of a clothing mesh belongs to (attribute clothSlot), and each garment's main colour
+  // (material.userData.cloth). Garments are made of the mesh's separate pieces: the largest above the hips is the
+  // main top, and other pieces above of the same fabric (lapels, cuffs) go with it; pieces of another fabric are a
+  // second top (a shirt under a jacket). Below the hips likewise for the bottom, whose other fabrics (a belt) keep
+  // their colours, as do small pieces (buttons) and pieces from legs to chest (overalls, a shirt sewn to jeans).
+  _clothSlots(mesh, hipY) {
+    const g = mesh.geometry, pos = g.attributes.position, uv = g.attributes.uv, idx = g.index, n = pos.count;
+    if (!idx || !uv) return;
+    const parent = new Int32Array(n).map((_, i) => i);
+    const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); };
+    const at = new Map();  // the mesh is split at texture seams: rejoin vertices that share a position
+    for (let i = 0; i < n; i++) {
+      const key = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+      const j = at.get(key); if (j === undefined) at.set(key, i); else join(i, j);
+    }
+    for (let t = 0; t < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
+    const pieces = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(i), y = pos.getY(i);
+      let p = pieces.get(r); if (!p) pieces.set(r, p = { y: 0, lo: y, hi: y, verts: [] });
+      p.y += y; p.lo = Math.min(p.lo, y); p.hi = Math.max(p.hi, y); p.verts.push(i);
+    }
+    // colours: the median of the texture under a set of vertices (linear)
+    const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(mesh.material.map.image, 0, 0, S, S);
+    const px = cx.getImageData(0, 0, S, S).data;
+    const texel = i => 4 * (Math.min(S - 1, Math.max(0, Math.floor(uv.getY(i) * S))) * S + Math.min(S - 1, Math.max(0, Math.floor(uv.getX(i) * S))));
+    const colourOf = verts => {
+      const at = verts.map(texel), med = c => { const a = at.map(j => px[j + c]).sort((x, y) => x - y); return srgbToLinear(a[a.length >> 1]); };
+      return new THREE.Vector3(med(0), med(1), med(2));
+    };
+    const lum = c => Math.max(1e-4, 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z);
+    const alike = (a, b) => Math.abs(Math.log2(lum(a) / lum(b))) < 0.6 && a.clone().divideScalar(lum(a)).distanceTo(b.clone().divideScalar(lum(b))) < 0.35;
+    const tops = [], bottoms = [];
+    for (const p of pieces.values()) {
+      if (p.verts.length < 0.03 * n || (p.hi > hipY + 0.25 && p.lo < hipY - 0.25)) continue;
+      p.ref = colourOf(p.verts);
+      (p.y / p.verts.length > hipY ? tops : bottoms).push(p);
+    }
+    if (!tops.length && !bottoms.length) return;
+    const slot = new Float32Array(n).fill(3), mark = (p, k) => { for (const v of p.verts) slot[v] = k; };
+    for (const [list, main, other] of [[tops, 0, 2], [bottoms, 1, 3]]) {
+      list.sort((a, b) => b.verts.length - a.verts.length);
+      list.forEach((p, i) => mark(p, i === 0 || alike(p.ref, list[0].ref) ? main : other));
+    }
+    g.setAttribute('clothSlot', new THREE.BufferAttribute(slot, 1));
+    const members = [[], [], []];
+    for (let i = 0; i < n; i++) if (slot[i] < 3) members[slot[i]].push(i);
+    const ref = members.map(m => m.length ? colourOf(m) : new THREE.Vector3(0.5, 0.5, 0.5));
+    // a top and bottom of about the same colour are a set (a suit)
+    mesh.material.userData.cloth = { ref, matched: members[0].length > 0 && members[1].length > 0 && alike(ref[0], ref[1]) };
+  }
+
+  // Skeleton of a body, keyed by canonical (Mixamo) joint name. Understands Mixamo names, with or without the
+  // mixamorig prefix (glTF loading strips the ':' so mixamorig:Hips arrives as mixamorigHips), and the
+  // Unreal-style names of the animation library's skeleton.
+  _rig(root) {
+    const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
+    const Q = { pelvis: 'Hips', spine_01: 'Spine', spine_02: 'Spine1', spine_03: 'Spine2', neck_01: 'Neck', Head: 'Head' };
+    for (const [s, S] of [['l', 'Left'], ['r', 'Right']]) Object.assign(Q, {
+      ['clavicle_' + s]: S + 'Shoulder', ['upperarm_' + s]: S + 'Arm', ['lowerarm_' + s]: S + 'ForeArm', ['hand_' + s]: S + 'Hand',
+      ['middle_01_' + s]: S + 'HandMiddle1', ['thigh_' + s]: S + 'UpLeg', ['calf_' + s]: S + 'Leg', ['foot_' + s]: S + 'Foot', ['ball_' + s]: S + 'ToeBase',
+    });
+    const B = new Map();
+    for (const b of bones) {
+      const n = b.name.replace(/^mixamorig\d*/, '');
+      const c = CANON[n] ? n : Q[n];
+      if (c && !B.has(c)) B.set(c, b);
+    }
+    for (const need of ['Hips', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftArm', 'RightArm'])
+      if (!B.has(need)) throw new Error(`no ${need} bone (needs a Mixamo-rigged humanoid)`);
+    return B;
+  }
+
+  _prepBody(scene) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene, true);
+    const B = this._rig(scene), T = this._restInfo(scene, B, box.max.y - box.min.y);
+    const clips = {};
+    for (const k of ['idle', 'walk', 'run']) clips[k] = this._bakeMotion(k, T);
+    const names = Object.fromEntries([...B].map(([c, b]) => [c, b.name]));
+    return { scene, category: 'extra', clips, names, height: T.height, minY: box.min.y, yawOff: 0, walkSpeed: this.walkSpeed, runSpeed: this.runSpeed };
+  }
+
+  // Bends the body's rest pose into the canonical T-pose (each limb pointing the way the canonical one does) and
+  // records rest-pose world rotations and positions. Retargeting then applies the canonical rotation deltas.
+  _restInfo(root, B, height) {
+    root.updateMatrixWorld(true);
+    const wp = o => o.getWorldPosition(new THREE.Vector3()), wq = o => o.getWorldQuaternion(new THREE.Quaternion());
+    const next = c => { for (let k = Object.keys(PARENT).filter(x => PARENT[x] === c); k.length; k = k.flatMap(x => Object.keys(PARENT).filter(y => PARENT[y] === x))) { const m = k.find(x => B.has(x)); if (m) return m; } return null; };
+    for (const b of Object.keys(CANON)) {
+      const c = /Shoulder|Arm|Hand|Leg|Foot|Hips|Spine|Neck/.test(b) ? next(b) : null;
+      const tb = B.get(b), tc = c && B.get(c);
+      if (!tb || !tc) continue;
+      const ds = new THREE.Vector3(...CANON[c]).sub(new THREE.Vector3(...CANON[b])).normalize();
+      const dt = wp(tc).sub(wp(tb));
+      if (dt.lengthSq() < 1e-12) continue; dt.normalize();
+      const nq = new THREE.Quaternion().setFromUnitVectors(dt, ds).multiply(wq(tb)), pq = wq(tb.parent).invert();
+      tb.quaternion.copy(pq.multiply(nq)); tb.updateMatrixWorld(true);
+    }
+    const rot = new Map(), pos = new Map();
+    for (const [k, b] of B) { rot.set(k, wq(b)); pos.set(k, wp(b)); }
+    return { root, B, rot, pos, height, hipsPos: wp(B.get('Hips')) };
+  }
+
+  // Bakes a canonical clip (motion.js) onto a body: world-rotation deltas become local bone rotations, and the hips
+  // follow the canonical hips offset scaled to the body's height.
+  _bakeMotion(name, T) {
+    const F = frames(name), n = F.frames.length, k = T.height / HEIGHT;
+    const all = []; T.root.traverse(o => { if (o.isBone) all.push(o); });
+    const rest = new Map(all.map(b => [b, [b.quaternion.clone(), b.position.clone()]]));
+    const canon = new Map([...T.B].map(([c, b]) => [b, c]));
+    const hips = T.B.get('Hips');
+    const qv = new Map([...T.B.values()].map(b => [b, new Float32Array(n * 4)])), hv = new Float32Array(n * 3);
+    const q = new THREE.Quaternion(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const f = F.frames[i];
+      for (const b of all) { const [rq, rp] = rest.get(b); b.quaternion.copy(rq); b.position.copy(rp); }
+      T.root.updateMatrixWorld(true);
+      for (const b of all) {  // parents before children
+        const c = canon.get(b);
+        if (c) {
+          b.parent.getWorldQuaternion(q);
+          b.quaternion.copy(q.invert().multiply(f.W[c].clone().multiply(T.rot.get(c))));
+          if (b === hips) b.position.copy(b.parent.worldToLocal(v.copy(T.hipsPos).addScaledVector(f.hips, k)));
+        }
+        b.updateWorldMatrix(false, false);
+      }
+      for (const [b, arr] of qv) b.quaternion.toArray(arr, i * 4);
+      hips.position.toArray(hv, i * 3);
+    }
+    for (const b of all) { const [rq, rp] = rest.get(b); b.quaternion.copy(rq); b.position.copy(rp); }
+    T.root.updateMatrixWorld(true);
+    const times = Float32Array.from(F.times);
+    const tracks = [...qv].map(([b, arr]) => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, arr));
+    tracks.push(new THREE.VectorKeyframeTrack(hips.name + '.position', times, hv));
+    return new THREE.AnimationClip(name, F.duration, tracks);
+  }
+
+  async _hdr(name) {
+    if (this.hdrCache[name]) return this.hdrCache[name];
+    // Half floats: 32-bit float textures render black on GPUs without float filtering (many laptops and phones).
+    const L = new RGBELoader(); L.setDataType(THREE.HalfFloatType);
+    const d = L.parse(await fetchBin(this.assets + name + '.hdr'));
+    const t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, d.type);
+    t.colorSpace = THREE.LinearSRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = true; t.needsUpdate = true;
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    // brightest region gives the sun direction
+    const { data, width: W, height: H } = t.image; let best = -1, bi = 0, bj = 0;
+    const f = THREE.DataUtils.fromHalfFloat;
+    for (let j = 0; j < H / 2; j++) for (let i = 0; i < W; i += 2) { const k = (j * W + i) * 4, l = f(data[k]) * 0.2126 + f(data[k + 1]) * 0.7152 + f(data[k + 2]) * 0.0722; if (l > best) { best = l; bi = i; bj = j; } }
+    const u = (bi + 0.5) / W, v = 1 - (bj + 0.5) / H, phi = (u - 0.5) * Math.PI * 2, lat = (v - 0.5) * Math.PI;
+    const sunDir = new THREE.Vector3(Math.cos(phi) * Math.cos(lat), Math.sin(lat), Math.sin(phi) * Math.cos(lat)).normalize();
+    if (sunDir.y < 0.25) { sunDir.y = 0.25; sunDir.normalize(); }
+    const env = this.pmrem.fromEquirectangular(t).texture;
+    return (this.hdrCache[name] = { tex: t, env, sunDir });
+  }
+
+  // ---------- environment ----------
+  _clearWorld() {
+    this.world.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    this.world.clear(); this.lamps = []; this.cut = []; this.cutHide = []; this.cutaway = true;
+  }
+
+  async setWorld(env) {
+    this._clearWorld(); this._cutState = null;
+    this.env = env;
+    const [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ext = Math.max(x1 - x0, z1 - z0);
+    const night = env.outdoor && env.lighting === 'night';
+    // floor
+    const floorMat = surfaceMaterial(env.floor, this.assets, env.floor === 'wood' ? { color: 0xd9b48c, roughness: 0.55 } : {});
+    const size = floorMat.userData.size || 2;
+    const model = env.dressing?.model;
+    if (model) {
+      try { this.world.add(await worldObject(model)); }
+      catch (e) { this.onWarn?.(`World mesh not loaded: ${e.message}`); }
+      const slab = new THREE.Mesh(new THREE.PlaneGeometry(ext + 200, ext + 200).rotateX(-Math.PI / 2).translate(cx, -0.03, cz), new THREE.MeshStandardMaterial({ color: env.outdoor ? 0x6b6d70 : 0x1d2024, roughness: 1 }));
+      slab.receiveShadow = true; this.world.add(slab);
+    } else if (env.outdoor) {
+      const g = worldUV(new THREE.PlaneGeometry(x1 - x0 + 5, z1 - z0 + 5).rotateX(-Math.PI / 2).translate(cx, 0, cz), size);
+      const f = new THREE.Mesh(g, floorMat); f.receiveShadow = true; this.world.add(f);
+    } else {
+      for (const r of env.walk) {
+        const g = worldUV(new THREE.PlaneGeometry(r[2] - r[0], r[3] - r[1]).rotateX(-Math.PI / 2).translate((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2), size);
+        const f = new THREE.Mesh(g, floorMat); f.receiveShadow = true; this.world.add(f);
+      }
+      const slab = new THREE.Mesh(new THREE.PlaneGeometry(ext + 200, ext + 200).rotateX(-Math.PI / 2).translate(cx, -0.02, cz), new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 1 }));
+      slab.receiveShadow = true; this.world.add(slab);
+    }
+    if (!model || env.dressing.walls) this._walls(env);
+    if (!model) { if (!env.outdoor) this._ceiling(env); else this._city(env); }
+    this._dressing(env);
+    for (const o of env.obstacles) {
+      const m = makeObstacle(o, night); this.world.add(m);
+      if (o.type === 'lamp') this.lamps.push(m);
+    }
+    await this._lighting(env);
+    this._frameCamera(env);
+  }
+
+  _walls(env) {
+    const segs = boundary(env.walk), out = env.outdoor;
+    const H = out ? 0.16 : env.ceiling, t = out ? 0.35 : 0.25;
+    const wallMat = out ? MAT.granite : env.preset === 'warehouse' ? surfaceMaterial('corrugated', this.assets, { color: 0xc9d0d6, metalness: 0.5 })
+      : surfaceMaterial(env.preset === 'station' ? 'plasterCool' : 'plaster', this.assets);
+    const base = new THREE.MeshStandardMaterial({ color: env.preset === 'station' ? 0x6d6a66 : 0x3b3936, roughness: 0.5 });
+    const posts = new Set();
+    for (const s of segs) {
+      const L = s.b - s.a, mid = (s.a + s.b) / 2;
+      const geo = boxUV(s.o === 'h' ? L : t, H, s.o === 'h' ? t : L, 3).translate(0, H / 2, 0);
+      const m = new THREE.Mesh(geo, wallMat); m.castShadow = !out; m.receiveShadow = true;
+      if (s.o === 'h') m.position.set(mid, 0, s.c + s.side * t / 2); else m.position.set(s.c + s.side * t / 2, 0, mid);
+      this.world.add(m); if (!out) this.cut.push(m);
+      if (!out) {
+        const bb = new THREE.Mesh(new THREE.BoxGeometry(s.o === 'h' ? L : 0.02, 0.1, s.o === 'h' ? 0.02 : L), base);
+        if (s.o === 'h') bb.position.set(mid, 0.05, s.c - s.side * 0.01); else bb.position.set(s.c - s.side * 0.01, 0.05, mid);
+        this.world.add(bb);
+      } else {
+        for (let p = s.a + 1.5; p < s.b - 1; p += 3) {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 14), MAT.darkMetal); b.castShadow = true;
+          if (s.o === 'h') b.position.set(p, 0.45, s.c + s.side * 0.17); else b.position.set(s.c + s.side * 0.17, 0.45, p);
+          this.world.add(b);
+        }
+      }
+      // corner posts on convex corners
+      for (const end of [s.a, s.b]) {
+        const dir = end === s.a ? -1 : 1;
+        const px = s.o === 'h' ? end + dir * 0.05 : s.c + s.side * 0.05, pz = s.o === 'h' ? s.c + s.side * 0.05 : end + dir * 0.05;
+        if (inRects(env.walk, px, pz)) continue;
+        const cxp = s.o === 'h' ? end + dir * t / 2 : s.c + s.side * t / 2, czp = s.o === 'h' ? s.c + s.side * t / 2 : end + dir * t / 2;
+        const key = cxp.toFixed(2) + ',' + czp.toFixed(2); if (posts.has(key)) continue; posts.add(key);
+        const c = new THREE.Mesh(new THREE.BoxGeometry(t, H, t).translate(0, H / 2, 0), wallMat); c.position.set(cxp, 0, czp); c.castShadow = !out; c.receiveShadow = true; this.world.add(c); if (!out) this.cut.push(c);
+      }
+      // doors along corridor walls
+      if (!out && env.dressing.doors && L > 5) {
+        for (let p = s.a + 3; p < s.b - 2; p += 6.5) {
+          const door = new THREE.Group();
+          const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.1, 0.05), MAT.woodDark); leaf.position.y = 1.05; leaf.castShadow = true; door.add(leaf);
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.03), MAT.offwhite); fr.position.set(0, 1.1, -0.012); door.add(fr);
+          const hd = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), MAT.steel); hd.position.set(0.38, 1.0, 0.04); door.add(hd);
+          if (s.o === 'h') { door.position.set(p, 0, s.c - s.side * 0.01); door.rotation.y = s.side > 0 ? Math.PI : 0; }
+          else { door.position.set(s.c - s.side * 0.01, 0, p); door.rotation.y = s.side > 0 ? -Math.PI / 2 : Math.PI / 2; }
+          this.world.add(door); this.cutHide.push(door);
+        }
+      }
+    }
+    if (env.dressing.doorFrame) {
+      const { x, w } = env.dressing.doorFrame, Hc = env.ceiling;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.5, Hc - 2.15, w + 0.02), wallMat); lintel.position.set(x, 2.15 + (Hc - 2.15) / 2, 0); this.world.add(lintel); this.cutHide.push(lintel);
+      for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.52, 2.15, 0.06), MAT.offwhite); p.position.set(x, 1.075, s * (w / 2 + 0.03)); this.world.add(p); this.cutHide.push(p); }
+    }
+  }
+
+  // Streets and building blocks around an outdoor plaza, so the horizon reads as a city rather than an empty plain.
+  _city(env) {
+    const [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const asphalt = surfaceMaterial('slab', this.assets, { color: 0x6b6d70, roughness: 0.9 });
+    const ground = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2).translate(cx, -0.03, cz), 4), asphalt);
+    ground.receiveShadow = true; this.world.add(ground);
+    // kerb-side sidewalk ring
+    const walkMat = surfaceMaterial('paving', this.assets, { color: 0xbdb8b0 });
+    const W = x1 - x0 + 5, D = z1 - z0 + 5, sw = 4;
+    for (const [w, d, x, z] of [[W + 2 * sw + 16, sw, cx, z0 - 2.5 - 8 - sw / 2], [W + 2 * sw + 16, sw, cx, z1 + 2.5 + 8 + sw / 2], [sw, D + 16, x0 - 2.5 - 8 - sw / 2, cz], [sw, D + 16, x1 + 2.5 + 8 + sw / 2, cz]]) {
+      const m = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0.0, z), 2.4), walkMat); m.receiveShadow = true; this.world.add(m);
+    }
+    // road markings
+    const mark = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.7 });
+    for (const [w, d, x, z, along] of [[W + 10, 0.15, cx, z0 - 2.5 - 4, 'x'], [W + 10, 0.15, cx, z1 + 2.5 + 4, 'x'], [0.15, D + 10, x0 - 2.5 - 4, cz, 'z'], [0.15, D + 10, x1 + 2.5 + 4, cz, 'z']]) {
+      const len = along === 'x' ? w : d;
+      for (let t = -len / 2; t < len / 2; t += 4) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(along === 'x' ? 2 : 0.15, along === 'x' ? 0.15 : 2).rotateX(-Math.PI / 2), mark);
+        m.position.set(along === 'x' ? x + t : x, -0.02, along === 'x' ? z : z + t); this.world.add(m);
+      }
+    }
+    if (!this.facadeMat) this.facadeMat = [0, 1, 2].map(k => this._facade(k));
+    let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const ring = 2.5 + 8 + sw;
+    const place = (along, fixed, from, to, side) => {
+      for (let p = from; p < to;) {
+        const w = 10 + rnd() * 10, h = 12 + rnd() * 26, d = 14, mat = this.facadeMat[Math.floor(rnd() * 3)];
+        const geo = boxUV(along === 'x' ? Math.min(w, to - p) : d, h, along === 'x' ? d : Math.min(w, to - p), 12);
+        const b = new THREE.Mesh(geo, [mat, mat, this.roofMat, this.roofMat, mat, mat]);
+        const c = p + Math.min(w, to - p) / 2;
+        if (along === 'x') b.position.set(c, h / 2, fixed + side * d / 2); else b.position.set(fixed + side * d / 2, h / 2, c);
+        b.castShadow = true; b.receiveShadow = true; this.world.add(b);
+        p += Math.min(w, to - p) + 0.3;
+      }
+    };
+    place('x', z0 - ring, x0 - ring - 14, x1 + ring + 14, -1);
+    place('x', z1 + ring, x0 - ring - 14, x1 + ring + 14, 1);
+    place('z', x0 - ring, z0 - ring, z1 + ring, -1);
+    place('z', x1 + ring, z0 - ring, z1 + ring, 1);
+  }
+
+  _facade(k) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+    const e = document.createElement('canvas'); e.width = 512; e.height = 512; const ge = e.getContext('2d');
+    const r = document.createElement('canvas'); r.width = 512; r.height = 512; const gr = r.getContext('2d');
+    const wall = ['#b9ad9c', '#8f8a84', '#c8c2b8'][k], glass = ['#2c3a46', '#24303a', '#33424e'][k];
+    g.fillStyle = wall; g.fillRect(0, 0, 512, 512); ge.fillStyle = '#000'; ge.fillRect(0, 0, 512, 512); gr.fillStyle = '#e0e0e0'; gr.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * 512, Math.random() * 512, 3, 3); }
+    const cols = k === 1 ? 6 : 4, rows = 4, cw = 512 / cols, rh = 512 / rows;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = i * cw + cw * 0.18, y = j * rh + rh * 0.22, w = cw * 0.64, h = rh * 0.58;
+      const gr2 = g.createLinearGradient(x, y, x + w, y + h); gr2.addColorStop(0, glass); gr2.addColorStop(1, '#6d7d89');
+      g.fillStyle = gr2; g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x, y, w, 3);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 3, y + h, w + 6, 5);
+      gr.fillStyle = '#202020'; gr.fillRect(x, y, w, h);
+      if (Math.random() < 0.45) { ge.fillStyle = ['#ffd9a0', '#fff0d0', '#c9e0ff'][Math.floor(Math.random() * 3)]; ge.globalAlpha = 0.5 + Math.random() * 0.5; ge.fillRect(x, y, w, h); ge.globalAlpha = 1; }
+    }
+    const T = cv => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    const map = T(c); map.colorSpace = THREE.SRGBColorSpace; const em = T(e); em.colorSpace = THREE.SRGBColorSpace;
+    this.roofMat ??= new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.9 });
+    return new THREE.MeshStandardMaterial({ map, roughnessMap: T(r), roughness: 1, metalness: 0.05, emissive: 0xffffff, emissiveMap: em, emissiveIntensity: 0 });
+  }
+
+  _ceiling(env) {
+    const H = env.ceiling, mat = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.95, side: THREE.BackSide });
+    const panel = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.4 });
+    this.panelMat = panel;
+    for (const r of env.walk) {
+      const g = new THREE.PlaneGeometry(r[2] - r[0], r[3] - r[1]).rotateX(-Math.PI / 2).translate((r[0] + r[2]) / 2, H, (r[1] + r[3]) / 2);
+      this.world.add(new THREE.Mesh(g, mat)); // BackSide: visible from below only, so the orbit camera looks straight in
+      const big = H > 5, sx = big ? 5 : 2.4, sz = big ? 5 : 2.4;
+      for (let x = r[0] + sx / 2; x < r[2]; x += sx) for (let z = r[1] + sz / 2; z < r[3]; z += sz) {
+        if (r[2] - r[0] < 4 && Math.abs(z - (r[1] + r[3]) / 2) > 0.1 && r[3] - r[1] > 4) continue;
+        const p = new THREE.Mesh(big ? new THREE.CircleGeometry(0.45, 24) : new THREE.PlaneGeometry(1.2, 0.6), panel);
+        p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, r[3] - r[1] < 4 ? (r[1] + r[3]) / 2 : z); this.world.add(p);
+      }
+    }
+  }
+
+  _dressing(env) {
+    if (env.dressing.board) {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d');
+      g.fillStyle = '#07090c'; g.fillRect(0, 0, 1024, 256);
+      g.font = '600 30px ui-monospace, monospace'; g.fillStyle = '#ffb23d';
+      const rows = [['DEPARTURES', '', ''], ['14:05', 'LYON PART-DIEU', '7'], ['14:12', 'MARSEILLE ST-CHARLES', '3'], ['14:20', 'GENEVE', '11'], ['14:31', 'LILLE EUROPE', '5']];
+      rows.forEach((r, i) => { g.fillText(r[0], 30, 44 + i * 46); g.fillText(r[1], 190, 44 + i * 46); g.fillText(r[2], 940, 44 + i * 46); });
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.2 }));
+      m.position.set(-8, 4.2, -11.98); this.world.add(m);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(8.3, 2.3, 0.15), MAT.darkMetal); frame.position.set(-8, 4.2, -12.06); this.world.add(frame);
+      const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.12, 40), MAT.white); clock.rotation.x = Math.PI / 2; clock.position.set(8, 5, -11.95); this.world.add(clock);
+    }
+    if (env.preset === 'warehouse') {
+      const yel = new THREE.MeshStandardMaterial({ color: 0xe5b622, roughness: 0.6 });
+      for (const o of env.obstacles) if (o.type === 'shelf') for (const s of [-1, 1]) {
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry(o.w, 0.08).rotateX(-Math.PI / 2), yel);
+        strip.position.set(o.x, 0.003, o.z + s * (o.d / 2 + 0.25)); this.world.add(strip);
+      }
+    }
+  }
+
+  async _lighting(env) {
+    const s = this.scene, [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const ext = Math.max(x1 - x0, z1 - z0) / 2 + 3;
+    for (const l of this.extraLights || []) this.scene.remove(l);
+    this.extraLights = [];
+    const cam = this.sun.shadow.camera; cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext; cam.near = 1; cam.far = 140; cam.updateProjectionMatrix();
+    this.sun.target.position.set(cx, 0, cz);
+    if (env.outdoor) {
+      const P = OUTDOOR[env.lighting] || OUTDOOR.day, H = await this._hdr(HDRI[env.lighting] || HDRI.day);
+      s.environment = H.env; s.background = H.tex; s.backgroundBlurriness = 0.02; s.backgroundIntensity = 1;
+      if (this.facadeMat) this.facadeMat.forEach(m => { m.emissiveIntensity = P.lamps ? 0.9 : 0; });
+      this.sun.position.copy(H.sunDir).multiplyScalar(60).add(this.sun.target.position);
+      this.sun.color.set(P.sunColor); this.sun.intensity = P.sun;
+      this.hemi.intensity = P.hemi;
+      this.renderer.toneMappingExposure = P.exposure;
+      s.fog = new THREE.Fog(P.fog, 70, 260);
+      MAT.lampGlow.emissiveIntensity = P.lamps ? 6 : 0;
+      if (P.lamps) for (const l of this.lamps) {
+        const pl = new THREE.PointLight(0xffd29a, 70, 18, 2); pl.position.copy(l.position).add(l.userData.lightAt); this.scene.add(pl); this.extraLights.push(pl);
+      }
+      this.bloom.strength = P.lamps ? 0.45 : 0.12;
+    } else {
+      const P = INDOOR[env.lighting] || INDOOR.bright;
+      this.roomEnv ??= this.pmrem.fromScene(new RoomEnvironment(this.renderer), 0.04).texture;
+      s.environment = this.roomEnv; s.background = new THREE.Color(0x1a1c1f); s.backgroundBlurriness = 0; s.fog = null;
+      this.sun.position.set(cx + ext * 0.25, 40, cz + ext * 0.35); this.sun.color.set(P.color); this.sun.intensity = P.key;
+      this.hemi.intensity = 0.15; this.hemi.color.set(P.color);
+      this.renderer.toneMappingExposure = P.exposure;
+      this.panelMat && (this.panelMat.emissive.set(P.color), this.panelMat.emissiveIntensity = 1.2 + P.key * 0.4);
+      // a few local fill lights along the walkable rectangles
+      const pts = [];
+      for (const r of env.walk) {
+        const w = r[2] - r[0], d = r[3] - r[1], nx = Math.max(1, Math.round(w / 9)), nz = Math.max(1, Math.round(d / 9));
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) pts.push([r[0] + (i + 0.5) * w / nx, r[1] + (j + 0.5) * d / nz]);
+      }
+      for (const [x, z] of pts.slice(0, 8)) {
+        const pl = new THREE.PointLight(P.color, P.point * (env.ceiling > 5 ? 4 : 1), env.ceiling > 5 ? 26 : 12, 2);
+        pl.position.set(x, env.ceiling - 0.3, z); this.scene.add(pl); this.extraLights.push(pl);
+      }
+      this.bloom.strength = 0.22;
+      MAT.lampGlow.emissiveIntensity = 0;
+    }
+    MAT.screen.emissiveIntensity = env.lighting === 'dim' || env.lighting === 'night' ? 1.2 : 0.6;
+  }
+
+  _frameCamera(env) {
+    const [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ext = Math.max(x1 - x0, z1 - z0);
+    this.controls.target.set(cx, 0, cz);
+    this.camera.position.set(cx - ext * 0.45, ext * 0.55, cz + ext * 0.7);
+    this.controls.update();
+  }
+
+  // ---------- agents ----------
+  _avatar(model, h, robotSkin) {
+    const hue = h.tint ?? 0.5;
+    const cat = model === 'xbot' ? 'mannequin' : model;
+    const list = this.bodies[cat], base = list ? list[Math.floor(((hue * 7.31) % 1) * list.length)] : (this.bases[model] || this.bodies.man[0]);
+    const root = SkeletonUtils.clone(base.scene);
+    const holder = new THREE.Group(); holder.add(root);
+    // stature: men about 1.76 m and women 1.64 m (older people 5 cm less), children their own height, the mannequin
+    // 1.72 m; all varied by h.height
+    const female = /^(woman|elder_woman|child_girl)/.test(base.file || '');
+    const stature = cat === 'child' ? base.height : cat === 'mannequin' ? 1.72 : (female ? 1.64 : 1.76) - (cat === 'elder' ? 0.05 : 0);
+    const k = (robotSkin ? 1.62 : stature * h.height) / base.height;
+    root.scale.multiplyScalar(k); root.rotation.y = base.yawOff; root.position.y = -base.minY * k;
+    const owned = [];  // materials made for this person (clothing colours), disposed with them
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = !o.userData.hairEdge; o.receiveShadow = true; o.frustumCulled = false;
+      if (robotSkin) { o.material = o.material.clone(); Object.assign(o.material, { map: null, metalness: 0.6, roughness: 0.25 }); o.material.color.set(0xe9ecef); }
+      else if (base.category === 'mannequin') { o.material = o.material.clone(); o.material.color.setHSL(hue, 0.08 + 0.1 * ((hue * 7) % 1), 0.3 + 0.45 * ((hue * 13) % 1)); o.material.roughness = 0.35; }
+      else if (o.material.userData?.cloth && o.geometry.attributes.clothSlot) { o.material = clothMaterial(o.material, this._outfit(o.material.userData.cloth, hue)); owned.push(o.material); }
+      // everyone else shares the character's own materials
+    });
+    const mixer = new THREE.AnimationMixer(root), A = {};
+    const seated = !!(h.seat && base.clips.sit);
+    const idle = seated ? (h.seat.kind === 'table' && base.clips.sitTalk ? 'sitTalk' : 'sit') : h.G?.spec?.task === 'chat' && base.clips.talk ? 'talk' : 'idle';
+    // speaking: talking with the hands, standing or seated (people in a conversation circle already do)
+    const speakClip = seated ? base.clips.sitTalk : base.clips.talk;
+    for (const [key, clip] of [['idle', base.clips[idle]], ['walk', base.clips.walk], ['run', base.clips.run], ['fast', base.clips.fast],
+      ['speak', speakClip !== base.clips[idle] ? speakClip : null]]) {
+      if (!clip) continue;
+      const a = A[key] = mixer.clipAction(clip);
+      a.play(); a.setEffectiveWeight(key === 'idle' ? 1 : 0);
+      a.time = (hue * 9.7 % 1) * clip.duration;
+    }
+    const bone = c => base.names[c] && root.getObjectByName(base.names[c]);
+    const head = bone('Head'), neck = bone('Neck');
+    const arm = h.phone ? [bone('RightArm'), bone('RightForeArm'), bone('RightHand')] : null;
+    let phone = null;
+    if (arm && arm.every(Boolean)) {
+      phone = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.01), MAT.black); phone.castShadow = true;
+      phone.rotation.x = 1.0; holder.add(phone);
+    }
+    // both arms and the spine, for holding things (a box, a walking frame, a keyboard) and an older person's stoop
+    const by = n => root.getObjectByName(n), chain = s => [by('upperarm_' + s), by('lowerarm_' + s), by('hand_' + s)];
+    const arms = [chain('l'), chain('r')].every(c => c.every(Boolean)) ? { l: chain('l'), r: chain('r') } : null, spine = by('spine_02');
+    const extra = [];  // objects of this person's outside the holder (a chair left behind), removed with them
+    let box = null, walker = null, typing = false;
+    if (arms && h.carry) { box = makeBox(); box.scale.setScalar(Math.min(1, k * base.height / 1.7)); holder.add(box); }
+    if (arms && h.walker) {
+      // grips at about wrist height (arms hanging), a little in front of the shoulders: leaning on it bends the elbows
+      root.updateMatrixWorld(true);
+      const sh = arms.l[0].getWorldPosition(new THREE.Vector3()), len = sh.distanceTo(arms.l[1].getWorldPosition(new THREE.Vector3())) + arms.l[1].getWorldPosition(new THREE.Vector3()).distanceTo(arms.l[2].getWorldPosition(new THREE.Vector3()));
+      const ahead = 0.3 * len + 0.1, gripY = sh.y - 0.97 * len + 0.04;
+      walker = makeWalker(gripY); walker.position.z = ahead + 0.125 * walker.userData.s; holder.add(walker);
+    }
+    // the arms' rest pose, captured before any clip moves them (see _wave and typing in _overlay)
+    const armRest = arms ? { l: this._armRest(holder, arms.l, by('middle_01_l')), r: this._armRest(holder, arms.r, by('middle_01_r')) } : null;
+    let sit = null;
+    if (seated) {
+      sit = this._seatFit(root, mixer, h.seat);
+      if (h.seat.kind === 'chair') { const c = makeChair(); c.position.set(h.seat.x, 0, h.seat.z); c.rotation.y = h.seat.yaw; c.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); this.dyn.add(c); extra.push(c); }
+      typing = h.seat.kind === 'desk' && !h.phone && !!arms;
+    }
+    const stoop = cat === 'elder' && !seated ? (h.walker ? 0.2 : 0.09) : 0;
+    // bones the per-frame code turns on top of the animation; their animated pose is kept apart, see update()
+    // (the right arm also waves, to call a robot over, when the hands are free)
+    const touched = [neck, head, ...(phone ? arm : []), ...(arms && (box || walker || typing || seated) ? arms.l : []), ...(arms ? arms.r : []), ...(stoop && spine ? [spine] : [])].filter(Boolean);
+    const pose = new Map(touched.map(b => [b, b.quaternion.clone()]));
+    // someone on their phone holds the head still over it: neck and head in their rest alignment, not the clip's
+    const still = phone ? [neck, head].filter(Boolean).map(b => [b, b.quaternion.clone()]) : null;
+    // head orientation relative to the body in the rest pose: rigs differ in how the head bone's axes sit
+    root.updateMatrixWorld(true);
+    const headRest = head ? holder.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(head.getWorldQuaternion(new THREE.Quaternion())) : null;
+    return { holder, root, mixer, A, base, k, head, neck, arm: phone ? arm : null, pose, headRest, still, speed: 0, gaze: 0, gest: { agree: 0, shake: 0 }, gestT: 0, phone, owned,
+      arms, spine, box, walker, typing, stoop, seated, sit, armRest, extra, child: cat === 'child', t: hue * 50, talkW: 0, waveW: 0, typeW: typing ? 1 : 0, canWave: !!arms && !phone && !box && !walker,
+      palm: arms ? { l: by('middle_01_l'), r: by('middle_01_r') } : null, tips: arms ? { l: by('middle_03_l'), r: by('middle_03_r') } : null, thighs: { l: [by('thigh_l'), by('calf_l')], r: [by('thigh_r'), by('calf_r')] } };
+  }
+
+  // A person's clothing colours (linear, alpha 0 = the outfit's own), from their tint.
+  _outfit(cloth, hue) {
+    const rnd = mulberry32(Math.floor(hue * 4294967296) ^ 0x5bd1e995), pick = list => list[Math.floor(rnd() * list.length)];
+    const colour = (list, keep) => { const v = new THREE.Vector4(0, 0, 0, 0), x = pick(list); if (rnd() >= keep) { const c = new THREE.Color(x); v.set(c.r, c.g, c.b, 1); } return v; };
+    if (cloth.matched) { const suit = colour(CLOTH.suit, CLOTH_KEEP[0]); return [suit, suit.clone(), colour(CLOTH.top, CLOTH_KEEP[2])]; }
+    return [colour(CLOTH.top, CLOTH_KEEP[0]), colour(CLOTH.bottom, CLOTH_KEEP[1]), colour(CLOTH.top, CLOTH_KEEP[2])];
+  }
+
+  // Turns a bone by a rotation given in world axes, keeping its parent where it is.
+  _turn(bone, qWorld) {
+    bone.parent.getWorldQuaternion(_qa); bone.getWorldQuaternion(_qb);
+    bone.quaternion.copy(_qa.invert().multiply(_qb.premultiply(qWorld)));
+    bone.updateMatrixWorld(true);
+  }
+  // Swings a bone (by weight w) so that it points from its joint towards `dir` (world), measured to `child`.
+  _aim(bone, child, dir, w) {
+    const cur = child.getWorldPosition(_va).sub(bone.getWorldPosition(_vb)).normalize();
+    this._turn(bone, _qc.setFromUnitVectors(cur, dir).slerp(_qi, 1 - w));
+  }
+  // Look-at, nods and shakes, and holding a phone, laid over the animated pose.
+  _overlay(h, av, dt) {
+    const up = _vc.set(0, 1, 0), side = _vd.set(1, 0, 0).applyQuaternion(av.holder.quaternion);  // the person's left
+    const engaged = !!h.talk && h.talk.phase !== 'approach';  // in a conversation: looks up from the phone, stops typing
+    av.gaze += (h.gaze - av.gaze) * Math.min(1, dt * 4);
+    let pitch = h.phone && !engaged ? 0.45 : 0, yaw = av.gaze;
+    av.gestT += dt;
+    for (const g of ['agree', 'shake']) {
+      const tgt = h.gesture === g ? 0.9 : 0; av.gest[g] += (tgt - av.gest[g]) * Math.min(1, dt * 3);
+      if (av.gest[g] < 1e-3) continue;
+      const a = gesture(g, av.gestT);
+      pitch += av.gest[g] * a.pitch; yaw += av.gest[g] * a.yaw;
+    }
+    if (av.still && !engaged) { for (const [b, q] of av.still) b.quaternion.copy(q); yaw = 0; }
+    else if (av.head && av.headRest) {  // the clip may already have the head turned: keep the total within 75° of the body
+      av.head.getWorldQuaternion(_qa).premultiply(_qb.copy(av.holder.quaternion).invert()).multiply(_qe.copy(av.headRest).invert());
+      _ve.set(0, 0, 1).applyQuaternion(_qa);
+      const now = Math.atan2(_ve.x, _ve.z), lim = 75 * Math.PI / 180;
+      yaw = clamp(yaw * 0.95, -lim - now, lim - now) / 0.95;
+    }
+    if (av.neck) this._turn(av.neck, _qc.setFromAxisAngle(up, yaw * 0.35).multiply(_qe.setFromAxisAngle(side, pitch * 0.35)));
+    if (av.head) this._turn(av.head, _qc.setFromAxisAngle(up, yaw * 0.6).multiply(_qe.setFromAxisAngle(side, pitch * 0.65)));
+    if (av.arm) {  // upper arm hanging close to the body, forearm forward and up, phone in front of the hand
+      const [ua, fa, hand] = av.arm, q = av.holder.quaternion;
+      this._aim(ua, fa, _ve.set(-0.12, -0.97, 0.2).normalize().applyQuaternion(q), 0.85);
+      this._aim(fa, hand, _ve.set(0.42, 0.38, 0.82).normalize().applyQuaternion(q), 0.9);
+      hand.getWorldPosition(_va); av.holder.worldToLocal(_va);
+      av.phone.position.set(_va.x + 0.02, _va.y + 0.02, _va.z + 0.05);
+    }
+    av.t += dt;
+    const q = av.holder.quaternion, H = av.holder;
+    av.waveW += ((h.wave && av.canWave ? 1 : 0) - av.waveW) * Math.min(1, dt * 5);
+    const typing = av.typing && !engaged && av.talkW < 0.5, waving = av.waveW > 0.02;  // speaking: hands off the keyboard
+    if (av.box || av.walker || av.typeW > 0.01 || av.seated || waving) { H.updateWorldMatrix(false, false); av.walker?.updateWorldMatrix(false, false); }
+    if (av.stoop && av.spine) this._turn(av.spine, _qc.setFromAxisAngle(side, av.stoop));
+    if (av.box && av.spine) {  // a box held against the chest, hands on its sides
+      av.spine.getWorldPosition(_r1); H.worldToLocal(_r1);
+      const s = av.box.scale.x;
+      av.box.position.set(0, _r1.y - 0.15 * s, _r1.z + 0.29 * s);
+      for (const [k, sg] of [['l', 1], ['r', -1]])
+        this._reach(...av.arms[k], H.localToWorld(_r4.set(sg * 0.23 * s, av.box.position.y - 0.03 * s, av.box.position.z - 0.02 * s)), _r5.set(sg * 0.8, -1, -0.5).normalize().applyQuaternion(q));
+    }
+    if (av.walker) {  // hands on the grips; the frame rolls with the walk
+      const sp = Math.hypot(h.vx, h.vz);
+      for (const w of av.walker.userData.wheels) w.rotation.x += sp * dt / 0.09;
+      for (const [k, sg] of [['l', 1], ['r', -1]])
+        this._reach(...av.arms[k], av.walker.localToWorld(_r4.set(sg * 0.23 * av.walker.userData.s, 0.86 * av.walker.userData.s + 0.035, -0.125 * av.walker.userData.s)), _r5.set(sg * 0.6, -1, -0.6).normalize().applyQuaternion(q));
+    }
+    const F = av.seated ? av.sit?.front : null;
+    av.typeW += ((typing ? 1 : 0) - av.typeW) * Math.min(1, dt * 4);
+    if (av.typeW > 0.01) {  // hands on the keyboard just past the desk's edge, elbows out at the sides, tapping
+      const top = F?.top ?? 0.7575, kz = (F?.edge ?? 0.21) + 0.19;
+      for (const [k, sg] of [['l', 1], ['r', -1]]) {
+        const tap = 0.012 * Math.max(0, Math.sin(av.t * (9 + sg) + sg)) * (Math.sin(av.t * 0.7 + sg) > -0.3 ? 1 : 0);
+        // within easy reach (arms 80% stretched), so a child's keys are nearer the edge than an adult's
+        const S = H.worldToLocal(av.arms[k][0].getWorldPosition(_r1)), y = top + 0.065 + tap, reach = 0.8 * (av.armRest[k].a + av.armRest[k].b);
+        const side = (sg * 0.16 - S.x) ** 2 + (y - S.y) ** 2, z = side < reach * reach ? Math.min(kz, S.z + Math.sqrt(reach * reach - side)) : kz;
+        const [ua, fa, hand] = av.arms[k], R0 = av.armRest[k];
+        this._reach(ua, fa, hand, H.localToWorld(_r4.set(sg * 0.16, y, Math.max(z, (F?.edge ?? 0.21) + 0.06))), _r5.set(sg * 0.9, -0.45, -0.5).normalize().applyQuaternion(q), av.typeW);
+        // palms down, wrists straight
+        const dF = H.worldToLocal(hand.getWorldPosition(_r2)).sub(H.worldToLocal(fa.getWorldPosition(_r3)));
+        this._orient(H, fa, R0.qF, R0.mF, dF, _t1.set(0, -1, 0), _t2.set(0, 0, 1), av.typeW);
+        if (av.child || !R0.mH) {  // a child reaching up to an adult's desk: the hand follows the forearm, the wrist a little up
+          hand.quaternion.slerp(R0.hand, av.typeW); hand.updateMatrixWorld(true);
+          this._turn(hand, _qc.setFromAxisAngle(_t3.set(1, 0, 0).applyQuaternion(q), -0.3 * av.typeW));
+        } else this._orient(H, hand, R0.qH, R0.mH, _t1.set(-sg * 0.12, -0.03, 1), _t2.set(0, -1, 0), _t3.set(0, 0, 1), av.typeW);  // level over the keys
+      }
+    }
+    if (av.seated && av.arms && av.typeW < 0.99) this._seatedHands(av, F);
+    if (waving) this._wave(av);
+  }
+
+  // Sits a person on their seat: poses them in their seated clip, finds the underside of their hips on the skinned
+  // mesh and puts it on the seat (seat.seatY), the hips over the middle of the seat. Works for any body size. Also
+  // measures the thighs, which _seatedHands keeps the hands out of. Returns the offsets (to stand up again).
+  _seatFit(root, mixer, seat) {
+    mixer.update(0); root.updateMatrixWorld(true);
+    const P = root.getObjectByName('pelvis').getWorldPosition(new THREE.Vector3());
+    const at = n => root.getObjectByName(n).getWorldPosition(new THREE.Vector3()), seg = {}, rad = { thigh_l: [], thigh_r: [], lowerarm_l: [], lowerarm_r: [] };
+    for (const sd of ['l', 'r']) { seg['thigh_' + sd] = [at('thigh_' + sd), at('calf_' + sd)]; seg['lowerarm_' + sd] = [at('lowerarm_' + sd), at('hand_' + sd)]; }
+    let minY = Infinity;
+    const v = new THREE.Vector3(), seat_ = /^(pelvis|thigh_[lr]|spine_01)$/, limb = /^(thigh|lowerarm)_[lr]$/;
+    root.traverse(m => {
+      if (!m.isSkinnedMesh) return;
+      m.skeleton.update();
+      const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+      for (let i = 0; i < pos.count; i += 2) {
+        let bi = 0, bw = -1; for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; bi = si.getComponent(i, j); } }
+        const name = m.skeleton.bones[bi]?.name || '', onSeat = seat_.test(name);
+        if (!onSeat && !limb.test(name)) continue;
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+        if (onSeat && Math.abs(v.z - P.z) < 0.12 && Math.abs(v.x - P.x) < 0.2) minY = Math.min(minY, v.y);
+        if (rad[name]) rad[name].push(segDist(v, ...seg[name]));
+      }
+    });
+    const thick = (a, q, d) => a.length ? a.sort((x, y) => x - y)[Math.floor(a.length * q)] : d;  // a limb's radius (with clothes)
+    const dy = Number.isFinite(minY) ? (seat.seatY ?? 0.5) - minY - 0.01 : 0.04, dz = -SIT_BACK - P.z;  // sinks 1 cm into the cushion
+    root.position.y += dy; root.position.z += dz;
+    return { dy, dz, thighR: { l: thick(rad.thigh_l, 0.75, 0.07), r: thick(rad.thigh_r, 0.75, 0.07) },
+      sleeve: Math.max(thick(rad.lowerarm_l, 0.95, 0.04), thick(rad.lowerarm_r, 0.95, 0.04)), front: seat.front || null };
+  }
+
+  // Keeps a seated person's hands where hands can be: on top of or beside their thighs (the clips' hands rest on the
+  // thighs, which on a fuller figure would put them inside), and above the desk or table in front of them.
+  _seatedHands(av, F) {
+    const H = av.holder, T = av.sit.thighR;
+    for (const k of ['l', 'r']) {
+      const [ua, fa, hand] = av.arms[k], mid = av.palm[k];
+      if (!mid) continue;
+      const P = H.worldToLocal(hand.getWorldPosition(_t1).add(mid.getWorldPosition(_t2)).multiplyScalar(0.5));  // palm
+      const start = _t5.copy(P);
+      for (const sd of ['l', 'r']) {
+        const A = H.worldToLocal(av.thighs[sd][0].getWorldPosition(_t2)), B = H.worldToLocal(av.thighs[sd][1].getWorldPosition(_t3));
+        const C = closestOnSeg(P, A, B), need = T[sd] + 0.03, d = P.distanceTo(C);
+        if (d < need) {  // out of the thigh, mostly upwards (onto it)
+          const dir = _t4.subVectors(P, C); if (dir.lengthSq() < 1e-8) dir.set(0, 1, 0);
+          dir.normalize(); dir.y += 0.35; dir.normalize();
+          P.copy(C).addScaledVector(dir, need);
+        }
+      }
+      if (F) {  // palm and fingertips above the work surface in front of them
+        let lift = 0;
+        for (const q of [P, av.tips[k] && H.worldToLocal(av.tips[k].getWorldPosition(_t2))]) if (q && overSurface(F, q, 0.03)) lift = Math.max(lift, F.top + 0.03 - q.y);
+        P.y += lift;
+      }
+      if (P.distanceToSquared(start) > 1e-8) {
+        const wrist = H.worldToLocal(hand.getWorldPosition(_t2)).add(P.sub(start));
+        const pole = fa.getWorldPosition(_r5).sub(ua.getWorldPosition(_t3));  // the elbow stays on its side
+        this._reach(ua, fa, hand, H.localToWorld(_r4.copy(wrist)), pole);
+      }
+      if (!F) continue;
+      // a forearm over the table rests on it, not through its edge: lift the whole forearm as far as its lowest point needs
+      const E = H.worldToLocal(fa.getWorldPosition(_t1)), Wr = H.worldToLocal(hand.getWorldPosition(_t2));
+      let lift = 0;
+      for (let i = 0; i <= 6; i++) { const p = _t3.lerpVectors(E, Wr, i / 6); if (overSurface(F, p, 0.06)) lift = Math.max(lift, F.top + av.sit.sleeve + 0.025 - p.y); }  // the sleeve (and the bent elbow), not the bone, on it
+      if (lift > 1e-4) {
+        lift = Math.min(lift, 0.25); E.y += lift; Wr.y += lift;
+        this._aim(ua, fa, H.localToWorld(E).sub(ua.getWorldPosition(_t3)).normalize(), 1);
+        this._aim(fa, hand, H.localToWorld(Wr).sub(fa.getWorldPosition(_t3)).normalize(), 1);
+      }
+    }
+  }
+
+  // An arm's rest pose (T-pose, palm down) in the person's frame: bone rotations and frames along each bone.
+  _armRest(holder, [ua, fa, hand], knuckle) {
+    holder.updateMatrixWorld(true);
+    const hq = holder.getWorldQuaternion(new THREE.Quaternion()).invert(), at = b => holder.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+    const S = at(ua), E = at(fa), W = at(hand);
+    const fwd = new THREE.Vector3(0, 0, 1), down = new THREE.Vector3(0, -1, 0);
+    return {
+      qU: hq.clone().multiply(ua.getWorldQuaternion(new THREE.Quaternion())), qF: hq.clone().multiply(fa.getWorldQuaternion(new THREE.Quaternion())),
+      // upper arm: the elbow bends forward; forearm: the palm faces down
+      mU: frame(new THREE.Matrix4(), E.clone().sub(S), fwd, down).transpose(), mF: frame(new THREE.Matrix4(), W.clone().sub(E), down, fwd).transpose(),
+      a: S.distanceTo(E), b: E.distanceTo(W), hand: hand.quaternion.clone(),
+      // hand: towards the knuckles, the palm down
+      qH: hq.clone().multiply(hand.getWorldQuaternion(new THREE.Quaternion())), mH: knuckle ? frame(new THREE.Matrix4(), at(knuckle).sub(W), down, fwd).transpose() : null };
+  }
+  // Sets a bone's rotation (blended by w) so that its rest frame `mRestT` (transposed) turns into the frame along
+  // `dir` towards `ref`; qRest is its rest rotation, both in the person's frame.
+  _orient(H, bone, qRest, mRestT, dir, ref, alt, w) {
+    _qa.setFromRotationMatrix(_ma.multiplyMatrices(frame(_mb, dir, ref, alt), mRestT)).multiply(qRest);   // in the person's frame
+    _qa.premultiply(H.getWorldQuaternion(_qb));                                                             // world
+    _qa.premultiply(bone.parent.getWorldQuaternion(_qb).invert());                                         // the bone's parent
+    bone.quaternion.slerp(_qa, w); bone.updateMatrixWorld(true);
+  }
+  // Calling a robot over: the right hand up beside the head, palm forward, the forearm swaying side to side. The arm is
+  // posed from its rest pose with a fixed elbow direction, never from the clip's pose, so it can't flip or twist over.
+  _wave(av) {
+    const [ua, fa, hand] = av.arms.r, H = av.holder, R0 = av.armRest.r, w = av.waveW, a = R0.a, b = R0.b, L = a + b;
+    const S = H.worldToLocal(ua.getWorldPosition(_r1)), sw = Math.sin(av.t * 9);
+    const T = _r4.set(S.x + (-0.22 + 0.16 * sw) * L, S.y + 0.76 * L, S.z + 0.22 * L);
+    const u = _r6.subVectors(T, S), d = Math.min(u.length(), L * 0.999); u.normalize();
+    const x = (a * a - b * b + d * d) / (2 * d), r = Math.sqrt(Math.max(0, a * a - x * x));
+    const pole = _r5.set(-1, -0.4, 0.2).normalize(); pole.addScaledVector(u, -u.dot(pole)).normalize();  // elbow out and down
+    const E = _r2.copy(S).addScaledVector(u, x).addScaledVector(pole, r), W = _r3.copy(S).addScaledVector(u, d);
+    const dU = E.clone().sub(S), dF = W.clone().sub(E), fwd = _ve.set(0.25, 0, 1);  // palm forward, a little inwards
+    this._orient(H, ua, R0.qU, R0.mU, dU, dF, fwd, w);
+    this._orient(H, fa, R0.qF, R0.mF, dF, fwd, _vd.set(0, 1, 0), w);
+    hand.quaternion.slerp(R0.hand, w); hand.updateMatrixWorld(true);
+  }
+
+  // Puts a hand's wrist on a point (world) by two-bone IK of upper arm and forearm, the elbow bending towards `pole`.
+  // w < 1 blends from the animated pose (raising or lowering a hand).
+  _reach(ua, fa, hand, target, pole, w = 1) {
+    const S = ua.getWorldPosition(_r1), a = S.distanceTo(fa.getWorldPosition(_r2)), b = _r2.distanceTo(hand.getWorldPosition(_r3));
+    const u = _r6.subVectors(target, S), L = Math.min(u.length(), (a + b) * 0.999); u.normalize();
+    const x = (a * a - b * b + L * L) / (2 * L), r = Math.sqrt(Math.max(0, a * a - x * x));
+    const p = pole.addScaledVector(u, -u.dot(pole)).normalize();
+    _r2.copy(S).addScaledVector(u, x).addScaledVector(p, r).sub(S).normalize();  // shoulder -> elbow
+    this._aim(ua, fa, _r2, w);
+    fa.getWorldPosition(_r2);
+    this._aim(fa, hand, _r3.subVectors(target, _r2).normalize(), w);
+  }
+
+  sync(sim) {
+    const seenH = new Set(), seenR = new Set();
+    for (const h of sim.humans) {
+      seenH.add(h);
+      if (!this.avatars.has(h)) {
+        const av = this._avatar(h.model, h); av.holder.userData.human = h; this.dyn.add(av.holder);
+        av.space = new THREE.Mesh(this.spaceGeo, this.spaceMat.clone()); av.space.renderOrder = 2; this.overlay.add(av.space);
+        this.avatars.set(h, av);
+      }
+    }
+    for (const [h, av] of this.avatars) if (!seenH.has(h)) { this.dyn.remove(av.holder, ...av.extra); this.overlay.remove(av.space); av.mixer.stopAllAction(); av.owned.forEach(m => m.dispose()); this.avatars.delete(h); }
+    for (const r of sim.robots) {
+      seenR.add(r);
+      if (!this.robotMeshes.has(r)) {
+        let obj;
+        if (r.type === 'humanoid') { obj = this._avatar('xbot', { height: 1, tint: 0.1 }, true); obj.mesh = obj.holder; }
+        else if (/^urdf:/.test(r.type)) {
+          obj = { mesh: new THREE.Group(), urdf: null };
+          const name = r.type.slice(5);
+          instantiate(name).then(inst => { obj.mesh.add(inst.object); obj.urdf = inst; })
+            .catch(e => { obj.mesh.add(makeRobot('base')); this.onWarn?.(`URDF robot "${name}" could not be shown (${e.message}). Import it from Robots → Import URDF.`); });
+        }
+        else obj = { mesh: makeRobot(r.type) };
+        obj.mesh.userData.robot = r; this.dyn.add(obj.mesh);
+        obj.path = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 80), 3)), new THREE.LineDashedMaterial({ color: 0x35d6ff, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.9, depthTest: false }));
+        obj.path.renderOrder = 5; obj.path.frustumCulled = false;
+        obj.goal = this._goalMarker(); obj.trail = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 600), 3)), new THREE.LineBasicMaterial({ color: 0xffa13d, transparent: true, opacity: 0.8 }));
+        obj.trail.frustumCulled = false; obj.trailN = 0; obj.trailT = 0;
+        this.overlay.add(obj.path, obj.goal, obj.trail);
+        this.robotMeshes.set(r, obj);
+      }
+    }
+    for (const [r, obj] of this.robotMeshes) if (!seenR.has(r)) { this.dyn.remove(obj.mesh); this.overlay.remove(obj.path, obj.goal, obj.trail); this.robotMeshes.delete(r); }
+    if (this.selected && !seenH.has(this.selected) && !seenR.has(this.selected)) this.selected = null;
+    this._groupOverlays(sim);
+  }
+
+  clearAgents() {
+    for (const [, av] of this.avatars) { this.dyn.remove(av.holder, ...av.extra); this.overlay.remove(av.space); av.owned.forEach(m => m.dispose()); }
+    for (const [, o] of this.robotMeshes) { this.dyn.remove(o.mesh); this.overlay.remove(o.path, o.goal, o.trail); }
+    this.avatars.clear(); this.robotMeshes.clear(); this.selected = null;
+  }
+
+  _initOverlayAssets() {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.10)'); gr.addColorStop(0.92, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    this.spaceGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.spaceMat = new THREE.MeshBasicMaterial({ map: t, color: 0x3ad1c4, transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
+    this.selRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, depthWrite: false }));
+    this.selRing.visible = false; this.selRing.renderOrder = 4; this.overlay.add(this.selRing);
+    this.regionGroup = new THREE.Group(); this.overlay.add(this.regionGroup);
+    this.groupLayer = new THREE.Group(); this.overlay.add(this.groupLayer);
+    this.talkLayer = new THREE.Group(); this.overlay.add(this.talkLayer); this.talkLines = [];
+    this.ghost = null;
+  }
+
+  // A dashed line on the floor between a robot and the person it is in a conversation with, coloured by phase.
+  _talkLinks(sim, alpha) {
+    const list = sim.talk?.list || [], on = this.show.talk !== false;
+    while (this.talkLines.length < list.length) {
+      const ln = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)),
+        new THREE.LineDashedMaterial({ color: 0xb37dff, dashSize: 0.16, gapSize: 0.1, transparent: true, opacity: 0.9, depthTest: false }));
+      ln.renderOrder = 5; ln.frustumCulled = false; this.talkLayer.add(ln); this.talkLines.push(ln);
+    }
+    this.talkLines.forEach((ln, i) => {
+      const I = list[i]; ln.visible = on && !!I;
+      if (!ln.visible) return;
+      const p = ln.geometry.attributes.position, lerp = (o, prev, now) => o[now] + ((o[prev] ?? o[now]) - o[now]) * (1 - alpha);
+      for (const [k, o] of [[0, I.robot], [1, I.human]]) p.setXYZ(k, lerp(o, 'px', 'x'), 0.04, lerp(o, 'pz', 'z'));
+      p.needsUpdate = true; ln.computeLineDistances();
+      ln.material.color.set({ approach: 0xffb02e, asking: 0xffb02e, declining: 0xff5a5a, joining: 0x35d6ff, talking: 0xb37dff }[I.phase] ?? 0xb37dff);
+    });
+  }
+
+  // What a person's voice should sound like: gender from their character (file names say man_ / woman_ / boy / girl).
+  voiceInfo(h) {
+    const f = (this.avatars.get(h)?.base?.file || '').toLowerCase();
+    return { gender: /woman|girl|female/.test(f) ? 'f' : /man|boy|male/.test(f) ? 'm' : null, body: f };
+  }
+
+  _goalMarker() {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.95, depthWrite: false }));
+    ring.position.y = 0.01; g.add(ring);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.6, 8), new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.6 }));
+    beam.position.y = 0.8; g.add(beam);
+    return g;
+  }
+
+  _groupOverlays(sim) {
+    this.groupLayer.clear();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff9f43, transparent: true, opacity: 0.55, depthWrite: false });
+    for (const c of sim.chats) { const m = new THREE.Mesh(new THREE.RingGeometry(c.ro + 0.38, c.ro + 0.45, 48).rotateX(-Math.PI / 2), mat); m.position.set(c.x, 0.012, c.z); this.groupLayer.add(m); }
+    for (const Q of sim.queues) {
+      const n = Math.max(1, Q.order.length), len = Q.spacing * (n - 0.5);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, len).rotateX(-Math.PI / 2), mat);
+      m.position.set(Q.x + Math.sin(Q.dir) * len / 2, 0.012, Q.z + Math.cos(Q.dir) * len / 2); m.rotation.y = Q.dir; m.material = mat.clone(); m.material.opacity = 0.18; this.groupLayer.add(m);
+    }
+  }
+
+  setRegions(list) {
+    this.regionGroup.clear();
+    for (const { reg, color, label } of list) {
+      if (!reg) continue;
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false });
+      const edge = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+      let geo;
+      if (reg.w != null || reg.d != null) geo = new THREE.PlaneGeometry(reg.w ?? 1, reg.d ?? 1).rotateX(-Math.PI / 2);
+      else geo = new THREE.CircleGeometry(Math.max(0.25, reg.r ?? 0.3), 40).rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, mat); m.position.set(reg.x, 0.015, reg.z); m.renderOrder = 3;
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edge); e.position.copy(m.position);
+      this.regionGroup.add(m, e);
+      if (reg.path) {
+        const pts = reg.path.map(p => new THREE.Vector3(p[0], 0.03, p[1])); if (reg.loop) pts.push(pts[0].clone());
+        this.regionGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), edge));
+      }
+    }
+  }
+
+  setGhost(type, o) {
+    if (this.ghost) { this.overlay.remove(this.ghost); this.ghost = null; }
+    if (!type) return;
+    this.ghost = makeObstacle(o, false);
+    this.ghost.traverse(m => { if (m.isMesh) { m.material = new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.35, depthWrite: false }); m.castShadow = false; } });
+    this.overlay.add(this.ghost);
+  }
+  moveGhost(x, z) { if (this.ghost) this.ghost.position.set(x, 0, z); }
+
+  // ---------- per-frame ----------
+  update(sim, alpha, dt) {
+    const show = this.show;
+    for (const [h, av] of this.avatars) {
+      const vis = h.active; av.holder.visible = vis && !(this.camMode === 'human' && this.selected === h);
+      av.space.visible = vis && show.space;
+      if (!vis) continue;
+      const x = h.px + (h.x - h.px) * alpha, z = h.pz + (h.z - h.pz) * alpha, yaw = lerpAngle(h.pyaw ?? h.yaw, h.yaw, alpha);
+      av.holder.position.set(x, 0, z); av.holder.rotation.y = yaw;
+      if (av.seated && !h.seat) {  // stood up (a new goal): the standing idle instead, on their own feet
+        av.seated = av.typing = false; av.root.position.z -= av.sit.dz; av.root.position.y -= av.sit.dy;
+        const a = av.mixer.clipAction(av.base.clips.idle); a.play(); a.setEffectiveWeight(av.A.idle.getEffectiveWeight()); av.A.idle.stop(); av.A.idle = a;
+        av.A.speak?.stop(); av.A.speak = null;
+        if (av.base.clips.talk) { av.A.speak = av.mixer.clipAction(av.base.clips.talk); av.A.speak.play(); av.A.speak.setEffectiveWeight(0); }
+      }
+      const sp = Math.hypot(h.vx, h.vz); av.speed += (sp - av.speed) * Math.min(1, dt * 6);
+      const s = av.speed, run = clamp((s - 1.75) / 0.5, 0, 1), move = clamp((s - 0.05) / 0.25, 0, 1);
+      const A = av.A;
+      const fast = A.fast ? clamp((s - 3.0) / 0.6, 0, 1) : 0;  // jog, then a full run above about 3 m/s
+      // speaking: the talking clip (standing or seated) fades in while their line plays
+      av.talkW += ((A.speak && sim.speaking(h) ? 1 : 0) - av.talkW) * Math.min(1, dt * 4);
+      A.idle?.setEffectiveWeight((1 - move) * (1 - av.talkW)); A.speak?.setEffectiveWeight((1 - move) * av.talkW); A.walk?.setEffectiveWeight(move * (1 - run));
+      A.run?.setEffectiveWeight(move * run * (1 - fast)); A.fast?.setEffectiveWeight(move * run * fast);
+      if (A.walk) A.walk.timeScale = clamp(s / (av.base.walkSpeed * av.k), 0.45, 1.8);
+      if (A.run) A.run.timeScale = clamp(s / (av.base.runSpeed * av.k), 0.6, 1.5);
+      if (A.fast) A.fast.timeScale = clamp(s / (av.base.fastSpeed * av.k), 0.6, 1.5);
+      // The overlay below turns some bones on top of the animation. The mixer only writes a bone when its animated
+      // value changed, so on a frame where the pose is static (paused, trial ended) it would keep last frame's
+      // turn and the next turn would stack on top: the head spins. Put the clean pose back before the mixer runs.
+      for (const [b, q] of av.pose) b.quaternion.copy(q);
+      av.mixer.update(dt);
+      for (const [b, q] of av.pose) q.copy(b.quaternion);
+      this._overlay(h, av, dt);
+      // personal space: ellipse elongated in walking direction, red when a robot intrudes
+      let near = 9; for (const r of sim.robots) near = Math.min(near, Math.hypot(r.x - h.x, r.z - h.z) - r.r - h.r);
+      const front = 1.0 + 0.6 * s;
+      av.space.scale.set(1.5, 1, 1.5 + front * 0.6); av.space.position.set(x + Math.sin(yaw) * front * 0.18, 0.01, z + Math.cos(yaw) * front * 0.18); av.space.rotation.y = yaw;
+      av.space.material.color.set(near < 0.45 ? 0xff4d4d : near < 1.2 ? 0xffb02e : 0x3ad1c4);
+      av.space.material.opacity = near < 1.2 ? 0.95 : 0.55;
+    }
+    for (const [r, obj] of this.robotMeshes) {
+      const x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha, yaw = lerpAngle(r.pyaw ?? r.yaw, r.yaw, alpha);
+      obj.mesh.position.set(x, 0, z); obj.mesh.rotation.y = yaw;
+      obj.mesh.visible = !(this.camMode === 'pov' && this.selected === r);
+      const u = obj.mesh.userData;
+      let state = 'move';
+      if (r.done) state = 'done'; else if (Math.abs(r.v) < 0.05) state = 'wait';
+      const partner = sim.talk.partnerOf(r), speaking = sim.speaking(r);
+      let near = 9; for (const h of sim.humans) if (h.active && h !== partner) near = Math.min(near, Math.hypot(h.x - r.x, h.z - r.z) - h.r - r.r);
+      if (near < 0.45) state = 'close';
+      if ((partner || speaking) && state !== 'close') state = 'talk';
+      r.vizState = state;
+      if (u.led) {
+        const c = { move: 0x00d0ff, wait: 0xffb000, close: 0xff3b3b, done: 0x37e06b, talk: 0xb37dff }[state]; u.led.color.set(c); u.led.emissive.set(c);
+        // pulses with the voice while it speaks (the audio level when it is playing, else a steady pulse)
+        u.led.emissiveIntensity = speaking ? 1.2 + 4.5 * (this.levelOf?.(r) ?? (0.5 + 0.5 * Math.sin(performance.now() / 55))) : 2.5;
+      }
+      for (const w of u.wheels || []) w.rotation.x = r.legT / 0.12;
+      if (u.lidar) u.lidar.rotation.y += dt * 20;
+      if (u.flag) u.flag.rotation.y = Math.sin(performance.now() / 300) * 0.3;
+      if (u.head) {
+        let tgt = 0, bd = 4;
+        if (partner) { const rel = Math.atan2(partner.x - r.x, partner.z - r.z) - r.yaw; tgt = Math.atan2(Math.sin(rel), Math.cos(rel)); }
+        else for (const h of sim.humans) { if (!h.active) continue; const d = Math.hypot(h.x - r.x, h.z - r.z); if (d < bd) { const rel = Math.atan2(h.x - r.x, h.z - r.z) - r.yaw; const w = Math.atan2(Math.sin(rel), Math.cos(rel)); if (Math.abs(w) < 1.6) { bd = d; tgt = w; } } }
+        u.head.rotation.y += (clamp(tgt, -1, 1) - u.head.rotation.y) * Math.min(1, dt * 3);
+      }
+      if (obj.urdf && dt > 0) spinWheels(obj.urdf, r.v, r.w, dt);
+      if (obj.mixer) {
+        const s = Math.abs(r.v), move = clamp(s / 0.25, 0, 1);
+        obj.talkW += ((obj.A.speak && speaking ? 1 : 0) - obj.talkW) * Math.min(1, dt * 4);
+        obj.A.idle.setEffectiveWeight((1 - move) * (1 - obj.talkW)); obj.A.speak?.setEffectiveWeight((1 - move) * obj.talkW);
+        obj.A.walk.setEffectiveWeight(move); obj.A.run.setEffectiveWeight(0);
+        obj.A.walk.timeScale = clamp(s / (obj.base.walkSpeed * obj.k), 0.4, 1.6); obj.mixer.update(dt);
+      }
+      // path + goal
+      const pos = obj.path.geometry.attributes.position; let n = 0;
+      if (show.paths && r.path && !r.done) {
+        pos.setXYZ(n++, x, 0.05, z);
+        for (let i = r.pi; i < r.path.length && n < 80; i++) pos.setXYZ(n++, r.path[i][0], 0.05, r.path[i][1]);
+      }
+      obj.path.geometry.setDrawRange(0, n); pos.needsUpdate = true; obj.path.computeLineDistances(); obj.path.visible = n > 1;
+      obj.goal.visible = show.paths && !!r.goal && !r.done; if (r.goal) obj.goal.position.set(r.goal[0], 0, r.goal[1]);
+      // trail
+      obj.trailT -= dt;
+      if (obj.trailT <= 0) {
+        obj.trailT = 0.2; const tp = obj.trail.geometry.attributes.position;
+        if (obj.trailN >= 600) { tp.array.copyWithin(0, 3); obj.trailN = 599; }
+        tp.setXYZ(obj.trailN++, x, 0.03, z); tp.needsUpdate = true; obj.trail.geometry.setDrawRange(0, obj.trailN);
+      }
+      obj.trail.visible = show.trails;
+    }
+    this._talkLinks(sim, alpha);
+    this.groupLayer.visible = show.groups; this.regionGroup.visible = show.regions;
+    const cut = this.cutaway && (this.camMode === 'orbit' || this.camMode === 'top') && this.env && !this.env.outdoor;
+    if (cut !== this._cutState) {
+      this._cutState = cut; const H = this.env?.ceiling || 3;
+      for (const m of this.cut) m.scale.y = cut ? 1.15 / H : 1;
+      for (const m of this.cutHide) m.visible = !cut;
+    }
+    if (sim.queues.length || sim.chats.length) { this._qT = (this._qT || 0) - dt; if (this._qT <= 0) { this._qT = 1; this._groupOverlays(sim); } }
+    // selection
+    const sel = this.selected;
+    if (sel && (sel.kind === 'robot' || sel.active)) { this.selRing.visible = true; this.selRing.position.set(sel.x, 0.02, sel.z); const k = sel.kind === 'robot' ? sel.r / 0.32 + 0.3 : 0.75; this.selRing.scale.setScalar(k); }
+    else this.selRing.visible = false;
+    this._camera(dt);
+  }
+
+  setCamera(mode) {
+    this.camMode = mode;
+    this.controls.enabled = mode === 'orbit';
+    this.camera.fov = mode === 'pov' || mode === 'human' ? 72 : 50; this.camera.updateProjectionMatrix();
+    if (mode === 'orbit' && this._savedOrbit) { this.camera.position.copy(this._savedOrbit.p); this.controls.target.copy(this._savedOrbit.t); }
+    this._snap = true;
+  }
+
+  _camera(dt) {
+    const c = this.camera, m = this.camMode, sel = this.selected;
+    if (m === 'orbit') { this.controls.update(); this._savedOrbit = { p: c.position.clone(), t: this.controls.target.clone() }; return; }
+    const k = this._snap ? 1 : Math.min(1, dt * 4); this._snap = false;
+    if (m === 'top') {
+      const [x0, z0, x1, z1] = this.env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const span = Math.max((x1 - x0) / c.aspect, z1 - z0) + 2, H = span / 2 / Math.tan(c.fov * Math.PI / 360);
+      c.position.lerp(new THREE.Vector3(cx, H, cz + 0.001), k); c.lookAt(cx, 0, cz); return;
+    }
+    const target = sel && (sel.kind === 'robot' ? true : sel.active) ? sel : null;
+    if (!target) return;
+    const yaw = target.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    if (m === 'follow') {
+      const want = new THREE.Vector3(target.x - fx * 4.2, 2.8, target.z - fz * 4.2);
+      c.position.lerp(want, k); c.lookAt(target.x + fx * 2, 0.6, target.z + fz * 2);
+    } else {
+      const eye = target.kind === 'robot' ? ({ delivery: 0.62, service: 1.25, base: 0.42, humanoid: 1.55 }[target.type] ?? Math.max(0.3, (modelMeta(target.type.slice(5))?.height || 0.5) * 0.9)) : 1.62 * (target.height || 1);
+      c.position.set(target.x + fx * (target.r || 0.2), eye, target.z + fz * (target.r || 0.2));
+      c.lookAt(target.x + fx * 6, eye * 0.85, target.z + fz * 6);
+    }
+  }
+
+  render() { this.composer.render(); }
+
+  // Wheel joint angles of a URDF robot, for /joint_states.
+  jointState(r) {
+    const obj = this.robotMeshes.get(r);
+    if (!obj?.urdf) return null;
+    return { names: obj.urdf.wheels.map(w => w.name), positions: obj.urdf.wheels.map(w => +w.angle.toFixed(4)) };
+  }
+
+  // ---------- picking ----------
+  ground(clientX, clientY) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(v, this.camera);
+    const p = new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? { x: p.x, z: p.z } : null;
+  }
+  pick(sim, x, z) {
+    let best = null, bd = 0.9;
+    for (const r of sim.robots) { const d = Math.hypot(r.x - x, r.z - z) - r.r * 0.5; if (d < bd) { bd = d; best = r; } }
+    for (const h of sim.humans) if (h.active) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
+    return best;
+  }
+  screen(x, y, z) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, behind: v.z > 1 };
+  }
+}

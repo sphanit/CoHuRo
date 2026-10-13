@@ -1,0 +1,5 @@
+[console_scripts]
+bridge = socnav_bridge.bridge_node:main
+goal_sender = socnav_bridge.goal_sender:main
+reactive_controller = socnav_bridge.reactive_controller:main
+

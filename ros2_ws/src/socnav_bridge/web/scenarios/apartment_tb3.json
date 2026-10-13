@@ -1,0 +1,15 @@
+{
+  "name": "Apartment: TurtleBot3 to the living room",
+  "description": "A TurtleBot3 Burger (URDF) drives from the bedroom through a 1 m door to the living room while two residents move around and one cooks. The apartment is an imported mesh; its walls and furniture become obstacles automatically.",
+  "seed": 3,
+  "duration": 150,
+  "env": { "preset": "custom", "model": { "url": "worlds/apartment.glb", "scale": 1 }, "lighting": "warm" },
+  "humans": [
+    { "id": "residents", "task": "wander", "count": 2, "speed": [0.7, 1.1], "pause": [2, 6], "awareness": 0.6, "spawn": { "x": 2.5, "z": 1.5, "r": 1.5 } },
+    { "id": "cook", "task": "stand", "count": 1, "spawn": { "x": 4.2, "z": -3.4, "r": 0 }, "face": 180, "distracted": 1 }
+  ],
+  "robots": [
+    { "id": "r1", "type": "urdf:turtlebot3_burger", "planner": "dwa_social", "task": "goto", "start": { "x": -4, "z": 1, "yaw": 90 }, "goal": { "x": 4.2, "z": 1 }, "maxSpeed": 0.22, "comfort": 0.8 }
+  ],
+  "events": [ { "t": 0.5, "do": "note", "text": "TurtleBot3 Burger loaded from its URDF. The apartment is a GLB mesh sliced into an occupancy grid." } ]
+}

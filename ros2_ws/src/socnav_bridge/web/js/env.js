@@ -1,0 +1,183 @@
+// Environment presets: pure data used by both the simulator and the renderer.
+// Coordinates are metres on the ground plane (x, z). Walkable space is the union
+// of `walk` rectangles minus obstacle footprints; everything else is wall.
+
+export const ENV_PRESETS = {
+  plaza:     { label: 'City plaza',        outdoor: true,  floor: 'paving',   lighting: ['day', 'sunset', 'overcast', 'night'] },
+  corridor:  { label: 'Hallways',          outdoor: false, floor: 'vinyl',    lighting: ['bright', 'warm', 'dim'] },
+  doorway:   { label: 'Rooms with doorway',outdoor: false, floor: 'wood',     lighting: ['bright', 'warm', 'dim'] },
+  station:   { label: 'Train station hall',outdoor: false, floor: 'tiles',    lighting: ['bright', 'warm', 'dim'] },
+  office:    { label: 'Open-plan office',  outdoor: false, floor: 'carpet',   lighting: ['bright', 'warm', 'dim'] },
+  warehouse: { label: 'Warehouse',         outdoor: false, floor: 'concrete', lighting: ['bright', 'warm', 'dim'] },
+  custom:    { label: 'Custom layout / mesh', outdoor: false, floor: 'concrete', lighting: ['bright', 'warm', 'dim', 'day', 'sunset', 'overcast', 'night'] },
+};
+
+// Extra worlds from worlds/index.json, and occupancy grids of imported world meshes (filled at runtime).
+export const WORLDS = [];            // [{ key, label, env }]
+export const WORLD_MESHES = new Map(); // url -> { occ: {ox, oz, res, nx, nz, data}, bounds: [x0, z0, x1, z1] }
+export const INDOOR_LIGHTS = ['bright', 'warm', 'dim'], OUTDOOR_LIGHTS = ['day', 'sunset', 'overcast', 'night'];
+
+export const OBSTACLE_TYPES = {
+  pillar:  { label: 'Pillar',      shape: 'circle', r: 0.4 },
+  column:  { label: 'Square column', shape: 'box', w: 0.8, d: 0.8 },
+  tree:    { label: 'Tree',        shape: 'circle', r: 0.55 },
+  plant:   { label: 'Potted plant',shape: 'circle', r: 0.35 },
+  bench:   { label: 'Bench',       shape: 'box', w: 1.8, d: 0.6 },
+  planter: { label: 'Planter',     shape: 'box', w: 2.4, d: 1.0 },
+  table:   { label: 'Table',       shape: 'circle', r: 0.6 },
+  desk:    { label: 'Desk pod',    shape: 'box', w: 3.2, d: 2.4 },
+  shelf:   { label: 'Shelving',    shape: 'box', w: 8.0, d: 1.1 },
+  crate:   { label: 'Pallet',      shape: 'box', w: 1.2, d: 1.0 },
+  counter: { label: 'Counter',     shape: 'box', w: 4.0, d: 0.8 },
+  kiosk:   { label: 'Info kiosk',  shape: 'circle', r: 0.5 },
+  lamp:    { label: 'Lamp post',   shape: 'circle', r: 0.15 },
+  bin:     { label: 'Bin',         shape: 'circle', r: 0.25 },
+  wall:    { label: 'Partition',   shape: 'box', w: 3.0, d: 0.2 },
+  barrier: { label: 'Barrier',     shape: 'box', w: 2.0, d: 0.15 },
+};
+
+const ob = (type, x, z, extra = {}) => ({ type, x, z, ...extra });
+
+function corridorRects(layout, L, w) {
+  const h = w / 2, l = L / 2;
+  switch (layout) {
+    case 'L':     return [[-l, -h, h, h], [-h, -h, h, l]];
+    case 'T':     return [[-l, -h, l, h], [-h, -h, h, l]];
+    case 'cross': return [[-l, -h, l, h], [-h, -l, h, l]];
+    default:      return [[-l, -h, l, h]];
+  }
+}
+
+// Build a concrete environment from a spec { preset, layout, width, length, doorWidth, lighting, props, obstacles }
+export function buildEnv(spec = {}) {
+  const preset = ENV_PRESETS[spec.preset] ? spec.preset : 'plaza';
+  const P = ENV_PRESETS[preset];
+  const props = spec.props !== false;
+  let walk = [], obstacles = [], dressing = {}, ceiling = 3.0;
+
+  if (preset === 'plaza') {
+    const W = spec.size?.[0] ?? 30, D = spec.size?.[1] ?? 20;
+    walk = [[-W / 2, -D / 2, W / 2, D / 2]];
+    if (props) obstacles = [
+      ob('tree', -9, -5), ob('tree', 9, 5), ob('tree', -9, 5), ob('tree', 9, -5),
+      ob('bench', -6, -7.5), ob('bench', 6, 7.5), ob('bench', 0, -8.4),
+      ob('lamp', -4, 3.5), ob('lamp', 4, -3.5), ob('lamp', 12, 0), ob('lamp', -12, 0),
+      ob('planter', -12.5, -7.5), ob('planter', 12.5, 7.5), ob('bin', -5, -7.6), ob('kiosk', 11, -7),
+    ];
+    dressing = { buildings: true };
+  } else if (preset === 'corridor') {
+    const layout = spec.layout || 'straight', w = spec.width ?? 3, L = spec.length ?? 24;
+    walk = corridorRects(layout, L, w);
+    ceiling = 2.8;
+    if (props) {
+      const l = L / 2 - 1.5;
+      obstacles = [ob('plant', -l, -w / 2 + 0.4), ob('plant', l, w / 2 - 0.4)].filter(o => inRects(walk, o.x, o.z));
+    }
+    dressing = { doors: true, layout };
+  } else if (preset === 'doorway') {
+    const dw = spec.doorWidth ?? 1.2, R = 9;
+    walk = [[-R, -4, -0.15, 4], [0.15, -4, R, 4], [-0.2, -dw / 2, 0.2, dw / 2]];
+    ceiling = 2.8;
+    if (props) obstacles = [ob('table', -5, 1.5), ob('plant', -8.4, -3.4), ob('plant', 8.4, 3.4), ob('bench', 5, -3.4)];
+    dressing = { doorFrame: { x: 0, w: dw } };
+  } else if (preset === 'station') {
+    walk = [[-20, -12, 20, 12]];
+    ceiling = 9;
+    if (props) {
+      for (const x of [-14, -7, 0, 7, 14]) for (const z of [-5, 5]) obstacles.push(ob('column', x, z));
+      obstacles.push(ob('counter', 3.5, -11.2), ob('kiosk', -10, 0), ob('bench', 10, 8.6), ob('bench', -10, 8.6),
+        ob('bench', -3.5, 8.6), ob('bin', 17, 0), ob('barrier', 0.6, -9.4, { rot: 90 }), ob('barrier', 6.4, -9.4, { rot: 90 }));
+    }
+    dressing = { board: true, gates: true };
+  } else if (preset === 'office') {
+    walk = [[-12, -8, 12, 8]];
+    ceiling = 3;
+    if (props) obstacles = [
+      ob('desk', -7, -4), ob('desk', -7, 3), ob('desk', 0, -4), ob('desk', 0, 3), ob('desk', 7, -4),
+      ob('table', 7.5, 3.5), ob('plant', -11.4, 7.4), ob('plant', 11.4, -7.4), ob('plant', 11.4, 7.4), ob('wall', 3.6, 4.6, { rot: 90 }),
+    ];
+  } else if (preset === 'warehouse') {
+    walk = [[-15, -10, 15, 10]];
+    ceiling = 8;
+    if (props) {
+      for (const z of [-6, -2, 2, 6]) { obstacles.push(ob('shelf', -7, z), ob('shelf', 6, z)); }
+      obstacles.push(ob('crate', 12.5, -8.5), ob('crate', 12.5, 8.5), ob('crate', -12.8, 8.6), ob('crate', 13.6, 8.6));
+    }
+  }
+
+  let occ = null, outdoor = P.outdoor;
+  if (preset === 'custom') {
+    // { walk: [[x0, z0, x1, z1], ...], walls, outdoor, ceiling, floor, lighting, model: { url, scale, position: [x, y, z], rotation (deg) } }
+    const M = spec.model?.url ? WORLD_MESHES.get(spec.model.url) : null;
+    walk = Array.isArray(spec.walk) && spec.walk.length ? spec.walk.map(r => r.map(Number)) : M ? [M.bounds] : [[-10, -8, 10, 8]];
+    occ = M?.occ || null;
+    outdoor = !!spec.outdoor;
+    ceiling = spec.ceiling ?? (outdoor ? 0 : 3);
+    dressing = { walls: spec.walls ?? !spec.model, model: spec.model || null };
+  }
+  for (const o of spec.obstacles || []) obstacles.push({ ...o, custom: true });
+  obstacles = obstacles.map(normObstacle);
+
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const r of walk) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); }
+  const lights = preset === 'custom' ? (outdoor ? OUTDOOR_LIGHTS : INDOOR_LIGHTS) : P.lighting;
+  const lighting = lights.includes(spec.lighting) ? spec.lighting : lights[0];
+  return {
+    preset, label: P.label, outdoor, floor: spec.floor || (preset === 'custom' && outdoor ? 'paving' : P.floor), lighting, ceiling,
+    walk, obstacles, dressing, bounds: [x0, z0, x1, z1], occ,
+  };
+}
+
+export function normObstacle(o) {
+  const T = OBSTACLE_TYPES[o.type] || OBSTACLE_TYPES.pillar;
+  const n = { type: o.type in OBSTACLE_TYPES ? o.type : 'pillar', x: +o.x || 0, z: +o.z || 0, shape: T.shape, custom: !!o.custom };
+  if (T.shape === 'circle') n.r = o.r ?? T.r;
+  else { n.w = o.w ?? T.w; n.d = o.d ?? T.d; n.rot = o.rot ?? 0; }
+  return n;
+}
+
+export function inRects(rects, x, z) {
+  for (const r of rects) if (x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) return true;
+  return false;
+}
+
+// Signed distance-ish test: is point inside obstacle footprint (inflated by pad)?
+export function inObstacle(o, x, z, pad = 0) {
+  if (o.shape === 'circle') return Math.hypot(x - o.x, z - o.z) < o.r + pad;
+  // inverse of three.js rotation.y = rot (degrees)
+  const a = (o.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const dx = x - o.x, dz = z - o.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.abs(lx) < o.w / 2 + pad && Math.abs(lz) < o.d / 2 + pad;
+}
+
+// Where people can sit on a piece of furniture: chairs at desk pods and tables, places along benches. props.js draws
+// the chairs from the same spots, and the renderer fits each sitter onto the seat (seatY) and keeps their hands above
+// the work surface in front of them (front: its height `top`, and the distance `edge` from the seat to its near edge;
+// a round table also has its radius `round`).
+export const SEAT_Y = { chair: 0.5, bench: 0.47 };   // seat top above the floor (m)
+const DESK_TOP = 0.7575, DESK_DEPTH = 0.75, TABLE_TOP = 0.76, TABLE_GAP = 0.21;  // gap: seat to the near edge
+// [x, z, yaw, kind, front] in the furniture's own frame
+export function seatSpots(o) {
+  if (o.type === 'desk') {
+    const out = [], off = Math.min(o.d / 2 - 0.25, DESK_DEPTH + 0.3);
+    for (const s of [-1, 1]) for (const x of [-o.w / 4, o.w / 4]) out.push([x, s * off, s > 0 ? Math.PI : 0, 'desk', { top: DESK_TOP, edge: off - DESK_DEPTH + 0.01, depth: DESK_DEPTH - 0.02, w: o.w / 2 }]);
+    return out;
+  }
+  if (o.type === 'table') {
+    const top = (o.r ?? 0.6) * 0.9, d = top + TABLE_GAP, out = [];
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; out.push([Math.sin(a) * d, Math.cos(a) * d, a + Math.PI, 'table', { top: TABLE_TOP, edge: TABLE_GAP, round: top }]); }
+    return out;
+  }
+  if (o.type === 'bench') {
+    const n = Math.max(1, Math.floor(o.w / 0.6)), out = [];
+    for (let i = 0; i < n; i++) out.push([(i - (n - 1) / 2) * 0.6, 0.02, 0, 'bench', null]);
+    return out;
+  }
+  return [];
+}
+// Seats in world coordinates: [{ x, z, yaw (rad, the way the sitter faces), kind, seatY, front }].
+export function seatsOf(o) {
+  const t = (o.rot || 0) * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
+  return seatSpots(o).map(([lx, lz, yaw, kind, front]) => ({ x: o.x + lx * c + lz * sn, z: o.z - lx * sn + lz * c, yaw: yaw + t, kind,
+    seatY: kind === 'bench' ? SEAT_Y.bench : SEAT_Y.chair, front }));
+}
