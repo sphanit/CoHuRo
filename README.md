@@ -2,7 +2,7 @@
 
 A photoreal, browser-based simulator for human–robot interaction during navigation, with a ROS 2 bridge so Nav2 or your own controller can drive the robots. Robots and people can also stop and talk, standing or seated: conversations are started from scripts, at random or from ROS, and what they say is shown above them and played on the speakers (text to speech for scripted lines, or your own audio and text from ROS).
 
-Full user guide: **DOCUMENTATION.md** (also in the app under Help → Documentation). Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
+Full user guide: [DOCUMENTATION.md](DOCUMENTATION.md) (also in the app under Help → Documentation). Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
 
 ```
 socnav_sim/
