@@ -41,17 +41,12 @@ export const ROBOT_TYPES = {
 // URDF robots register here at runtime as 'urdf:<name>' (see urdf.js).
 export function registerRobotType(key, def) { ROBOT_TYPES[key] = def; }
 
-// Pedestrian bodies. The renderer registers extra characters (assets/humans/index.json); they join the 'mixed'
-// rotation. The choice uses the appearance random stream only, so it never changes trajectories or metrics.
+// Pedestrian bodies. The choice uses the appearance random stream only, so it never changes trajectories or metrics.
 // 'mixed' is adults (some of them older); children only come when a group asks for them.
 export const HUMAN_MODELS = ['woman', 'man', 'xbot', 'child', 'elder'];
-const BUILT_IN_MODELS = HUMAN_MODELS.length;
-export function registerHumanModel(key) { if (!HUMAN_MODELS.includes(key)) HUMAN_MODELS.push(key); }
 // Choose the character model for one member of group g, using the appearance random stream ra.
 function pickModel(g, ra) {
   if (g.model !== 'mixed') return HUMAN_MODELS.includes(g.model) ? g.model : 'man';
-  const extra = HUMAN_MODELS.slice(BUILT_IN_MODELS);
-  if (extra.length && ra() < 0.35) return extra[Math.floor(ra() * extra.length)];
   if (ra() < 0.12) return 'elder';
   return ra() < 0.5 ? 'man' : ra() < 0.8 ? 'woman' : 'xbot';
 }

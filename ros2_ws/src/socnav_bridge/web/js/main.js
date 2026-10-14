@@ -11,7 +11,7 @@
 //   - Clicking the floor either selects a robot or person, or applies the active tool (place a region, an
 //     obstacle, a robot, waypoints...).
 // Entry point: boot(), at the bottom of the file.
-import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_TASKS, registerRobotType, registerHumanModel,
+import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_TASKS, registerRobotType,
   parseDialogue, dialogueText, RESPONSES, PHASES } from './sim.js';
 import { Voice } from './voice.js';
 import { Speech } from './speech.js';
@@ -413,7 +413,7 @@ function panePeople() {
     b.append(row('Robot awareness', slider(g, 'awareness', { def: 0.7 })));
     b.append(row('On their phone', slider(g, 'distracted', { def: 0 })));
     if (g.task !== 'sit') b.append(row('Carrying boxes', slider(g, 'carry', { def: 0 })), row('Walking frames', slider(g, 'walker', { def: 0 })));
-    b.append(row('Appearance', sel(g, 'model', { mixed: 'Mixed', man: 'Men', woman: 'Women', child: 'Children', elder: 'Older people', family: 'Families (an adult with children)', xbot: 'Mannequins', ...Object.fromEntries(R.extraModels.map(m => [m.key, m.label])) })));
+    b.append(row('Appearance', sel(g, 'model', { mixed: 'Mixed', man: 'Men', woman: 'Women', child: 'Children', elder: 'Older people', family: 'Families (an adult with children)', xbot: 'Mannequins' })));
     b.append(row('Starts at (s)', num(g, 'startTime', { step: 0.5, min: 0 })));
     if (g.task === 'flow' || g.task === 'goto') b.append(row('Stagger (s)', num(g, 'interval', { step: 0.5, min: 0, ph: '0' })));
     if (g.task === 'goto') b.append(row('On arrival', sel(g, 'then', { stand: 'Stand still', return: 'Walk back and forth', loop: 'Respawn and repeat', despawn: 'Disappear' })));
@@ -583,8 +583,9 @@ function sensorEditor(r) {
 }
 
 // The Camera images window: what a robot's camera sees, as it would publish it on ROS. The colour image on top and,
-// for RGB-D cameras, the depth image below it (near red, far blue, no reading black), redrawn four times a second
-// from the same renders as the ROS images (captureCamera), for one camera picked in the window.
+// for RGB-D cameras, the depth image below it (near red, far blue, no reading black), for one camera picked in the
+// window. Drawn on the GPU (render.js previewCamera) up to 30 times a second, reusing the image rendered for ROS when
+// there is one in the same frame.
 const camView = { robot: null, sensor: null, wait: 0 };
 function cameraList() {
   return sim ? sim.robots.flatMap(r => (r.sensors || []).filter(s => s.enabled && (s.type === 'camera' || s.type === 'rgbd')).map(s => [r, s])) : [];
@@ -609,7 +610,7 @@ function paneCamera() {
   if (camView.depth) p.append(h('div', { class: 'sub' }, 'Depth'), camView.depth,
     h('div', { style: `height:8px;border-radius:4px;background:linear-gradient(90deg,${[0, 0.25, 0.5, 0.75, 1].map(u => `rgb(${turbo(u).join(',')})`).join(',')})` }),
     h('div', { class: 'sub', style: 'display:flex;justify-content:space-between' }, h('span', {}, `${s.depthMin} m`), h('span', {}, 'black: no reading'), h('span', {}, `${s.depthMax} m`)));
-  p.append(h('p', { class: 'note' }, 'The same images the camera publishes on ROS 2' + (s.type === 'rgbd' ? ' (colour rgb8, depth 32FC1 in metres)' : ' (rgb8)') + ', updated four times a second while this window is open.'));
+  p.append(h('p', { class: 'note' }, 'The same images the camera publishes on ROS 2' + (s.type === 'rgbd' ? ' (colour rgb8, depth 32FC1 in metres)' : ' (rgb8)') + ', live (up to 30 images a second) while this window is open.'));
   camView.wait = 0;
 }
 // Turbo colour map (polynomial fit, Google): u = 0 dark red ... 1 dark blue here, reversed so near is warm.
@@ -621,23 +622,10 @@ function turbo(u) {
 }
 function drawCameraView(dt) {
   camView.wait -= dt; if (camView.wait > 0) return;
-  camView.wait = 0.25;
+  camView.wait = 1 / 30 - 0.004;   // up to 30 images a second, like a real camera (a little slack for frame jitter)
   const r = sim?.robots.find(x => x.id === camView.robot), s = r?.sensors?.find(x => x.id === camView.sensor && x.enabled);
   if (!r || !s || !camView.rgb?.isConnected) { paneCamera(); return; }
-  let img; try { img = R.captureCamera(sim, r, s); } catch (e) { console.warn('Camera image failed:', e); return; }
-  const { w, h: ht } = img;
-  for (const cv of [camView.rgb, camView.depth]) if (cv && (cv.width !== w || cv.height !== ht)) { cv.width = w; cv.height = ht; }
-  const g = camView.rgb.getContext('2d'), a = g.createImageData(w, ht);
-  for (let i = 0; i < w * ht; i++) { a.data[i * 4] = img.rgb[i * 3]; a.data[i * 4 + 1] = img.rgb[i * 3 + 1]; a.data[i * 4 + 2] = img.rgb[i * 3 + 2]; a.data[i * 4 + 3] = 255; }
-  g.putImageData(a, 0, 0);
-  if (camView.depth && img.depth) {
-    const gd = camView.depth.getContext('2d'), b = gd.createImageData(w, ht), span = s.depthMax - s.depthMin;
-    for (let i = 0; i < w * ht; i++) {
-      const d = img.depth[i], c = Number.isFinite(d) ? turbo(Math.min(1, Math.max(0, (d - s.depthMin) / span))) : [0, 0, 0];
-      b.data[i * 4] = c[0]; b.data[i * 4 + 1] = c[1]; b.data[i * 4 + 2] = c[2]; b.data[i * 4 + 3] = 255;
-    }
-    gd.putImageData(b, 0, 0);
-  }
+  try { R.previewCamera(r, s, camView.rgb, camView.depth); } catch (e) { console.warn('Camera preview failed:', e); }
 }
 
 function paneRobots() {
@@ -1168,13 +1156,11 @@ function dropdown(btn, items) {
   el.style.zIndex = ++zTop + 10;
   btn.setAttribute('aria-expanded', 'true'); btn.classList.add('active'); openDrop = { btn, el };
 }
-// True on the hosted (claude.ai) copy, where downloads and connections to the local machine are blocked.
-const hostedPage = () => /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
 function fileItems() {
   return [
     { label: 'New empty scenario', run: () => loadPreset('sandbox') },
     { label: 'Open scenario file…', run: () => pickFiles(false, openScenarioFile, '.json,application/json') },
-    { label: hostedPage() ? 'Copy scenario JSON' : 'Save scenario file', kbd: 'Ctrl S', run: saveScenario },
+    { label: 'Save scenario file', kbd: 'Ctrl S', run: saveScenario },
     '-',
     { label: 'Import URDF robot (folder)…', run: () => pickFiles(true, onUrdfFiles) },
     { label: 'Import URDF robot (files)…', run: () => pickFiles(false, onUrdfFiles, '.urdf,.xacro,.stl,.dae,.obj,.glb,.gltf,.png,.jpg,.jpeg') },
@@ -1317,7 +1303,6 @@ async function openScenarioFile(files) {
 // Download the scenario as JSON (on the hosted page, copy it instead).
 function saveScenario() {
   const text = JSON.stringify(scenario, null, 2);
-  if (hostedPage()) { copyText(text); return; }
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: (scenario.name || 'scenario').toLowerCase().replace(/[^a-z0-9]+/g, '_') + '.json' });
   document.body.append(a); a.click(); a.remove();
   toast('Scenario saved to your downloads. Put it in web/scenarios/ and list it in scenarios/index.json to add it to the library.', 7000);
@@ -1360,7 +1345,7 @@ async function paneDocs() {
     const toc = h('nav', { class: 'doc-toc' }, [...main.querySelectorAll('h2')].map(h2 => h('a', { href: '#' + h2.id, onclick: e => { e.preventDefault(); p.querySelector('#' + CSS.escape(h2.id))?.scrollIntoView({ behavior: 'smooth' }); } }, h2.textContent)));
     const body = h('article', { class: 'doc' }); body.innerHTML = main.innerHTML;
     body.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); p.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); }));
-    p.replaceChildren(toc, body, hostedPage() ? null : h('p', { class: 'sub', style: 'padding:0 24px 16px' }, h('a', { href: 'docs.html', target: '_blank', style: 'color:var(--accent)' }, 'Open the documentation in its own tab')));
+    p.replaceChildren(toc, body, h('p', { class: 'sub', style: 'padding:0 24px 16px' }, h('a', { href: 'docs.html', target: '_blank', style: 'color:var(--accent)' }, 'Open the documentation in its own tab')));
     p.style.padding = '0'; docsLoaded = true;
   } catch (e) { p.replaceChildren(h('p', { class: 'sub' }, 'The documentation file (docs.html) could not be loaded: ' + e.message)); }
 }
@@ -1420,7 +1405,7 @@ const ros = new RosLink({
   interaction: m => talkCommand(m.cmd, m.data, 'ros'),
 });
 const speech = new Speech({ voice, ros, voiceInfo: a => R.voiceInfo(a), warn: msg => toast(msg, 7000), onEvent: announceTalk,
-  pageTTS: !hostedPage() && /^https?:$/.test(location.protocol) });
+  pageTTS: /^https?:$/.test(location.protocol) });
 const ROS_URL_KEY = 'sns-ros-url';
 // Topic namespace and frames of a robot: the bridge's (once connected), else the default the bridge uses (the
 // first robot at the root, others under /<id>).
@@ -1436,10 +1421,9 @@ function paneRos() {
   let saved = ''; try { saved = localStorage.getItem(ROS_URL_KEY) || ''; } catch {}
   const url = h('input', { class: 'f', id: 'rosUrl', value: ros.url || saved || 'ws://localhost:9095', spellcheck: 'false', style: 'font:12.5px var(--font-data)' });
   const st = { off: ['Not connected', 'end'], connecting: ['Connecting…', 'pause'], connected: ['Connected', 'run'], closed: ['Disconnected', 'end'], error: ['Not connected', 'end'] }[ros.state];
-  const hosted = /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
   p.append(...[
     h('h3', {}, 'ROS 2 bridge'),
-    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, every robot\'s sensors (2D and 3D lidars, RGB and RGB-D cameras) and people markers to ROS 2, and takes /cmd_vel and goals back. Run the socnav_bridge node from the download, then connect.'),
+    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, every robot\'s sensors (2D and 3D lidars, RGB and RGB-D cameras) and people markers to ROS 2, and takes /cmd_vel and goals back. Start the bridge (ros2 launch socnav_bridge sim.launch.py), then connect.'),
     row('Bridge URL', url),
     h('div', { class: 'btns', style: 'align-items:center' },
       ros.connected || ros.state === 'connecting'
@@ -1448,7 +1432,6 @@ function paneRos() {
       h('span', { class: 'chip ' + st[1] }, st[0]),
       ros.connected ? h('span', { class: 'sub', style: 'font:11.5px var(--font-data)' }, `↑${ros.tx} ↓${ros.rx}`) : null),
     ros.error ? h('p', { class: 'note', style: 'border-color:var(--bad)' }, ros.error) : null,
-    hosted && !ros.connected ? h('p', { class: 'note' }, 'When this page is opened from claude.ai the browser blocks connections to your machine. Run the downloaded package locally (python3 serve.py, or the ROS 2 launch file) and connect from there.') : null,
     h('h3', {}, 'Topics for this scenario'),
     ...sim.robots.map((r, i) => {
       const n = rosNaming(r.id, i), ext = r.planner === 'external';
@@ -1507,7 +1490,6 @@ async function boot() {
   speech.probe();
   $('#loadMsg').textContent = 'Loading people…';
   await R.loadHumans(f => { $('#loadBar').style.width = (f * 70) + '%'; });
-  for (const m of R.extraModels) registerHumanModel(m.key);
   $('#loadMsg').textContent = 'Loading robots and scenarios…'; $('#loadBar').style.width = '78%';
   await loadLibraries();
   $('#loadMsg').textContent = 'Lighting the scene…'; $('#loadBar').style.width = '88%';

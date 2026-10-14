@@ -30,12 +30,11 @@ This guide covers every feature and explains how to add your own scenarios, worl
 
 ## Getting started
 
-There are three ways to run the simulator.
+There are two ways to run the simulator.
 
 | How | Command | Use it for |
 |---|---|---|
-| Hosted page | Open the link on claude.ai | Trying it out. ROS and file downloads are blocked there; imports stay in your browser. |
-| Local, no ROS | `python3 serve.py` in the `socnav_sim` folder, then open `http://localhost:8080` | Everyday use, offline, saving scenario files, adding robots, worlds and scenarios to the library |
+| Local, no ROS | `python3 serve.py` in the repository's root folder, then open `http://localhost:8080` | Everyday use, offline, saving scenario files, adding robots, worlds and scenarios to the library |
 | With ROS 2 | `ros2 launch socnav_bridge sim.launch.py` (or `nav2.launch.py`) | Driving robots with Nav2 or your own nodes, recording bags |
 
 ```bash
@@ -48,7 +47,7 @@ ros2 launch socnav_bridge nav2.launch.py      # with ROS 2 and Nav2 driving the 
 > Use a desktop browser with WebGL 2: Chrome, Edge or Firefox. Keep the tab visible while a simulation runs, because browsers slow down background tabs.
 
 > [!NOTE]
-> The first load downloads roughly 30 MB of characters, skies and robot meshes. After that the browser cache makes it quick.
+> The first load downloads roughly 90 MB of characters, clips, skies and robot meshes. After that the browser cache makes it quick.
 
 Every script, ROS node and launch file, with its options, is described in [Tools reference](#tools-reference).
 
@@ -124,7 +123,7 @@ The View menu holds the camera modes, overlays and render settings.
 | <kbd>E</kbd> | Hide or restore windows |
 | <kbd>Esc</kbd> | Cancel the active tool, or close unpinned windows |
 | <kbd>Enter</kbd> / double-click | Finish drawing waypoints |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> | Save the scenario file (copies the JSON on the hosted page) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> | Save the scenario file |
 | <kbd>F1</kbd> | Documentation |
 
 ## Running scenarios
@@ -200,7 +199,7 @@ The **People** window lists groups. A group is a number of people who share a ta
 - **On their phone** (0 to 1): the fraction of people who are distracted. They hold a phone, look down, don't look at robots, and react to robots only at close range.
 - **Carrying boxes** (0 to 1): the fraction who carry a cardboard box in both hands (appearance only).
 - **Walking frames** (0 to 1): the fraction who walk with a rollator. They walk at 0.45 to 0.7 m/s and take more room (the frame in front of them), and in a mixed group they are older people.
-- **Appearance**: mixed (adults, about one in eight of them older), men, women, children, older people, families (in each walking group or circle the first is an adult and the rest are children) or mannequins, plus any extra characters you install (see below). Children are their own height (1.1 to 1.25 m) and take a little less room.
+- **Appearance**: mixed (adults, about one in eight of them older), men, women, children, older people, families (in each walking group or circle the first is an adult and the rest are children) or mannequins (see [Adding your own characters](#adding-your-own-characters) to add more). Children are their own height (1.1 to 1.25 m) and take a little less room.
 - **Starts at**: a delay before the group starts moving.
 
 ### The characters
@@ -213,30 +212,99 @@ Every character also gets texture work baked in Blender with Cycles on the finis
 
 Every person also gets their own clothing colours, picked from a palette of everyday colours by their random tint (so a scenario looks the same each run): the main top, a second top (a shirt under a jacket) and the trousers or skirt each change colour, keeping the fabric's shading, weave and folds, while prints, piping, buttons and a white shirt under a jacket keep theirs. About a third keep the outfit's own colours, and a matching top and bottom (a suit) stay matched. The palettes are `CLOTH` in `web/js/render.js`.
 
-The characters are listed in `tools/people/people.json`: body sliders (gender, age, weight, muscle, height, ethnicity), skin, eyes, hair and clothes by MakeHuman asset name. An entry can also repaint its textures with `edit` (cover a printed logo, recolour pieces of clothing, tint hair or irises) and blend skins with `skin_mix`; `edit_pixels` in `tools/people/blender_people.py` describes the options. To change one or add one, edit that file and rebuild:
-
-```bash
-BLENDER=/path/to/blender tools/people/build_people.sh              # all characters
-BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
-```
-
-This needs Blender 4.2 or newer with the MPFB extension and the MakeHuman system asset pack installed (see the comments at the top of `build_people.sh`). It writes `web/assets/people/*.glb` and `index.json`. A new entry's `category` (`man`, `woman` or `mannequin`) decides which `Appearance` setting picks it; `"hero": true` gives 2K textures and smoother meshes (about 9 MB per character instead of 3 MB).
+The characters are listed in `tools/people/people.json` and built by `tools/people/build_people.sh` (see [Adding your own characters](#adding-your-own-characters)).
 
 The clips come from the library's `UAL1_Standard.glb`: `UAL=/path/to/UAL1_Standard.glb tools/people/build_people.sh` cuts `web/assets/anim/ual.glb` again; `python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/socnav_bridge/web/assets/anim/stand_run.glb` rebuilds the project's own clips (its numbers, such as stride, lean and arm swing, are at the bottom of that file) (download the library from https://quaternius.itch.io/universal-animation-library).
 
 ### Adding your own characters
 
-Any character with a Mixamo skeleton (bones named `mixamorig:Hips`, `mixamorig:Head` …) can also join the crowd. It gets this project's procedural walking, running and idle animations, re-targeted to its proportions.
+New characters are made the same way as the built-in ones: with MPFB (MakeHuman for Blender), described by an entry in `tools/people/people.json` and built by `tools/people/build_people.sh`. The build puts them on the animation library's skeleton, so they walk, jog, run, stand, talk and sit like everyone else, and get the same baked textures, seat fitting and clothing colours.
 
-1. Get a rigged character as GLB. Characters downloaded from [Mixamo](https://www.mixamo.com) as FBX can be converted in Blender (File → Import FBX, then File → Export glTF 2.0, format GLB). Check the character's licence before you share the result.
-2. Put it in `web/assets/humans/` and list it in `web/assets/humans/index.json` (example below).
-3. Reload the page (with the ROS 2 launch, run `colcon build` first so the new files are installed). The character joins groups set to `Mixed` (about a third of the people are then drawn from the extra characters), and its label appears in each group's `Appearance` list.
+**1. Install the tools** (once): Blender 4.2 or newer with the [MPFB extension](https://extensions.blender.org/add-ons/mpfb/), and the [MakeHuman system asset pack](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/) (CC0) copied into MPFB's user data folder; MPFB's preferences in Blender show where that folder is. The build also needs Python 3 with numpy.
+
+**2. Design the character in MPFB and save it.**
+
+- In Blender, create a human with MPFB and shape it: the macro sliders (gender, age, muscle, weight, height, proportions, ethnicity), any detail sliders (face, nose, torso…), a skin, an eye colour (an eye material), eyebrows, eyelashes, hair and clothes.
+- In MPFB's sidebar tab, open **Manage save files → Human save files**, type a name without spaces and click **Save new presets**. MPFB writes `human.<name>.json` to its config folder (on Linux `~/.config/blender/<version>/extensions/.user/user_default/mpfb/config/`).
+- Copy that file next to `people.json`, for example into `tools/people/saved/`.
+
+A `.mhm` file saved by the MakeHuman 1.x desktop program works the same way.
+
+**3. Add an entry to `tools/people/people.json`** that points at the file:
 
 ```json
-[{ "file": "nurse.glb", "label": "Nurses" }]
+{ "key": "woman_nurse", "category": "woman", "from": "saved/human.nurse.json" }
 ```
 
-A file that fails to load or has no Mixamo skeleton is skipped with a message. Draco-compressed files are not supported. Which body a person gets uses a separate random stream from the simulation, so adding characters never changes trajectories or metrics.
+The build reads the sliders and assets from the file. Fields you give in the entry win over the file's, so you can still add `hero`, `edit` or `formal`, or change one thing (`"eyes": "blue"`); `macro` is merged slider by slider.
+
+You can also skip the saved file and write every field yourself:
+
+```json
+{
+  "key": "woman_nurse",
+  "category": "woman",
+  "macro": { "gender": 0, "age": 0.55, "weight": 0.5, "muscle": 0.5, "height": 0.45,
+             "race": { "caucasian": 0.5, "african": 0.5, "asian": 0 } },
+  "skin": "young_caucasian_female",
+  "eyes": "brown",
+  "hair": "ponytail01",
+  "clothes": ["female_casualsuit01", "shoes05"]
+}
+```
+
+An asset's name is its folder in MPFB's user data folder, for example `hair/ponytail01` → `"ponytail01"`.
+
+**4. Build it**, with the entry's key (or no key to rebuild every character):
+
+```bash
+BLENDER=/path/to/blender tools/people/build_people.sh woman_nurse
+```
+
+This writes `web/assets/people/woman_nurse.glb` and rewrites `web/assets/people/index.json` from the whole of `people.json`.
+
+**5. Reload the page.** People whose `Appearance` matches the character's `category` can now be drawn with it.
+
+> [!TIP]
+> With the ROS 2 launch, run `colcon build` before reloading, so the new file is installed.
+
+What a saved file brings with it:
+
+| Carried over | Not carried over |
+|---|---|
+| Macro and detail sliders | Colour adjustments and makeup made in MPFB (use `edit` instead) |
+| Skin | Procedural eye colours |
+| Eye colour, when it is an eye material | Expressions |
+| Eyebrows, eyelashes, hair and clothes | A body proxy, teeth and tongue |
+
+Assets are matched to MPFB's data folder by their UUID, then by name, so MakeHuman's names (`HighPolyEyes`, `Eyelashes01`) are found too. The skeleton is always the one the simulator needs.
+
+> [!NOTE]
+> When something can't be used (an asset, skin or detail slider that isn't installed, a body proxy, procedural eyes), the build prints a `NOTE` line naming it and leaves it out. A file without a skin needs `"skin"` in the entry: MakeHuman's default skin is not one of the asset pack's.
+
+Fields of a `people.json` entry:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `key` | (required) | File name of the character (`<key>.glb`), and the name to build it by |
+| `from` | | A character saved by MPFB (`human.<name>.json`) or MakeHuman (`.mhm`), relative to `people.json`. Fills in every field below that the entry doesn't give. |
+| `category` | (required) | `man`, `woman`, `child`, `elder` or `mannequin`, or a list (`["man", "elder"]`): which `Appearance` settings pick it. `Mixed` draws from men, women, older people and mannequins; `Families` from men, women and children. |
+| `macro` | all 0.5 | MPFB's macro sliders, 0 to 1: `gender` (0 female, 1 male), `age` (0.5 is a young adult, 1 the oldest), `weight`, `muscle`, `height`, `proportions`, `cupsize`, `firmness`, and `race` with weights for `african`, `asian` and `caucasian` (default a third each) |
+| `skin` | (required, or from `from`) | Skin asset, from `skins/`: its folder name, or its path inside `skins/` when the file is named differently |
+| `targets` | none | MakeHuman's detail sliders: `[{"target": "nose-scale-horiz-incr", "value": 0.5}, ...]`, named as the files in MPFB's `data/targets/` folder without `.target.gz` (`nose/nose-scale-horiz-incr.target.gz` → `nose-scale-horiz-incr`) |
+| `skin_mix` | | Other skins blended in: `[["middleage_african_female", 0.3], ...]`, for a tone between the stock ones |
+| `eyes` | `brown` | Eye colour: an eye material from `eyes/materials/` (`blue`, `brownlight`…); `brown` and `green` are toned-down versions made by the build |
+| `eyebrows`, `eyelashes` | `eyebrow001`, `eyelashes01` | Assets from `eyebrows/` and `eyelashes/` |
+| `hair` | none | Asset from `hair/` |
+| `clothes` | none | Assets from `clothes/`, shoes included, in the order they are put on |
+| `formal` | false | Walks with the library's formal walk (the suited characters) |
+| `hero` | false | 2K textures and a subdivided body and clothes, about 9 MB instead of 3 MB |
+| `edit` | | Repaint textures, per asset name: cover a printed logo (`patch`), recolour pieces of clothing (`recolor`), tint hair or irises (`tint`, `tint_colour`), grey hair (`grey`). `edit_pixels` in `tools/people/blender_people.py` describes each option. |
+| `plain`, `proxy` | | Used by the mannequin: one flat colour instead of a skin, and a low-poly proxy mesh from `proxymeshes/` instead of the detailed body |
+
+Within a category, each person's body is picked by their random tint, which comes from a random stream separate from the simulation. Adding a character can change who wears which body, but never trajectories or metrics.
+
+Assets from the MakeHuman system pack are CC0. If you use assets from elsewhere, check their licences before you share the characters.
 
 Regions (`spawn`, `goal`, `area`, `exit`) are circles `{x, z, r}` or rectangles `{x, z, w, d}`. `Pick` lets you click the centre in the viewport. Fields update live and the region is drawn while the group is open.
 
@@ -396,7 +464,7 @@ Every return of every sweep is drawn, so what you see is what is published: the 
 
 ### Camera images
 
-**View → Camera images** (or **Images** on a camera in the Sensors card) opens a window with what a camera publishes: the colour image and, for an RGB-D camera, the depth image (near red, far blue, black where there is no reading, with the depth range under it). Pick the camera at the top; the images are redrawn four times a second while the window is open. On ROS 2, view the same images with `rqt_image_view` or RViz.
+**View → Camera images** (or **Images** on a camera in the Sensors card) opens a window with what a camera publishes: the colour image and, for an RGB-D camera, the depth image (near red, far blue, black where there is no reading, with the depth range under it). Pick the camera at the top. The images are live, up to 30 a second, while the window is open: they are drawn on the GPU without reading pixels back, cost about 5 ms each on a laptop GPU, and reuse the image made for ROS when the camera has just published one. On ROS 2, view the same images with `rqt_image_view` or RViz.
 
 ### Looking through a camera
 
@@ -427,15 +495,16 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 
 **Rates** are in simulation time, so a sensor at 10 Hz gives 10 measurements per simulated second at any speed setting. Each sensor starts at its own point of its period, so they don't all measure in the same frame (real sensors aren't synchronised either).
 
-**Cost**: lidars run only while ROS is connected or Sensor rays is on, and cameras only while ROS is connected. Times measured on a laptop RTX 2000 in the busy plaza with 10 people:
+**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while it is connected, and for the Camera images window only while it is open. Times measured on a laptop RTX 2000 in the busy plaza with 10 people:
 
 | Measurement | Time |
 |---|---|
-| One 2D lidar sweep | 7–10 ms |
-| One Mid-360 sweep | about 19 ms |
-| One RGB-D image | about 21 ms |
+| One 2D lidar sweep | 3–6 ms |
+| One Mid-360 sweep | about 9 ms |
+| One RGB-D image for ROS (colour and depth, read back from the GPU) | about 8 ms |
+| One RGB-D image in the Camera images window (stays on the GPU) | about 5 ms |
 
-With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time. With Sensor rays on, the page runs at about 25 fps (60 without). If it gets slow, lower `rate` or `samples` in the Sensors card.
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. On a slower GPU, if it gets slow, lower `rate` or `samples` in the Sensors card.
 
 ### Sensors on ROS 2
 
@@ -445,7 +514,7 @@ With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every 
 - **`camera_info`** describes a pinhole camera without distortion: `fx = fy = (width / 2) / tan(hfov / 2)`, centred.
 
 > [!IMPORTANT]
-> The default 2D lidar now publishes `scan` in its own frame, `base_scan`, 0.3 m above `base_link`, instead of in `base_link` itself. The bridge publishes the transform between them, so Nav2 and RViz pick it up without changes.
+> The default 2D lidar publishes `scan` in its own frame, `base_scan`, 0.3 m above `base_link`, not in `base_link` itself. The bridge publishes the transform between them, so Nav2 and RViz pick it up without changes.
 
 ### Sensors in a scenario file
 
@@ -519,7 +588,8 @@ While they talk, the robot's light turns violet and pulses with its voice, a das
   ```
 
   `human` is a person's id or `"nearest"`; `group` picks the nearest free member of a group instead. `"initiator": "human"` makes the person start. The event can also carry `respond`, `accept`, `decline` and the timing fields below.
-- **By themselves**: give a person group or a robot an `interaction.initiate` chance. Each time a person and a robot come within `range` (3 m between bodies) of each other counts as one encounter, and the chance is drawn once per encounter. The draws use their own random stream from the scenario seed, so the same seed replays the same conversations, and scenarios without conversations run exactly as before.
+
+- **By themselves**: give a person group or a robot an `interaction.initiate` chance. Each time a person and a robot come within `range` (3 m between bodies) of each other counts as one encounter, and the chance is drawn once per encounter. The draws use their own random stream from the scenario seed, so the same seed replays the same conversations, and conversation settings never change anything else in a run.
 - **From ROS**: publish on `/interaction/start` (see [Speech and conversation topics](#speech-and-conversation-topics)).
 
 A robot or person can be in one conversation at a time.
@@ -701,7 +771,7 @@ An example:
  "source": "ros", "gap": 3.42, "line": 1, "lines": 0, "t0": 35.1}
 ```
 
-A conversation driven entirely from ROS, in the `talk_ros` scenario:
+`tools/ros/talk_test.py` runs a whole conversation from ROS and checks every step (see [Tools reference](#toolsrostalk_testpy)). By hand, in the `talk_ros` scenario:
 
 ```bash
 ros2 topic pub --once /interaction/start std_msgs/msg/String "{data: 'r1 guest-1'}"
@@ -900,7 +970,7 @@ The `env` can be any environment: a preset with options, a custom layout or a me
 
 A scenario is one JSON object. `Script → Scenario JSON` shows the current one: edit it, paste it or load a file, then `Apply`.
 
-`File → Save scenario file` downloads it; on the hosted page it copies the JSON instead. `File → Open scenario file…` loads one.
+`File → Save scenario file` downloads it, and `Script → Copy scenario JSON` copies it. `File → Open scenario file…` loads one.
 
 ### Adding a scenario to the library
 
@@ -944,13 +1014,15 @@ The key is the file name unless the JSON has a `"key"`.
 | Field | Type | Default | |
 |---|---|---|---|
 | `id` | string | p1, p2… | Members are named `<id>-1`, `<id>-2`… |
-| `task` | string | `wander` | `wander`, `goto`, `flow`, `patrol`, `chat`, `queue`, `stand`, `followRobot` |
+| `task` | string | `wander` | `wander`, `goto`, `flow`, `patrol`, `chat`, `queue`, `stand`, `sit`, `followRobot` |
 | `count` | int | 1 | |
 | `speed` | [min, max] m/s | [1.0, 1.4] | |
 | `groupSize` | int | 1 (3 for chat) | Walking subgroup or circle size |
 | `awareness` | 0–1 | 0.7 | Reaction to robots |
 | `distracted` | 0–1 | 0 | Fraction on their phone |
-| `model` | string | `mixed` | `mixed`, `man`, `woman`, `xbot` (mannequins) |
+| `carry` | 0–1 | 0 | Fraction carrying a box |
+| `walker` | 0–1 | 0 | Fraction with a walking frame |
+| `model` | string | `mixed` | `mixed`, `man`, `woman`, `child`, `elder`, `family`, `xbot` (mannequins) |
 | `startTime` | s | 0 | |
 | `interval` | s | 0 | Stagger between people (`goto`, `flow`) |
 | `spawn`, `goal`, `area`, `exit` | region | | `{x, z, r}` or `{x, z, w, d}` |
@@ -962,7 +1034,7 @@ The key is the file name unless the JSON has a `"key"`.
 | `face` | degrees | | `stand`, `goto`: initial heading |
 | `robot`, `followDist` | id, m | first robot, 1.4 | `followRobot` |
 | `interaction` | object | | Conversations with robots, see below |
-| `voice` | object | from the character | Text-to-speech voice: `{variant, pitch, rate, lang}` |
+| `voice` | object | from the character | Text-to-speech voice: `{model, engine, variant, pitch, rate, lang}` (see [Speech](#speech-text-audio-and-text-to-speech)) |
 
 **`robots[]`**
 
@@ -985,7 +1057,7 @@ The key is the file name unless the JSON has a `"key"`.
 | `comfort` | m | 1.0 | Personal-space radius for the social planners |
 | `socialWeight` | number | 1.5 | Weight of people's comfort against progress |
 | `interaction` | object | | `initiate`, `range`, `dialogue` and the timing fields below |
-| `voice` | object | | Text-to-speech voice: `{variant, pitch, rate, lang}` |
+| `voice` | object | | Text-to-speech voice: `{model, engine, variant, pitch, rate, lang}` |
 | `sensors` | list | the body's | Lidars and cameras, see [Sensors in a scenario file](#sensors-in-a-scenario-file) |
 
 **`interaction`** (on `humans[]`, `robots[]`, or an `interact` event, which overrides both): see [Conversations and speech](#conversations-and-speech).
@@ -1071,7 +1143,7 @@ While a robot is in a conversation, the person it talks with does not count for 
 
 ## ROS 2
 
-The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy); see [How it fits together](#how-it-fits-together) for the picture. The README in the download has the complete topic table. Briefly:
+The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy); see [How it fits together](#how-it-fits-together) for the picture. The README has the complete topic table. Briefly:
 
 - **Out**: `/clock`, `/tf` (`map → odom → base frame`), `/tf_static` (URDF joints and sensor frames), a latched `/map` from the world's occupancy, `odom`, every robot's [sensors](#sensors-on-ros-2) (`scan`, `points`, camera images and `camera_info`), `joint_states` for URDF robots, `sim_goal` (for Nav2), people as markers, poses and JSON ground truth, and metrics.
 - **In**: `cmd_vel` (robots on the `external` planner), `goal_pose` (RViz 2D Goal Pose), `plan` (drawn in the view), `/sim/control` (`play`, `pause`, `reset`, `load <key>`, `speed <x>`, `seed <n>`), `/sim/scenario` (scenario JSON) and `/robot_description`.
@@ -1097,7 +1169,7 @@ You can change the world, load another scenario or restart at any time; ROS foll
 
 ### Running on past the end, and in the background
 
-- While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted `end`) adds its metrics to Results and then **keeps running** instead of pausing. Without ROS it stops as before.
+- While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted `end`) adds its metrics to Results and then **keeps running** instead of pausing. Without ROS it pauses.
 - The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised. Rendering stops until you come back. If your browser still slows it down, start it with `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` (Chrome/Chromium).
 
 ## Extending the code
@@ -1195,7 +1267,7 @@ It needs Node 22 or newer and Google Chrome or Chromium (set `CHROME=/path/to/ch
 
 ## Tools reference
 
-Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the `socnav_sim` folder, except the ROS nodes, which run with `ros2 run socnav_bridge <name>` after `colcon build` and `source install/setup.bash`.
+Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the repository's root folder, except the ROS nodes, which run with `ros2 run socnav_bridge <name>` after `colcon build` and `source install/setup.bash`.
 
 | Tool | What it does |
 |---|---|
@@ -1205,6 +1277,7 @@ Every program that comes with the simulator: what it is for, how to run it and i
 | [`bridge`](#bridge-node) | ROS node: connects the page to ROS 2 |
 | [`goal_sender`](#goal_sender-node) | ROS node: sends each scenario goal to Nav2 |
 | [`reactive_controller`](#reactive_controller-node) | ROS node: an example controller to copy from |
+| [`tools/ros/talk_test.py`](#toolsrostalk_testpy) | Tests the conversation topics: a visitor and a robot talk with text and spoken audio, driven from ROS |
 | [`tools/tts/setup_piper.py`](#toolsttssetup_piperpy) | Installs Piper text to speech and its voices |
 | [`socnav_bridge/tts.py`](#socnav_bridgettspy) | Text to speech from the command line, and an engine check |
 | [`socnav_bridge/piper_worker.py`](#socnav_bridgepiper_workerpy) | Piper helper process (started for you) |
@@ -1321,6 +1394,40 @@ A deliberately simple controller that drives a robot without Nav2, meant as a te
 | `max_speed` | `0.7` | Top speed (m/s) |
 | `clearance` | `1.2` | Distance (m) below which lidar returns push the robot away |
 
+#### `tools/ros/talk_test.py`
+
+```bash
+ros2 launch socnav_bridge sim.launch.py scenario:=talk_ros     # first, in another terminal
+python3 tools/ros/talk_test.py                                  # visitors-6 calls r1 over
+python3 tools/ros/talk_test.py --robot-asks                     # r1 asks, and visitors-6 accepts over ROS
+python3 tools/ros/talk_test.py --no-audio                       # text only
+```
+
+Tests the ROS 2 conversation topics end to end, in the `talk_ros` scenario:
+
+1. **Starts a conversation** on `/interaction/start`, prints every [conversation event](#conversation-events) from `/interaction/state`, and waits until the two are talking. Only people accept or decline in the simulator; a robot always takes part, so with the default the visitor walks over and the robot talks with them.
+2. **Sends a short dialogue** (the visitor asks where the information desk is and when it closes), line by line: the text on `/humans/visitors_6/audio_text` or `/audio_text`, then the line spoken by text to speech as a WAV on `/humans/visitors_6/audio` or `/audio`. The page joins each line's audio to its text and plays it.
+3. **Checks each line** comes back on `/sim/speech`, and waits the length of its audio before the next one.
+4. **Ends the conversation** on `/interaction/end`.
+
+It exits with 0 when every line was confirmed and the conversation ended, and with 1 and the reason otherwise: no bridge, an `error` event, or a timeout.
+
+The speech comes from the simulator's own text to speech ([`tts.py`](#socnav_bridgettspy): Piper after `setup_piper.py`, else espeak-ng and the others), with a robot voice for the robot and a woman's or man's voice for the visitor. Without any engine it says so and sends text only.
+
+> [!IMPORTANT]
+> Run it with ROS sourced (`source /opt/ros/$ROS_DISTRO/setup.bash`) and the same `ROS_DOMAIN_ID` as the bridge. To hear the audio, click once on the page first: browsers only play sound after a click.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--human` | `visitors-6` | Person id |
+| `--robot` | `r1` | Robot id |
+| `--not-root` | off | The robot is not on root topics, so its lines go to `/<robot>/audio_text` |
+| `--robot-asks` | off | The robot starts, and the script answers `accept` for the person on `/interaction/response` |
+| `--timeout` | `90` | Seconds to wait for the robot to ask, and for the two to come together |
+| `--no-audio` | off | Send the lines as text only |
+| `--engine` | `auto` | Text-to-speech engine: `auto`, `piper`, `espeak-ng`, `espeak`, `pico2wave` or `festival` |
+| `--human-gender` | `f` | The visitor's voice: `f` or `m` |
+
 ### Text to speech
 
 #### `tools/tts/setup_piper.py`
@@ -1395,7 +1502,7 @@ It also needs Python 3 with numpy. Arguments are character keys from `people.jso
 blender --background --python tools/people/blender_people.py -- <people.json> <out_dir> [key ...]
 ```
 
-Generates the characters with MPFB, which is MakeHuman for Blender. It runs the body sliders, then adds skin, eyes, hair, clothes and shoes from MakeHuman's CC0 assets. It rigs each character with MPFB's game-engine skeleton, replaces the materials with PBR ones, bakes detail textures with Cycles, and exports `<out_dir>/<key>.glb`. `build_people.sh` runs it; on its own its output is not yet on the animation skeleton. The options a `people.json` entry can use (`edit`, `skin_mix`, `hero`) are described at `edit_pixels` in this file.
+Generates the characters with MPFB, which is MakeHuman for Blender. It runs the body sliders, then adds skin, eyes, hair, clothes and shoes from MakeHuman's CC0 assets. It rigs each character with MPFB's game-engine skeleton, replaces the materials with PBR ones, bakes detail textures with Cycles, and exports `<out_dir>/<key>.glb`. `build_people.sh` runs it; on its own its output is not yet on the animation skeleton. An entry with `from` takes its sliders and assets from a saved MPFB or MakeHuman character (`saved_character` in this file). The repaint options of `edit` are described at `edit_pixels`.
 
 #### `tools/people/fit_skeleton.py`
 
@@ -1463,8 +1570,7 @@ Opens the simulator in headless Chrome, stages each shot (scenario, simulated ti
 | xacro warning | Expand it with `xacro file.urdf.xacro > file.urdf` and import the result |
 | World mesh is huge, tiny or on its side | Adjust `Scale` (0.001 for millimetres) and `Z is up` in the World window |
 | People walk through parts of a mesh | Only geometry between 0.1 m and 1.8 m above the floor is an obstacle. Very thin or open geometry (glass, railings drawn as lines) may need a `wall` obstacle added. |
-| Can't save files on the hosted page | Downloads are blocked there. `File → Copy scenario JSON` copies it, or run locally. |
-| ROS connection fails | See the README's troubleshooting section. The hosted page can't reach your machine. |
+| ROS connection fails | See the README's troubleshooting section. |
 | No speech sound, the sound button is amber | The browser waits for a click or key press on the page before it plays sound. Click anywhere in the page. |
 | Scripted lines are shown but not spoken | No text-to-speech engine: `python3 tools/tts/setup_piper.py` (or `sudo apt install espeak-ng`), then restart `serve.py` or the bridge. The bridge log and the Talk window say which engine is used. |
 | Audio sent on an `audio` topic is not played | Check that the sound button is on and the page has had a click. Send a whole WAV/MP3/OGG file per message, or raw 16-bit PCM at the bridge's `audio_rate`. The browser console shows `Audio could not be decoded` for other formats. |

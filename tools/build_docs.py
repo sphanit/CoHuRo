@@ -48,6 +48,36 @@ def alerts_to_html(md):
     return '\n'.join(out)
 
 
+def nest_in_lists(md):
+    """GitHub continues a list item with lines indented by 2 or 3 spaces and allows fenced code there; Python-Markdown
+    wants 4 spaces and has no fenced code inside lists. So, inside a list item: indented continuation lines get 4
+    spaces, and an indented ``` block becomes an indented code block (8 spaces) whose first line names its language
+    for codehilite (:::lang). Top-level text and fences are left alone."""
+    out, lines, i, in_item = [], md.split('\n'), 0, False
+    while i < len(lines):
+        line = lines[i]
+        fence = re.match(r'^( {2,3})```(\w*)\s*$', line)
+        if in_item and fence:
+            k, lang = len(fence.group(1)), fence.group(2)
+            i += 1
+            code = []
+            while i < len(lines) and not re.match(r'^ {0,3}```\s*$', lines[i]):
+                code.append(lines[i][k:] if lines[i][:k].strip() == '' else lines[i].lstrip())
+                i += 1
+            i += 1  # the closing fence
+            out += ([' ' * 8 + ':::' + lang] if lang else []) + [' ' * 8 + c if c else '' for c in code]
+            continue
+        if re.match(r'^ {0,3}(?:[-*]|\d+\.) ', line):
+            in_item = True
+        elif line.strip() and not line.startswith(' '):
+            in_item = False     # back to top-level text: the list has ended
+        elif in_item and re.match(r'^ {2,3}\S', line):
+            line = '    ' + line.lstrip()
+        out.append(line)
+        i += 1
+    return '\n'.join(out)
+
+
 def figures(body):
     """A paragraph holding just one image becomes a figure, its title (or alt text) the caption. A centred paragraph
     of several images (GitHub's way of placing them side by side) becomes a gallery of captioned figures."""
@@ -72,7 +102,7 @@ def figures(body):
 
 
 def build_body(md):
-    md = alerts_to_html(md)
+    md = nest_in_lists(alerts_to_html(md))
     exts = ['tables', 'fenced_code', 'toc', 'md_in_html', 'attr_list', 'sane_lists']
     cfg = {'toc': {'toc_depth': '2-4'}}
     try:

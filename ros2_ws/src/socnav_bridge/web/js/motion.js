@@ -1,9 +1,9 @@
 // Procedural human motion written for this project: idle, walk, run, a nod and a head shake. No motion-capture data.
 // The pedestrians walk with the Universal Animation Library's clips and stand and run with the project's own
-// (assets/anim/); these clips drive extra characters, and everyone when those files are missing. The gestures
-// are used by everyone.
+// (assets/anim/); these clips drive everyone when those files are missing.
+// The gestures are used by everyone.
 //
-// Clips are defined on a canonical skeleton: Mixamo joint names, T-pose, facing +Z, the person's left = +X, metres,
+// Clips are defined on a canonical skeleton: its own joint names (Hips, Spine, LeftArm …), T-pose, facing +Z, the person's left = +X, metres,
 // 1.75 m tall. Each clip gives joint rotations relative to that T-pose (gait curves for hips, knees and ankles,
 // pelvis rotation and list, counter-rotating spine, arms swinging against the legs). The renderer re-targets the
 // result onto every body. Hip height is solved each frame so the lowest point of either foot stays on the floor.
