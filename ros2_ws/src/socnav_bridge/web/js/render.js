@@ -17,8 +17,8 @@ import { fetchBin, parseGLB } from './assets.js';
 import { CANON, PARENT, HEIGHT, frames, strideSpeed, gesture } from './motion.js';
 import { instantiate, spinWheels, modelMeta } from './urdf.js';
 import { worldObject } from './world.js';
-import { initMaterials, MAT, makeObstacle, makeRobot, makeChair } from './props.js';
-import { inRects } from './env.js';
+import { initMaterials, MAT, makeObstacle, makeRobot, makeChair, liftCar, stairFlight } from './props.js';
+import { inRects, subtractRects, SLAB, floorOf } from './env.js';
 import { sensorWorld, cameraIntrinsics, toWorld, lidarGrid } from './sensors.js';
 
 // Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
@@ -573,6 +573,9 @@ export class Renderer {
   _clearWorld() {
     this.world.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     this.world.clear(); this.lamps = []; this.cut = []; this.cutHide = []; this.cutaway = true;
+    // Several floors: one group per level (hidden above the floor being viewed, see setViewLevel), the doors and
+    // elevator cars that move (animated from the simulation in update).
+    this.levelGroups = new Map(); this.doorMeshes = new Map(); this.liftCars = new Map();
   }
 
   // Build the static 3D world for an environment from env.js buildEnv: floor (per walkable rectangle indoors, one
@@ -585,8 +588,9 @@ export class Renderer {
     // floor
     const floorMat = surfaceMaterial(env.floor, this.assets, env.floor === 'wood' ? { color: 0xd9b48c, roughness: 0.55 } : {});
     const size = floorMat.userData.size || 2;
-    const model = env.dressing?.model;
-    if (model) {
+    const model = env.dressing?.model, multi = env.floors?.length > 1;
+    if (multi) this._floors(env, floorMat, size);
+    else if (model) {
       try { this.world.add(await worldObject(model)); }
       catch (e) { this.onWarn?.(`World mesh not loaded: ${e.message}`); }
       const slab = new THREE.Mesh(new THREE.PlaneGeometry(ext + 200, ext + 200).rotateX(-Math.PI / 2).translate(cx, -0.03, cz), new THREE.MeshStandardMaterial({ color: env.outdoor ? 0x6b6d70 : 0x1d2024, roughness: 1 }));
@@ -602,12 +606,20 @@ export class Renderer {
       const slab = new THREE.Mesh(new THREE.PlaneGeometry(ext + 200, ext + 200).rotateX(-Math.PI / 2).translate(cx, -0.02, cz), new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 1 }));
       slab.receiveShadow = true; this.world.add(slab);
     }
-    if (!model || env.dressing.walls) this._walls(env);
-    if (!model) { if (!env.outdoor) this._ceiling(env); else this._city(env); }
+    if (!multi) {
+      if (!model || env.dressing.walls) this._walls(env);
+      if (!model) { if (!env.outdoor) this._ceiling(env); else this._city(env); }
+    }
     this._dressing(env);
     for (const o of env.obstacles) {
-      const m = makeObstacle(o, night); this.world.add(m);
+      if (o.type === 'rail') continue;   // stair rails are drawn with the flights
+      const m = makeObstacle(o, night);
+      if (multi) { m.position.y = (o.level || 0) * env.storey; this._level(o.level || 0).add(m); } else this.world.add(m);
+      if (o.type === 'door' || o.type === 'liftdoor') this.doorMeshes.set(o.id, m);
+      m.traverse(c => { if (c.userData.cutHide) this.cutHide.push(c); });   // door lintels
       if (o.type === 'lamp') this.lamps.push(m);
+      if (m.userData.tall && !env.outdoor) { m.userData.cutH = 1.15; m.userData.fullH = 2.8; this.cut.push(m); }   // cut down with the walls in the orbit and top views
+      if (o.type === 'sign') this.cutHide.push(m);
     }
     await this._lighting(env);
     this._frameCamera(env);
@@ -616,23 +628,25 @@ export class Renderer {
   // Walls along the boundary of the walkable area (indoors: full height, with skirting; outdoors: a low kerb with
   // bollards), corner posts on convex corners, doors along corridors and the doorway's frame. Walls go in `cut` (cut
   // down to ~1.15 m in the orbit and top views so you can see in) and doors / lintels in `cutHide` (hidden then).
-  _walls(env) {
-    const segs = boundary(env.walk), out = env.outdoor;
-    const H = out ? 0.16 : env.ceiling, t = out ? 0.35 : 0.25;
+  // On a world with several floors (see _floors) it draws one floor's walls: around `walk`, from `below` metres under
+  // the floor at height y0 up to H above it, into `parent`.
+  _walls(env, walk = env.walk, y0 = 0, H = null, below = 0, parent = this.world) {
+    const segs = boundary(walk), out = env.outdoor;
+    H ??= out ? 0.16 : env.ceiling; const t = out ? 0.35 : 0.25, top = H + below;
     const wallMat = out ? MAT.granite : env.preset === 'warehouse' ? surfaceMaterial('corrugated', this.assets, { color: 0xc9d0d6, metalness: 0.5 })
       : surfaceMaterial(env.preset === 'station' ? 'plasterCool' : 'plaster', this.assets);
     const base = new THREE.MeshStandardMaterial({ color: env.preset === 'station' ? 0x6d6a66 : 0x3b3936, roughness: 0.5 });
     const posts = new Set();
     for (const s of segs) {
       const L = s.b - s.a, mid = (s.a + s.b) / 2;
-      const geo = boxUV(s.o === 'h' ? L : t, H, s.o === 'h' ? t : L, 3).translate(0, H / 2, 0);
+      const geo = boxUV(s.o === 'h' ? L : t, top, s.o === 'h' ? t : L, 3).translate(0, top / 2, 0);
       const m = new THREE.Mesh(geo, wallMat); m.castShadow = !out; m.receiveShadow = true;
-      if (s.o === 'h') m.position.set(mid, 0, s.c + s.side * t / 2); else m.position.set(s.c + s.side * t / 2, 0, mid);
-      this.world.add(m); if (!out) this.cut.push(m);
+      if (s.o === 'h') m.position.set(mid, y0 - below, s.c + s.side * t / 2); else m.position.set(s.c + s.side * t / 2, y0 - below, mid);
+      parent.add(m); if (!out) { m.userData.cutH = 1.15 + below; m.userData.fullH = top; this.cut.push(m); }
       if (!out) {
         const bb = new THREE.Mesh(new THREE.BoxGeometry(s.o === 'h' ? L : 0.02, 0.1, s.o === 'h' ? 0.02 : L), base);
-        if (s.o === 'h') bb.position.set(mid, 0.05, s.c - s.side * 0.01); else bb.position.set(s.c - s.side * 0.01, 0.05, mid);
-        this.world.add(bb);
+        if (s.o === 'h') bb.position.set(mid, y0 + 0.05, s.c - s.side * 0.01); else bb.position.set(s.c - s.side * 0.01, y0 + 0.05, mid);
+        parent.add(bb);
       } else {
         for (let p = s.a + 1.5; p < s.b - 1; p += 3) {
           const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 14), MAT.darkMetal); b.castShadow = true;
@@ -644,10 +658,11 @@ export class Renderer {
       for (const end of [s.a, s.b]) {
         const dir = end === s.a ? -1 : 1;
         const px = s.o === 'h' ? end + dir * 0.05 : s.c + s.side * 0.05, pz = s.o === 'h' ? s.c + s.side * 0.05 : end + dir * 0.05;
-        if (inRects(env.walk, px, pz)) continue;
+        if (inRects(walk, px, pz)) continue;
         const cxp = s.o === 'h' ? end + dir * t / 2 : s.c + s.side * t / 2, czp = s.o === 'h' ? s.c + s.side * t / 2 : end + dir * t / 2;
         const key = cxp.toFixed(2) + ',' + czp.toFixed(2); if (posts.has(key)) continue; posts.add(key);
-        const c = new THREE.Mesh(new THREE.BoxGeometry(t, H, t).translate(0, H / 2, 0), wallMat); c.position.set(cxp, 0, czp); c.castShadow = !out; c.receiveShadow = true; this.world.add(c); if (!out) this.cut.push(c);
+        const c = new THREE.Mesh(new THREE.BoxGeometry(t, top, t).translate(0, top / 2, 0), wallMat); c.position.set(cxp, y0 - below, czp); c.castShadow = !out; c.receiveShadow = true; parent.add(c);
+        if (!out) { c.userData.cutH = 1.15 + below; c.userData.fullH = top; this.cut.push(c); }
       }
       // doors along corridor walls
       if (!out && env.dressing.doors && L > 5) {
@@ -668,6 +683,58 @@ export class Renderer {
       for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.52, 2.15, 0.06), MAT.offwhite); p.position.set(x, 1.075, s * (w / 2 + 0.03)); this.world.add(p); this.cutHide.push(p); }
     }
   }
+
+  // The group of one floor (see clearWorld).
+  _level(lv) {
+    if (!this.levelGroups.has(lv)) { const g = new THREE.Group(); g.userData.level = lv; this.levelGroups.set(lv, g); this.world.add(g); }
+    return this.levelGroups.get(lv);
+  }
+  // A world with several floors: per floor, its floor (with holes for stairs, voids and elevator cars), its walls
+  // (the top floor's up to the ceiling, lower floors' up to the slab of the floor above), its ceiling (the top floor's
+  // own; under a floor above, the underside of that floor's slab, which also shades it), the edges of the holes in a
+  // slab, and the flights of stairs and elevator cars.
+  _floors(env, floorMat, size) {
+    const S = env.storey, F = env.floors, top = F[F.length - 1].level, low = F[0].level;
+    const holesOf = f => [...f.voids, ...env.stairs.filter(s => s.top === f.level).map(s => s.rect), ...(f.level > low ? env.lifts.filter(l => l.levels.includes(f.level)).map(l => l.cab) : [])];
+    for (const f of F) {
+      const g = this._level(f.level), y = f.y, doorways = env.lifts.filter(l => l.levels.includes(f.level)).map(l => l.doorway);
+      // floor
+      for (const r of subtractRects([...f.walk, ...doorways, ...env.stairs.filter(s => s.bottom === f.level).map(s => s.rect)], holesOf(f))) {
+        const m = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(r[2] - r[0], r[3] - r[1]).rotateX(-Math.PI / 2).translate((r[0] + r[2]) / 2, y, (r[1] + r[3]) / 2), size), floorMat);
+        m.receiveShadow = true; g.add(m);
+      }
+      // walls: around everything on this floor, including its voids, stairs and elevator shafts
+      const union = [...f.area, ...f.voids];
+      if (f.level === top) this._walls(env, union, y, env.ceiling, f.level > low ? SLAB : 0, g);
+      else this._walls(env, union, y, S - SLAB, 0, g);
+      // ceiling
+      if (f.level === top) this._ceiling(env, union, y + env.ceiling, g);
+      else {
+        const up = F.find(u => u.level > f.level);
+        this._ceiling(env, subtractRects(f.walk, holesOf(up)), up.y - SLAB, g, true);
+        // edges of the holes in the slab above (a thin band all round each)
+        const em = MAT.offwhite;
+        for (const [x0, z0, x1, z1] of holesOf(up)) for (const [w, d, x, z] of [[x1 - x0, 0.03, (x0 + x1) / 2, z0], [x1 - x0, 0.03, (x0 + x1) / 2, z1], [0.03, z1 - z0, x0, (z0 + z1) / 2], [0.03, z1 - z0, x1, (z0 + z1) / 2]]) {
+          const e = new THREE.Mesh(new THREE.BoxGeometry(w, SLAB, d), em); e.position.set(x, up.y - SLAB / 2, z); this._level(up.level).add(e);
+        }
+      }
+    }
+    const lowY = F[0].y;
+    const slab = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2).translate((env.bounds[0] + env.bounds[2]) / 2, lowY - 0.02, (env.bounds[1] + env.bounds[3]) / 2), new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 1 }));
+    slab.receiveShadow = true; this.world.add(slab);
+    // stairs (with the lower floor) and elevator cars (moved in update)
+    for (const st of env.stairs) {
+      const c = [(st.rect[0] + st.rect[2]) / 2, (st.rect[1] + st.rect[3]) / 2];
+      const fl = stairFlight(st, inRects(floorOf(env, st.top).voids, ...c)); this._level(st.bottom).add(fl);
+      // the balustrade beside the hole belongs to the upper floor (hidden with it)
+      fl.updateMatrixWorld(true); for (const ch of fl.children.filter(ch => ch.userData.upper)) this._level(st.top).attach(ch);
+    }
+    for (const l of env.lifts) { const car = liftCar(l); car.position.y = l.at * S; this.world.add(car); this.liftCars.set(l.id, car); }
+  }
+  // Show the floors up to `level` (and the people and robots on them); null shows every floor.
+  setViewLevel(level) { this.viewLevel = level; this._cutState = null; }
+  // Height of the floor shown at the bottom of the view (0 when showing everything).
+  viewY() { return this.viewLevel != null && this.env?.floors?.length > 1 ? this.viewLevel * this.env.storey : 0; }
 
   // Streets and building blocks around an outdoor plaza, so the horizon reads as a city rather than an empty plain.
   _city(env) {
@@ -736,18 +803,21 @@ export class Renderer {
   }
 
   // The ceiling over each walkable rectangle with light panels (round downlights in tall halls).
-  _ceiling(env) {
-    const H = env.ceiling, mat = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.95, side: THREE.BackSide });
-    const panel = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.4 });
+  // (rects, H, parent: several floors, see _floors; shadow: the ceiling casts shadows, as the slab of a floor above)
+  _ceiling(env, rects = env.walk, H = env.ceiling, parent = this.world, shadow = false) {
+    // Faces down (front side only): seen from below, culled from above so the orbit camera looks straight in. (Not a
+    // back-side plane: the ambient occlusion pass draws front sides only, and would see through it to the floor above.)
+    const mat = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.95, shadowSide: THREE.DoubleSide });
+    const panel = this.panelMat ?? new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.4 });
     this.panelMat = panel;
-    for (const r of env.walk) {
-      const g = new THREE.PlaneGeometry(r[2] - r[0], r[3] - r[1]).rotateX(-Math.PI / 2).translate((r[0] + r[2]) / 2, H, (r[1] + r[3]) / 2);
-      this.world.add(new THREE.Mesh(g, mat)); // BackSide: visible from below only, so the orbit camera looks straight in
+    for (const r of rects) {
+      const g = new THREE.PlaneGeometry(r[2] - r[0], r[3] - r[1]).rotateX(Math.PI / 2).translate((r[0] + r[2]) / 2, H, (r[1] + r[3]) / 2);
+      const cm = new THREE.Mesh(g, mat); cm.castShadow = shadow; parent.add(cm);
       const big = H > 5, sx = big ? 5 : 2.4, sz = big ? 5 : 2.4;
       for (let x = r[0] + sx / 2; x < r[2]; x += sx) for (let z = r[1] + sz / 2; z < r[3]; z += sz) {
         if (r[2] - r[0] < 4 && Math.abs(z - (r[1] + r[3]) / 2) > 0.1 && r[3] - r[1] > 4) continue;
         const p = new THREE.Mesh(big ? new THREE.CircleGeometry(0.45, 24) : new THREE.PlaneGeometry(1.2, 0.6), panel);
-        p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, r[3] - r[1] < 4 ? (r[1] + r[3]) / 2 : z); this.world.add(p);
+        p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, r[3] - r[1] < 4 ? (r[1] + r[3]) / 2 : z); parent.add(p);
       }
     }
   }
@@ -806,14 +876,17 @@ export class Renderer {
       this.renderer.toneMappingExposure = P.exposure;
       this.panelMat && (this.panelMat.emissive.set(P.color), this.panelMat.emissiveIntensity = 1.2 + P.key * 0.4);
       // a few local fill lights along the walkable rectangles
-      const pts = [];
-      for (const r of env.walk) {
-        const w = r[2] - r[0], d = r[3] - r[1], nx = Math.max(1, Math.round(w / 9)), nz = Math.max(1, Math.round(d / 9));
-        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) pts.push([r[0] + (i + 0.5) * w / nx, r[1] + (j + 0.5) * d / nz]);
-      }
-      for (const [x, z] of pts.slice(0, 8)) {
-        const pl = new THREE.PointLight(P.color, P.point * (env.ceiling > 5 ? 4 : 1), env.ceiling > 5 ? 26 : 12, 2);
-        pl.position.set(x, env.ceiling - 0.3, z); this.scene.add(pl); this.extraLights.push(pl);
+      // (on a world with several floors, on every floor, under its ceiling)
+      for (const f of env.floors?.length > 1 ? env.floors : [{ walk: env.walk, y: 0 }]) {
+        const pts = [], hy = f.y + (f === env.floors?.[env.floors.length - 1] || env.floors?.length <= 1 || !env.floors ? env.ceiling : env.storey - SLAB) - 0.3;
+        for (const r of f.walk) {
+          const w = r[2] - r[0], d = r[3] - r[1], nx = Math.max(1, Math.round(w / 9)), nz = Math.max(1, Math.round(d / 9));
+          for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) pts.push([r[0] + (i + 0.5) * w / nx, r[1] + (j + 0.5) * d / nz]);
+        }
+        for (const [x, z] of pts.slice(0, env.floors?.length > 1 ? 10 : 8)) {
+          const pl = new THREE.PointLight(P.color, P.point * (env.ceiling > 5 ? 4 : 1), env.ceiling > 5 ? 26 : 12, 2);
+          pl.position.set(x, hy, z); this.scene.add(pl); this.extraLights.push(pl);
+        }
       }
       this.bloom.strength = 0.22;
       MAT.lampGlow.emissiveIntensity = 0;
@@ -1231,11 +1304,11 @@ export class Renderer {
   _groupOverlays(sim) {
     this.groupLayer.clear();
     const mat = new THREE.MeshBasicMaterial({ color: 0xff9f43, transparent: true, opacity: 0.55, depthWrite: false });
-    for (const c of sim.chats) { const m = new THREE.Mesh(new THREE.RingGeometry(c.ro + 0.38, c.ro + 0.45, 48).rotateX(-Math.PI / 2), mat); m.position.set(c.x, 0.012, c.z); this.groupLayer.add(m); }
+    for (const c of sim.chats) { const m = new THREE.Mesh(new THREE.RingGeometry(c.ro + 0.38, c.ro + 0.45, 48).rotateX(-Math.PI / 2), mat); m.position.set(c.x, (c.y || 0) + 0.012, c.z); this.groupLayer.add(m); }
     for (const Q of sim.queues) {
       const n = Math.max(1, Q.order.length), len = Q.spacing * (n - 0.5);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, len).rotateX(-Math.PI / 2), mat);
-      m.position.set(Q.x + Math.sin(Q.dir) * len / 2, 0.012, Q.z + Math.cos(Q.dir) * len / 2); m.rotation.y = Q.dir; m.material = mat.clone(); m.material.opacity = 0.18; this.groupLayer.add(m);
+      m.position.set(Q.x + Math.sin(Q.dir) * len / 2, (Q.lv || 0) * (this.env?.storey || 0) + 0.012, Q.z + Math.cos(Q.dir) * len / 2); m.rotation.y = Q.dir; m.material = mat.clone(); m.material.opacity = 0.18; this.groupLayer.add(m);
     }
   }
 
@@ -1249,11 +1322,12 @@ export class Renderer {
       let geo;
       if (reg.w != null || reg.d != null) geo = new THREE.PlaneGeometry(reg.w ?? 1, reg.d ?? 1).rotateX(-Math.PI / 2);
       else geo = new THREE.CircleGeometry(Math.max(0.25, reg.r ?? 0.3), 40).rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(geo, mat); m.position.set(reg.x, 0.015, reg.z); m.renderOrder = 3;
+      const ry = (reg.level || 0) * (this.env?.storey || 0);   // a region's floor
+      const m = new THREE.Mesh(geo, mat); m.position.set(reg.x, ry + 0.015, reg.z); m.renderOrder = 3;
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edge); e.position.copy(m.position);
       this.regionGroup.add(m, e);
       if (reg.path) {
-        const pts = reg.path.map(p => new THREE.Vector3(p[0], 0.03, p[1])); if (reg.loop) pts.push(pts[0].clone());
+        const pts = reg.path.map(p => new THREE.Vector3(p[0], (p[2] ?? reg.level ?? 0) * (this.env?.storey || 0) + 0.03, p[1])); if (reg.loop) pts.push(pts[0].clone());
         this.regionGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), edge));
       }
     }
@@ -1274,12 +1348,18 @@ export class Renderer {
   // motion is smooth whatever the frame rate; dt is the simulated time since the last frame (0 while paused).
   update(sim, alpha, dt) {
     const show = this.show;
+    // Several floors: what is above the floor being viewed is hidden (people and robots by their height).
+    const multi = this.env?.floors?.length > 1, vY = this.viewLevel != null && multi ? this.viewLevel * this.env.storey + 1.6 : Infinity;
+    const lerpY = a => (a.py ?? a.y ?? 0) + ((a.y ?? 0) - (a.py ?? a.y ?? 0)) * alpha;
+    for (const [lv, g] of this.levelGroups) g.visible = this.viewLevel == null || lv <= this.viewLevel;
+    this._animateDoors(sim);
     for (const [h, av] of this.avatars) {
-      const vis = h.active; av.holder.visible = vis && !(this.camMode === 'human' && this.selected === h);
+      const vis = h.active && (h.y ?? 0) <= vY; av.holder.visible = vis && !(this.camMode === 'human' && this.selected === h);
       av.space.visible = vis && show.space;
       if (!vis) continue;
       const x = h.px + (h.x - h.px) * alpha, z = h.pz + (h.z - h.pz) * alpha, yaw = lerpAngle(h.pyaw ?? h.yaw, h.yaw, alpha);
-      av.holder.position.set(x, 0, z); av.holder.rotation.y = yaw;
+      const y = lerpY(h);
+      av.holder.position.set(x, y, z); av.holder.rotation.y = yaw;
       if (av.seated && !h.seat) {  // stood up (a new goal): the standing idle instead, on their own feet
         av.seated = av.typing = false; av.root.position.z -= av.sit.dz; av.root.position.y -= av.sit.dy;
         const a = av.mixer.clipAction(av.base.clips.idle); a.play(); a.setEffectiveWeight(av.A.idle.getEffectiveWeight()); av.A.idle.stop(); av.A.idle = a;
@@ -1307,9 +1387,9 @@ export class Renderer {
       for (const [b, q] of av.pose) q.copy(b.quaternion);
       this._overlay(h, av, dt);
       // personal space: ellipse elongated in walking direction, red when a robot intrudes
-      let near = 9; for (const r of sim.robots) near = Math.min(near, Math.hypot(r.x - h.x, r.z - h.z) - r.r - h.r);
+      let near = 9; for (const r of sim.robots) if (Math.abs((r.y || 0) - (h.y || 0)) < 1.6) near = Math.min(near, Math.hypot(r.x - h.x, r.z - h.z) - r.r - h.r);
       const front = 1.0 + 0.6 * s;
-      av.space.scale.set(1.5, 1, 1.5 + front * 0.6); av.space.position.set(x + Math.sin(yaw) * front * 0.18, 0.01, z + Math.cos(yaw) * front * 0.18); av.space.rotation.y = yaw;
+      av.space.scale.set(1.5, 1, 1.5 + front * 0.6); av.space.position.set(x + Math.sin(yaw) * front * 0.18, y + 0.01, z + Math.cos(yaw) * front * 0.18); av.space.rotation.y = yaw;
       av.space.material.color.set(near < 0.45 ? 0xff4d4d : near < 1.2 ? 0xffb02e : 0x3ad1c4);
       av.space.material.opacity = near < 1.2 ? 0.95 : 0.55;
     }
@@ -1317,13 +1397,14 @@ export class Renderer {
     // current waypoint on, the goal marker, and the trail (a point every 0.2 s, the last 600 kept).
     for (const [r, obj] of this.robotMeshes) {
       const x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha, yaw = lerpAngle(r.pyaw ?? r.yaw, r.yaw, alpha);
-      obj.mesh.position.set(x, 0, z); obj.mesh.rotation.y = yaw;
-      obj.mesh.visible = !(this.camMode === 'pov' && this.selected === r);
+      const y = lerpY(r), sY = this.env?.storey || 0;
+      obj.mesh.position.set(x, y, z); obj.mesh.rotation.y = yaw;
+      obj.mesh.visible = !(this.camMode === 'pov' && this.selected === r) && (r.y ?? 0) <= vY;
       const u = obj.mesh.userData;
       let state = 'move';
       if (r.done) state = 'done'; else if (Math.abs(r.v) < 0.05) state = 'wait';
       const partner = sim.talk.partnerOf(r), speaking = sim.speaking(r);
-      let near = 9; for (const h of sim.humans) if (h.active && h !== partner) near = Math.min(near, Math.hypot(h.x - r.x, h.z - r.z) - h.r - r.r);
+      let near = 9; for (const h of sim.humans) if (h.active && h !== partner && Math.abs((h.y || 0) - (r.y || 0)) < 1.6) near = Math.min(near, Math.hypot(h.x - r.x, h.z - r.z) - h.r - r.r);
       if (near < 0.45) state = 'close';
       if ((partner || speaking) && state !== 'close') state = 'talk';
       r.vizState = state;
@@ -1352,33 +1433,36 @@ export class Renderer {
       // path + goal
       const pos = obj.path.geometry.attributes.position; let n = 0;
       if (show.paths && r.path && !r.done) {
-        pos.setXYZ(n++, x, 0.05, z);
-        for (let i = r.pi; i < r.path.length && n < 80; i++) pos.setXYZ(n++, r.path[i][0], 0.05, r.path[i][1]);
+        pos.setXYZ(n++, x, y + 0.05, z);
+        for (let i = r.pi; i < r.path.length && n < 80; i++) pos.setXYZ(n++, r.path[i][0], (r.path[i][2] ?? r.lv ?? 0) * sY + 0.05, r.path[i][1]);
       }
       obj.path.geometry.setDrawRange(0, n); pos.needsUpdate = true; obj.path.computeLineDistances(); obj.path.visible = n > 1;
-      obj.goal.visible = show.paths && !!r.goal && !r.done; if (r.goal) obj.goal.position.set(r.goal[0], 0, r.goal[1]);
+      obj.goal.visible = show.paths && !!r.goal && !r.done && ((r.goal[2] ?? 0) * sY <= vY); if (r.goal) obj.goal.position.set(r.goal[0], (r.goal[2] ?? r.lv ?? 0) * sY, r.goal[1]);
       // trail
       obj.trailT -= dt;
       if (obj.trailT <= 0) {
         obj.trailT = 0.2; const tp = obj.trail.geometry.attributes.position;
         if (obj.trailN >= 600) { tp.array.copyWithin(0, 3); obj.trailN = 599; }
-        tp.setXYZ(obj.trailN++, x, 0.03, z); tp.needsUpdate = true; obj.trail.geometry.setDrawRange(0, obj.trailN);
+        tp.setXYZ(obj.trailN++, x, y + 0.03, z); tp.needsUpdate = true; obj.trail.geometry.setDrawRange(0, obj.trailN);
       }
       obj.trail.visible = show.trails;
     }
     this._talkLinks(sim, alpha);
     this.groupLayer.visible = show.groups; this.regionGroup.visible = show.regions;
     // Cutaway: lower the indoor walls in the orbit and top views, restore them in the robot and person views.
-    const cut = this.cutaway && (this.camMode === 'orbit' || this.camMode === 'top') && this.env && !this.env.outdoor;
+    // Only while the camera is above the ceiling of the (highest shown) floor: from inside a room, at eye level, the
+    // walls reach the ceiling.
+    const cut = this.cutaway && (this.camMode === 'orbit' || this.camMode === 'top') && this.env && !this.env.outdoor &&
+      (this.camMode === 'top' || this.camera.position.y > this._ceilingY() - 0.15);
     if (cut !== this._cutState) {
-      this._cutState = cut; const H = this.env?.ceiling || 3;
-      for (const m of this.cut) m.scale.y = cut ? 1.15 / H : 1;
+      this._cutState = cut;
+      for (const m of this.cut) m.scale.y = cut ? (m.userData.cutH ?? 1.15) / (m.userData.fullH ?? this.env?.ceiling ?? 3) : 1;
       for (const m of this.cutHide) m.visible = !cut;
     }
     if (sim.queues.length || sim.chats.length) { this._qT = (this._qT || 0) - dt; if (this._qT <= 0) { this._qT = 1; this._groupOverlays(sim); } }
     // selection
     const sel = this.selected;
-    if (sel && (sel.kind === 'robot' || sel.active)) { this.selRing.visible = true; this.selRing.position.set(sel.x, 0.02, sel.z); const k = sel.kind === 'robot' ? sel.r / 0.32 + 0.3 : 0.75; this.selRing.scale.setScalar(k); }
+    if (sel && (sel.kind === 'robot' || sel.active)) { this.selRing.visible = true; this.selRing.position.set(sel.x, (sel.y || 0) + 0.02, sel.z); const k = sel.kind === 'robot' ? sel.r / 0.32 + 0.3 : 0.75; this.selRing.scale.setScalar(k); }
     else this.selRing.visible = false;
     this._drawSensors(sim);
     this._camera(dt);
@@ -1588,13 +1672,18 @@ export class Renderer {
     if (own) own.visible = false;
     this.overlay.visible = false; R3.shadowMap.autoUpdate = false;
     if (st.cut) { for (const m of this.cut) m.scale.y = 1; for (const m of this.cutHide) m.visible = true; }
+    // a sensor sees every floor, whatever floor the view shows
+    st.lv = [...this.levelGroups.values()].map(g => [g, g.visible]); for (const [g] of st.lv) g.visible = true;
+    st.cars = [...this.liftCars.values()].map(c => [c, c.visible]); for (const [c] of st.cars) c.visible = true;
     this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
     return st;
   }
   _sensorEnd(st) {
     const R3 = this.renderer;
     R3.setRenderTarget(st.prev);
-    if (st.cut) { const H = this.env?.ceiling || 3; for (const m of this.cut) m.scale.y = 1.15 / H; for (const m of this.cutHide) m.visible = false; }
+    if (st.cut) { for (const m of this.cut) m.scale.y = (m.userData.cutH ?? 1.15) / (m.userData.fullH ?? this.env?.ceiling ?? 3); for (const m of this.cutHide) m.visible = false; }
+    for (const [g, v] of st.lv || []) g.visible = v;
+    for (const [c, v] of st.cars || []) c.visible = v;
     if (st.own) st.own.visible = st.ownVis;
     this.overlay.visible = st.ov; R3.shadowMap.autoUpdate = st.au; this.scene.matrixWorldAutoUpdate = st.mau;
   }
@@ -1709,14 +1798,17 @@ export class Renderer {
     if (m === 'top') {
       const [x0, z0, x1, z1] = this.env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       const span = Math.max((x1 - x0) / c.aspect, z1 - z0) + 2, H = span / 2 / Math.tan(c.fov * Math.PI / 360);
-      c.position.lerp(new THREE.Vector3(cx, H, cz + 0.001), k); c.lookAt(cx, 0, cz); return;
+      const vy = this.viewY();   // (the floor shown, on a world with several)
+      c.position.lerp(new THREE.Vector3(cx, vy + H, cz + 0.001), k); c.lookAt(cx, vy, cz); return;
     }
     const target = sel && (sel.kind === 'robot' ? true : sel.active) ? sel : null;
     if (!target) return;
-    const yaw = target.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    // ty: the height of the floor (or stair, or elevator car) the robot or person is on
+    const yaw = target.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), ty = target.y || 0;
     if (m === 'follow') {
-      const want = new THREE.Vector3(target.x - fx * 4.2, 2.8, target.z - fz * 4.2);
-      c.position.lerp(want, k); c.lookAt(target.x + fx * 2, 0.6, target.z + fz * 2);
+      // (2.5 m up stays under the ceiling of a lower floor)
+      const want = new THREE.Vector3(target.x - fx * 4.2, ty + 2.5, target.z - fz * 4.2);
+      c.position.lerp(want, k); c.lookAt(target.x + fx * 2, ty + 0.6, target.z + fz * 2);
     } else if (target.kind === 'robot' && this.povCameraOf(target)) {
       // Through the robot's camera: its mount position and orientation, and its vertical field of view.
       const s = this.povCameraOf(target), p = sensorWorld(target, s), vf = cameraIntrinsics(s).vfov;
@@ -1726,8 +1818,8 @@ export class Renderer {
     } else {
       c.up.set(0, 1, 0);
       const eye = target.kind === 'robot' ? ({ delivery: 0.62, service: 1.25, base: 0.42, humanoid: 1.55 }[target.type] ?? Math.max(0.3, (modelMeta(target.type.slice(5))?.height || 0.5) * 0.9)) : 1.62 * (target.height || 1);
-      c.position.set(target.x + fx * (target.r || 0.2), eye, target.z + fz * (target.r || 0.2));
-      c.lookAt(target.x + fx * 6, eye * 0.85, target.z + fz * 6);
+      c.position.set(target.x + fx * (target.r || 0.2), ty + eye, target.z + fz * (target.r || 0.2));
+      c.lookAt(target.x + fx * 6, ty + eye * 0.85, target.z + fz * 6);
     }
   }
 
@@ -1742,18 +1834,47 @@ export class Renderer {
 
   // ---------- picking ----------
   // The floor point (y = 0) under a screen position, or null when the ray misses the floor.
+  // Doors swing and elevator doors slide towards the simulation's state; elevator cars follow theirs. Real time, so a
+  // door opened while paused still moves.
+  _animateDoors(sim) {
+    const now = performance.now(), rdt = Math.min(0.1, (now - (this._doorT ?? now)) / 1000); this._doorT = now;
+    for (const [id, m] of this.doorMeshes) {
+      const u = m.userData, tgt = sim.doorOpen(id) ? 1 : 0;
+      u.k ??= tgt; if (u.k === tgt) { if (!u.set) { u.set = true; u.pose?.(u.k); } continue; }
+      u.k += Math.sign(tgt - u.k) * Math.min(Math.abs(tgt - u.k), rdt * (u.slide ? 1.0 : 0.9)); u.pose?.(u.k);
+    }
+    const vY = this.viewLevel != null && this.env?.floors?.length > 1 ? this.viewLevel * this.env.storey + 1 : Infinity;
+    for (const L of sim.lifts || []) { const c = this.liftCars.get(L.id); if (c) { c.position.y = L.y; c.visible = L.y <= vY; } }
+  }
+  // Height of the ceiling of the highest floor shown.
+  _ceilingY() {
+    const env = this.env; if (!env) return 3;
+    if (!(env.floors?.length > 1)) return env.ceiling || 3;
+    const topLv = env.floors[env.floors.length - 1].level, lv = this.viewLevel ?? topLv;
+    return lv * env.storey + (lv >= topLv ? env.ceiling : env.storey - SLAB);
+  }
+  // The door (or elevator landing door) nearest a floor point, within 1 m, on the floors shown. Returns its id.
+  pickDoor(x, z) {
+    let best = null, bd = 1.0;
+    for (const [id, m] of this.doorMeshes) {
+      const o = m.userData.obstacle; if (this.viewLevel != null && (o.level || 0) !== this.viewLevel) continue;
+      const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
   ground(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(v, this.camera);
     const p = new THREE.Vector3();
-    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? { x: p.x, z: p.z } : null;
+    // (the floor of the lowest shown level when showing one floor)
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.viewY()), p) ? { x: p.x, z: p.z } : null;
   }
   // The robot or person nearest a floor point, within 0.9 m (robots are favoured by half their radius).
   pick(sim, x, z) {
-    let best = null, bd = 0.9;
-    for (const r of sim.robots) { const d = Math.hypot(r.x - x, r.z - z) - r.r * 0.5; if (d < bd) { bd = d; best = r; } }
-    for (const h of sim.humans) if (h.active) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
+    let best = null, bd = 0.9; const y = this.viewY(), here = a => this.viewLevel == null || Math.abs((a.y || 0) - y) < 1.6;
+    for (const r of sim.robots) { if (!here(r)) continue; const d = Math.hypot(r.x - x, r.z - z) - r.r * 0.5; if (d < bd) { bd = d; best = r; } }
+    for (const h of sim.humans) if (h.active && here(h)) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
     return best;
   }
   // Screen position (CSS pixels) of a world point, for labels and speech bubbles; behind: it is behind the camera.

@@ -359,9 +359,12 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <p>The View menu holds the camera modes, overlays and render settings.</p>
 <ul>
 <li><strong>Overlays</strong>: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, name labels, and sensor rays (what each robot's lidars and cameras see; off by default, see <a href="#seeing-what-they-measure">Sensors</a>).</li>
+<li><strong>Floor</strong> (worlds with <a href="#several-floors-stairs-elevators-and-doors">several floors</a>): show all floors, or one floor and the floors below it, so you can look into a lower floor from above. <kbd>PageUp</kbd> / <kbd>PageDown</kbd> step through them. Clicks on the floor (placing people, robots, goals, obstacles) go to the floor shown.</li>
+<li><strong>Doors and elevators…</strong> (worlds that have them): opens a window listing every door, with a button to open or close it, and every elevator, with buttons to call it to a floor and to open or close its doors. A click on a door in the view does the same.</li>
 <li><strong>Render quality</strong>: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.</li>
-<li><strong>Inspector panel</strong> shows or hides the inspector. <strong>Hide or restore windows</strong> does the same as <kbd>E</kbd>.</li>
 </ul>
+<p>In the orbit and top views, indoor walls are cut down to about 1.15 m so you can see in, but only while the camera is above the ceiling. Bring the camera down into a room (scroll in, or the person or robot views) and the walls and glass reach the ceiling again.
+- <strong>Inspector panel</strong> shows or hides the inspector. <strong>Hide or restore windows</strong> does the same as <kbd>E</kbd>.</p>
 <figure><img loading="lazy" alt="The overlays in the Top camera" src="docs/img/overlays.jpg" /><figcaption>Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal</figcaption></figure>
 <h3 id="keyboard-shortcuts">Keyboard shortcuts</h3>
 <div class="table"><table>
@@ -395,6 +398,10 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <tr>
 <td><kbd>E</kbd></td>
 <td>Hide or restore windows</td>
+</tr>
+<tr>
+<td><kbd>PageUp</kbd> / <kbd>PageDown</kbd></td>
+<td>Show the floor above / below (worlds with several floors)</td>
 </tr>
 <tr>
 <td><kbd>Esc</kbd></td>
@@ -1991,9 +1998,75 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <td><code>barrier</code></td>
 <td>2.0 × 0.15 queue barrier</td>
 </tr>
+<tr>
+<td><code>glass</code></td>
+<td>2.0 × 0.1 full-height glass wall; <code>"h": 1.1</code> makes a glass balustrade</td>
+<td><code>board</code></td>
+<td>1.8 × 0.6 whiteboard on wheels</td>
+</tr>
+<tr>
+<td><code>stairs</code></td>
+<td>1.4 × 4.0 decorative flight rising along its depth; <code>"down": true</code> for a stairwell going down (for stairs people walk, see <a href="#several-floors-stairs-elevators-and-doors">Several floors</a>)</td>
+<td><code>elevator</code></td>
+<td>2.2 × 2.0 decorative lift doors in a wall block</td>
+</tr>
+<tr>
+<td><code>kitchen</code></td>
+<td>3.0 × 0.65 kitchenette with a fridge</td>
+<td><code>door</code></td>
+<td>1.0 × 0.12 door that opens and closes (below)</td>
+</tr>
+<tr>
+<td><code>workdesk</code></td>
+<td>1.4 × 1.3 one desk and its chair</td>
+<td><code>cabinet</code></td>
+<td>0.9 × 0.45 tall cabinet</td>
+</tr>
+<tr>
+<td><code>sofa</code></td>
+<td>2.0 × 0.85, seats along it</td>
+<td><code>sign</code></td>
+<td>blocks nothing: a <code>label</code> plate on a wall or over a doorway</td>
+</tr>
 </tbody>
 </table></div>
-<p>In JSON: <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>. Circles take an optional <code>r</code>; boxes take optional <code>w</code> and <code>d</code>.</p>
+<p>In JSON: <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>. Circles take an optional <code>r</code>; boxes take optional <code>w</code> and <code>d</code>. Doors, elevators, kitchens, cabinets, sofas and signs face +z before their rotation; <code>door</code>, <code>sign</code> and <code>elevator</code> take a <code>label</code>.</p>
+<p><strong>Doors.</strong> A <code>door</code> stands in a doorway and swings open away from its front. It blocks the doorway while closed; people and robots replan when it opens or closes.</p>
+<div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">4.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-18.15</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.9</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span>
+<span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">15.2</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-11.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rot&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;double&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;style&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;glass&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Name used to open and close it (the label when not given)</td>
+</tr>
+<tr>
+<td><code>open</code></td>
+<td>Open when the scenario starts (default closed)</td>
+</tr>
+<tr>
+<td><code>double</code></td>
+<td>Two leaves</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td><code>glass</code> for glass leaves in an aluminium frame (default wood)</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>Sign beside the door</td>
+</tr>
+</tbody>
+</table></div>
+<p>Give the door a doorway: a walk rectangle through the wall where the door stands (see the example below). Open or close it from View → Doors and elevators, by clicking it, with a script event (<code>{ "t": 20, "do": "door", "door": "R3", "open": true }</code>), or from ROS (<code>/sim/control "door R3 open"</code>).</p>
 <h3 id="custom-layouts">Custom layouts</h3>
 <p>Choose <code>Custom layout / mesh</code> and describe the walkable area as a union of rectangles. Overlapping or touching rectangles join into one space, so L, T and U shapes, rooms with corridors and so on are easy to build.</p>
 <div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -2038,6 +2111,83 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 </tr>
 </tbody>
 </table></div>
+<h3 id="several-floors-stairs-elevators-and-doors">Several floors, stairs, elevators and doors</h3>
+<p>A custom layout can have more than one floor. The layout's own <code>walk</code>, <code>voids</code> and <code>obstacles</code> are floor 0. <code>levels</code> adds floors above or below it, <code>storey</code> metres apart. Level -1 is the floor below.</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;ceiling&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">2.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;storey&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;levelLabel&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;First floor&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-12</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">,</span><span class="w"> </span><span class="mf">6.4</span><span class="p">,</span><span class="w"> </span><span class="mf">-8.6</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;voids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">,</span><span class="w"> </span><span class="mf">2.75</span><span class="p">,</span><span class="w"> </span><span class="mf">-7.3</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;glass&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-1.6</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-10.45</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">8.7</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;h&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;levels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;level&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Ground floor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-12</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">-7.3</span><span class="p">]],</span><span class="w"> </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;sofa&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-7.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rot&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">180</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;stairs&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">6.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-10.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x1&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z1&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-8.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;down&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;+x&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;top&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;bottom&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;lifts&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Elevator&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;cab&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">20.75</span><span class="p">,</span><span class="w"> </span><span class="mi">-11</span><span class="p">,</span><span class="w"> </span><span class="mf">23.05</span><span class="p">,</span><span class="w"> </span><span class="mf">-9.2</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;face&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;-x&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;door&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;levels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;at&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>storey</code></td>
+<td>Floor-to-floor height (default 3.3 m). A lower floor's walls and ceiling stop 0.25 m under the floor above (the slab).</td>
+</tr>
+<tr>
+<td><code>levelLabel</code></td>
+<td>Name of floor 0 in the View menu</td>
+</tr>
+<tr>
+<td><code>voids</code></td>
+<td>Rectangles of a floor with no floor in them: open to the floor below, which shows through. Nobody walks into one; edge it with glass balustrades (<code>"type": "glass", "h": 1.1</code>).</td>
+</tr>
+<tr>
+<td><code>levels[]</code></td>
+<td><code>{ level, label, walk, voids, obstacles }</code> for each other floor</td>
+</tr>
+<tr>
+<td><code>stairs[]</code></td>
+<td>A flight: its rectangle, the way it goes <code>down</code> (<code>+x</code>, <code>-x</code>, <code>+z</code>, <code>-z</code>), and the floors it joins (<code>top</code>, default 0; <code>bottom</code>, default <code>top - 1</code>). The rectangle is walkable on both floors, so leave the top end open onto the upper floor and the bottom end onto the lower one. Rails keep everyone from stepping on or off at the sides.</td>
+</tr>
+<tr>
+<td><code>lifts[]</code></td>
+<td>An elevator: the car's rectangle <code>cab</code>, the side its doors are on (<code>face</code>), the door width, the floors it serves, and the floor the car starts at. Each floor gets landing doors 2.4 m high; the car is big enough for a robot and a few people.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Who goes where.</strong> People and robots have a floor. A person or robot on another floor is ignored by everyone: forces, planners, metrics, sensors and conversations only consider those at about the same height. On a flight of stairs the height changes along the flight, and the floor changes half way.</p>
+<ul>
+<li><strong>People</strong> take stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on the stairs).</li>
+<li>
+<p><strong>Robots on wheels cannot take stairs.</strong> Only the humanoid body, or a robot with <code>"stairs": true</code> in the scenario, climbs. The others plan on a map where the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors:
+  1. drive to the landing in front of its doors;
+  2. call the car, or open its doors if it is already there;
+  3. drive in;
+  4. send the car to the goal's floor and ride;
+  5. get out and go on.</p>
+<p>Without such an elevator they wait.
+- <strong>Elevators</strong> move at 1.2 m/s. They close their doors first (1.2 s) and take whoever is inside the car with them. The doors open on arrival. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
+</li>
+</ul>
+<p><strong>Regions and goals on other floors.</strong> Add <code>"level": -1</code> to a region (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>at</code>), a robot's <code>start</code> or <code>goal</code>, or a waypoint (<code>[x, z, level]</code>). Without it, they are on floor 0.</p>
+<p><strong>In the view.</strong> View → Floor shows one floor and those below it. Each person and robot is drawn at their height, and the elevator car moves between floors.</p>
+<p><strong>On ROS 2.</strong> <code>/map</code> is the occupancy of floor 0. Poses are published in 2D as before, so a robot on another floor appears at its x, y on the same map. Doors and elevators are controlled with <code>/sim/control</code>: <code>door &lt;id&gt; open|close|toggle</code>, <code>lift &lt;id&gt; &lt;level&gt;</code> (call), <code>lift &lt;id&gt; open|close|toggle</code>.</p>
+<div class="callout note">
+<p class="callout-title">Note</p>
+<p>The INRIA world (World → Place → ★ INRIA) is built this way. Its first floor is traced from the C104 and elevator-area SLAM maps, in their own map frame (<code>x = map x</code>, <code>z = -map y</code>), so <code>/map</code> matches the real map. It has:
+- offices R1–R7 and toilets with doors;
+- a lounge with a curved glass wall;
+- two voids over the entrance hall, edged with glass balustrades;
+- a staircase in the stairwell and another by the elevator;
+- an elevator that serves both floors;
+- a ground floor with reception, a cafeteria, a seminar room and the downstairs hall with the exit.</p>
+<p>The scenario <strong>INRIA: C104 floor and ground floor</strong> sends a wheeled robot down by elevator and a humanoid up the stairs.</p>
+</div>
 <h3 id="importing-a-world-mesh">Importing a world mesh</h3>
 <p><code>File → Import world mesh…</code>, or <code>World → Import mesh…</code>, takes a 3D model of a real place: a building scan, a CAD export or a game-engine level.</p>
 <ul>
@@ -2224,7 +2374,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <td><code>spawn</code>, <code>goal</code>, <code>area</code>, <code>exit</code></td>
 <td>region</td>
 <td></td>
-<td><code>{x, z, r}</code> or <code>{x, z, w, d}</code></td>
+<td><code>{x, z, r}</code> or <code>{x, z, w, d}</code>, with <code>level</code> for another floor</td>
 </tr>
 <tr>
 <td><code>at</code></td>
@@ -2319,15 +2469,21 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 </tr>
 <tr>
 <td><code>start</code></td>
-<td><code>{x, z, yaw}</code></td>
+<td><code>{x, z, yaw, level}</code></td>
 <td>origin</td>
-<td>yaw in degrees; 0 faces +z, 90 faces +x</td>
+<td>yaw in degrees; 0 faces +z, 90 faces +x; <code>level</code>: its floor (default 0)</td>
 </tr>
 <tr>
 <td><code>goal</code></td>
-<td><code>{x, z}</code></td>
+<td><code>{x, z, level}</code></td>
 <td></td>
 <td><code>goto</code>, <code>guide</code></td>
+</tr>
+<tr>
+<td><code>stairs</code></td>
+<td>bool</td>
+<td>humanoid: true, others: false</td>
+<td>Whether it can take stairs. Robots that cannot use elevators to reach other floors</td>
 </tr>
 <tr>
 <td><code>then</code></td>
@@ -2337,7 +2493,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 </tr>
 <tr>
 <td><code>waypoints</code></td>
-<td>[[x, z], …]</td>
+<td>[[x, z], …] or [[x, z, level], …]</td>
 <td></td>
 <td><code>patrol</code></td>
 </tr>
@@ -2575,6 +2731,16 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <td><code>robot</code>, <code>human</code> or <code>group</code> (its member nearest the robot), <code>text</code></td>
 <td>Say a line, spoken with text to speech</td>
 </tr>
+<tr>
+<td><code>door</code></td>
+<td><code>door</code> (its id), <code>open</code>: <code>true</code>, <code>false</code> or <code>"toggle"</code></td>
+<td>Open or close a door</td>
+</tr>
+<tr>
+<td><code>lift</code></td>
+<td><code>lift</code> (its id), <code>to</code> (a level) and/or <code>open</code></td>
+<td>Call an elevator to a floor; open or close its doors</td>
+</tr>
 </tbody>
 </table></div>
 <p>Example: when the robot gets within 1.5 m of anyone, everyone in <code>talkers</code> turns into walkers and a note explains why:</p>
@@ -2647,12 +2813,12 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 </table></div>
 <p>While a robot is in a conversation, the person it talks with does not count for min gap or the proxemic zones, and standing still to talk does not count as frozen. A trial does not end while a conversation is going on.</p>
 <p><strong>Batch comparison</strong> runs the current scenario without rendering, once per seed and planner, and reports mean ± standard deviation. Scenarios without a duration run for 60 s.</p>
-<p><strong>Exports</strong>: <code>Copy trajectories (CSV)</code> gives <code>t, kind, id, x, z, yaw, speed</code> at 10 Hz for every robot and person, in editor coordinates. <code>Copy metrics (JSON)</code> and <code>Copy trials (CSV)</code> give the tables.</p>
+<p><strong>Exports</strong>: <code>Copy trajectories (CSV)</code> gives <code>t, kind, id, x, z, yaw, speed, level</code> at 10 Hz for every robot and person, in editor coordinates (<code>level</code>: the floor). <code>Copy metrics (JSON)</code> and <code>Copy trials (CSV)</code> give the tables.</p>
 <h2 id="ros-2">ROS 2</h2>
 <p>The <code>socnav_bridge</code> package connects the page to ROS 2 (Humble and Jazzy); see <a href="#how-it-fits-together">How it fits together</a> for the picture. The README has the complete topic table. Briefly:</p>
 <ul>
 <li><strong>Out</strong>: <code>/clock</code>, <code>/tf</code> (<code>map → odom → base frame</code>), <code>/tf_static</code> (URDF joints and sensor frames), a latched <code>/map</code> from the world's occupancy, <code>odom</code>, every robot's <a href="#sensors-on-ros-2">sensors</a> (<code>scan</code>, <code>points</code>, camera images and <code>camera_info</code>), <code>joint_states</code> for URDF robots, <code>sim_goal</code> (for Nav2), people as markers, poses and JSON ground truth, and metrics.</li>
-<li><strong>In</strong>: <code>cmd_vel</code> (robots on the <code>external</code> planner), <code>goal_pose</code> (RViz 2D Goal Pose), <code>plan</code> (drawn in the view), <code>/sim/control</code> (<code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>), <code>/sim/scenario</code> (scenario JSON) and <code>/robot_description</code>.</li>
+<li><strong>In</strong>: <code>cmd_vel</code> (robots on the <code>external</code> planner), <code>goal_pose</code> (RViz 2D Goal Pose), <code>plan</code> (drawn in the view), <code>/sim/control</code> (<code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>, <code>door &lt;id&gt; open|close|toggle</code>, <code>lift &lt;id&gt; &lt;level&gt;|open|close</code>), <code>/sim/scenario</code> (scenario JSON) and <code>/robot_description</code>.</li>
 <li><strong>Speech and conversations</strong>: <code>audio</code> and <code>audio_text</code> for every robot and every person (<code>/humans/&lt;id&gt;/...</code>), in both directions; <code>/interaction/start</code>, <code>/interaction/response</code> and <code>/interaction/end</code> in; <code>/interaction/state</code> and <code>/sim/speech</code> out. See <a href="#speech-and-conversation-topics">Speech and conversation topics</a>.</li>
 <li><strong>Naming</strong>: the first robot uses root topics and frames, so Nav2 and RViz defaults work. Others are prefixed with their id (<code>/r2/cmd_vel</code>, <code>r2/odom</code>).</li>
 <li><strong>Nav2</strong>: <code>ros2 launch socnav_bridge nav2.launch.py</code> starts a minimal Nav2 stack plus a goal sender that hands each scenario goal to Nav2.</li>

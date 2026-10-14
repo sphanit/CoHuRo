@@ -39,7 +39,32 @@ export const OBSTACLE_TYPES = {
   bin:     { label: 'Bin',         shape: 'circle', r: 0.25 },
   wall:    { label: 'Partition',   shape: 'box', w: 3.0, d: 0.2 },
   barrier: { label: 'Barrier',     shape: 'box', w: 2.0, d: 0.15 },
+  glass:   { label: 'Glass wall',  shape: 'box', w: 2.0, d: 0.1 },
+  board:   { label: 'Whiteboard',  shape: 'box', w: 1.8, d: 0.6 },
+  stairs:  { label: 'Stairs',      shape: 'box', w: 1.4, d: 4.0 },
+  elevator:{ label: 'Elevator',    shape: 'box', w: 2.2, d: 2.0 },
+  kitchen: { label: 'Kitchenette', shape: 'box', w: 3.0, d: 0.65 },
+  workdesk:{ label: 'Work desk',   shape: 'box', w: 1.4, d: 1.3 },
+  cabinet: { label: 'Cabinet',     shape: 'box', w: 0.9, d: 0.45 },
+  sofa:    { label: 'Sofa',        shape: 'box', w: 2.0, d: 0.85 },
+  door:    { label: 'Closed door', shape: 'box', w: 1.0, d: 0.12 },
+  sign:    { label: 'Room sign',   shape: 'none' },
+  // Made by buildEnv, not placed by hand: an elevator's landing doors and the invisible rails along stairs.
+  liftdoor:{ label: 'Elevator landing door', shape: 'box', w: 1.4, d: 0.2, internal: true },
+  rail:    { label: 'Stair rail',  shape: 'box', w: 1.0, d: 0.08, internal: true },
 };
+// Full-height types (glass walls, elevators) are drawn up to the ceiling, which props.js does not know: 2.8 m.
+// glass takes h, its height (a 1.1 m glass balustrade around a void, say). stairs: a flight rising along its depth
+// (+z before rotation), or with down: true a stairwell going down behind a balustrade; for stairs people can walk,
+// see env.stairs below. door: a hinged door that opens away from its front (+z) and can be opened and closed while
+// the simulation runs (id, open, double: two leaves, style: 'glass'); it blocks its doorway while closed.
+// door, sign: label is the text on the door's or the wall's sign. A sign (shape 'none') blocks nothing,
+// so it can mark an open doorway or name a room from its wall. workdesk: one desk with one chair (a seat).
+
+// Floors. A custom layout can have several: level 0 is the layout's own walk / voids / obstacles at height 0, and
+// spec.levels adds more, `storey` metres apart (level -1 is the floor below). SLAB: thickness of the floor between
+// two levels; a lower level's walls and ceiling stop under it.
+export const SLAB = 0.25;
 
 // Shorthand for an obstacle placed at (x, z).
 const ob = (type, x, z, extra = {}) => ({ type, x, z, ...extra });
@@ -130,15 +155,72 @@ export function buildEnv(spec = {}) {
     dressing = { walls: spec.walls ?? !spec.model, model: spec.model || null };
   }
   for (const o of spec.obstacles || []) obstacles.push({ ...o, custom: true });
+
+  // Floors, stairs between them and elevators (custom layouts only; every other place is one floor, level 0).
+  //   voids: rectangles of a floor with no floor in them (open to the floor below), blocked for walking.
+  //   stairs: { x0, z0, x1, z1, down: '+x' | '-x' | '+z' | '-z' (the way the flight descends), top: 0, bottom: -1 }.
+  //     The rectangle is walkable on both floors; people and robots change floor half way down.
+  //   lifts: { id, cab: [x0, z0, x1, z1], face: '-x' (the side its doors are on), door: width, levels: [-1, 0], at }.
+  //     The car serves every level in `levels`; each landing gets a door (liftdoor) that opens when the car is there.
+  const custom = preset === 'custom', storey = custom ? spec.storey ?? 3.3 : 3.3;
+  const rl = a => Array.isArray(a) ? a.map(r => r.map(Number)) : [];
+  const floors = [{ level: 0, y: 0, label: spec.levelLabel || 'Level 0', walk, voids: custom ? rl(spec.voids) : [] }];
+  if (custom) for (const L of spec.levels || []) {
+    const lv = L.level | 0; if (!lv || floors.some(f => f.level === lv)) continue;
+    floors.push({ level: lv, y: lv * storey, label: L.label || `Level ${lv}`, walk: rl(L.walk), voids: rl(L.voids) });
+    for (const o of L.obstacles || []) obstacles.push({ ...o, level: lv, custom: true });
+  }
+  floors.sort((a, b) => a.level - b.level);
+  const has = lv => floors.some(f => f.level === lv);
+  const DIRS = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
+  const stairs = custom ? (spec.stairs || []).map((s, i) => {
+    const rect = [Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1)];
+    const dir = DIRS[s.down] || DIRS['+x'], ax = dir[0] ? 0 : 1, top = s.top ?? 0, bottom = s.bottom ?? top - 1;
+    const len = ax ? rect[3] - rect[1] : rect[2] - rect[0], wid = ax ? rect[2] - rect[0] : rect[3] - rect[1];
+    return { id: s.id || `stairs${i + 1}`, rect, down: s.down || '+x', dir, len, wid, top, bottom, yTop: top * storey, yBot: bottom * storey };
+  }).filter(s => has(s.top) && has(s.bottom)) : [];
+  // Rails along both sides of a flight, on both floors (nobody steps on or off sideways), and a barrier across the
+  // end that leads nowhere on each floor: the bottom end on the upper floor, the top end on the lower one.
+  for (const s of stairs) {
+    const [x0, z0, x1, z1] = s.rect, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 0.2;   // (thicker than a grid cell)
+    const along = s.dir[0] !== 0;
+    for (const sd of [-1, 1]) obstacles.push(along
+      ? { type: 'rail', x: cx, z: sd < 0 ? z0 - t / 2 : z1 + t / 2, w: x1 - x0, d: t, levels: [s.top, s.bottom], auto: true }
+      : { type: 'rail', x: sd < 0 ? x0 - t / 2 : x1 + t / 2, z: cz, w: t, d: z1 - z0, levels: [s.top, s.bottom], auto: true });
+    for (const [end, lv] of [[1, s.top], [-1, s.bottom]]) {   // end 1: the bottom end (along dir), -1: the top end
+      const ex = s.dir[0] ? (s.dir[0] * end > 0 ? x1 + t / 2 : x0 - t / 2) : cx, ez = s.dir[1] ? (s.dir[1] * end > 0 ? z1 + t / 2 : z0 - t / 2) : cz;
+      obstacles.push({ type: 'rail', x: ex, z: ez, w: along ? t : x1 - x0, d: along ? z1 - z0 : t, level: lv, auto: true });
+    }
+  }
+  const ROT = { '+z': 0, '-z': 180, '+x': 90, '-x': -90 };
+  const lifts = custom ? (spec.lifts || []).map((l, i) => {
+    const cab = l.cab.map(Number), face = DIRS[l.face] ? l.face : '-x', [fx, fz] = DIRS[face], dw = l.door ?? 1.2, gap = l.gap ?? 0.2;
+    const cx = (cab[0] + cab[2]) / 2, cz = (cab[1] + cab[3]) / 2;
+    // the doorway between the car and the landing, `gap` deep (the wall), and the landing door in it
+    const edge = fx > 0 ? cab[2] : fx < 0 ? cab[0] : fz > 0 ? cab[3] : cab[1];
+    const dx = fx ? edge + fx * gap / 2 : cx, dz = fz ? edge + fz * gap / 2 : cz;
+    const doorway = fx ? [Math.min(edge, edge + fx * (gap + 0.05)), cz - dw / 2, Math.max(edge, edge + fx * (gap + 0.05)), cz + dw / 2]
+      : [cx - dw / 2, Math.min(edge, edge + fz * (gap + 0.05)), cx + dw / 2, Math.max(edge, edge + fz * (gap + 0.05))];
+    const levels = (l.levels || [0]).map(v => v | 0).filter(has).sort((a, b) => a - b);
+    const id = l.id || `lift${i + 1}`;
+    for (const lv of levels) obstacles.push({ type: 'liftdoor', id: `${id}@${lv}`, lift: id, x: dx, z: dz, w: dw, d: gap, rot: ROT[face], level: lv, label: l.label, auto: true });
+    return { id, label: l.label || 'Elevator', cab, face, rot: ROT[face], door: dw, doorway, doorAt: [dx, dz], levels, at: levels.includes(l.at) ? l.at : levels[levels.length - 1], speed: l.speed ?? 1.2 };
+  }).filter(l => l.levels.length) : [];
+  // What each floor's people can stand on: its walk rectangles, the stairs that start or end on it, and the cars and
+  // doorways of the elevators that serve it.
+  for (const f of floors) {
+    f.area = [...f.walk, ...stairs.filter(s => s.top === f.level || s.bottom === f.level).map(s => s.rect),
+      ...lifts.filter(l => l.levels.includes(f.level)).flatMap(l => [l.cab, l.doorway])];
+  }
   obstacles = obstacles.map(normObstacle);
 
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (const r of walk) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); }
+  for (const f of floors) for (const r of [...f.area, ...f.voids]) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); }
   const lights = preset === 'custom' ? (outdoor ? OUTDOOR_LIGHTS : INDOOR_LIGHTS) : P.lighting;
   const lighting = lights.includes(spec.lighting) ? spec.lighting : lights[0];
   return {
     preset, label: P.label, outdoor, floor: spec.floor || (preset === 'custom' && outdoor ? 'paving' : P.floor), lighting, ceiling,
-    walk, obstacles, dressing, bounds: [x0, z0, x1, z1], occ,
+    walk, obstacles, dressing, bounds: [x0, z0, x1, z1], occ, storey, floors, stairs, lifts,
   };
 }
 
@@ -148,8 +230,47 @@ export function normObstacle(o) {
   const T = OBSTACLE_TYPES[o.type] || OBSTACLE_TYPES.pillar;
   const n = { type: o.type in OBSTACLE_TYPES ? o.type : 'pillar', x: +o.x || 0, z: +o.z || 0, shape: T.shape, custom: !!o.custom };
   if (T.shape === 'circle') n.r = o.r ?? T.r;
-  else { n.w = o.w ?? T.w; n.d = o.d ?? T.d; n.rot = o.rot ?? 0; }
+  else if (T.shape === 'box') { n.w = o.w ?? T.w; n.d = o.d ?? T.d; n.rot = o.rot ?? 0; }
+  else { n.w = n.d = 0; n.rot = o.rot ?? 0; }
+  if (o.label != null) n.label = String(o.label);
+  if (o.down) n.down = true;
+  // the floor it stands on (or floors, for stair rails), and the extras of doors, glass and elevator landing doors
+  if (o.level) n.level = o.level | 0;
+  if (o.levels) n.levels = o.levels;
+  if (o.type === 'door' || o.type === 'liftdoor') { n.id = String(o.id ?? o.label ?? `door_${n.x}_${n.z}`); n.open = !!o.open; }
+  for (const k of ['h', 'double', 'style', 'lift', 'auto']) if (o[k] != null) n[k] = o[k];
   return n;
+}
+
+// True if obstacle o stands on floor `level` (level 0 when it gives none).
+export const onLevel = (o, level) => o.levels ? o.levels.includes(level) : (o.level || 0) === level;
+// Whether an obstacle blocks the way: everything but open doors (sim.js keeps door state in o.open).
+export const blocks = o => !((o.type === 'door' || o.type === 'liftdoor') && o.open);
+// The floor record of a level (env.floors), or the lowest when there is no such level.
+export const floorOf = (env, level) => env.floors.find(f => f.level === level) || env.floors[0];
+
+// Rectangles minus holes: the parts of each rectangle [x0, z0, x1, z1] outside every hole, as rectangles.
+export function subtractRects(rects, holes) {
+  let out = rects.map(r => [...r]);
+  for (const h of holes) {
+    const next = [];
+    for (const r of out) {
+      if (h[0] >= r[2] || h[2] <= r[0] || h[1] >= r[3] || h[3] <= r[1]) { next.push(r); continue; }
+      if (h[1] > r[1]) next.push([r[0], r[1], r[2], h[1]]);
+      if (h[3] < r[3]) next.push([r[0], h[3], r[2], r[3]]);
+      const za = Math.max(r[1], h[1]), zb = Math.min(r[3], h[3]);
+      if (h[0] > r[0]) next.push([r[0], za, h[0], zb]);
+      if (h[2] < r[2]) next.push([h[2], za, r[2], zb]);
+    }
+    out = next.filter(r => r[2] - r[0] > 1e-3 && r[3] - r[1] > 1e-3);
+  }
+  return out;
+}
+// Where a point is on a flight of stairs s: t = 0 at the top end, 1 at the bottom end.
+export function stairT(s, x, z) {
+  const [x0, z0, x1, z1] = s.rect, [dx, dz] = s.dir;
+  const t = dx > 0 ? (x - x0) / (x1 - x0) : dx < 0 ? (x1 - x) / (x1 - x0) : dz > 0 ? (z - z0) / (z1 - z0) : (z1 - z) / (z1 - z0);
+  return Math.min(1, Math.max(0, t));
 }
 
 // True if (x, z) lies in any of the rectangles [x0, z0, x1, z1].
@@ -160,6 +281,7 @@ export function inRects(rects, x, z) {
 
 // Signed distance-ish test: is point inside obstacle footprint (inflated by pad)?
 export function inObstacle(o, x, z, pad = 0) {
+  if (o.shape === 'none') return false;
   if (o.shape === 'circle') return Math.hypot(x - o.x, z - o.z) < o.r + pad;
   // inverse of three.js rotation.y = rot (degrees)
   const a = (o.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -182,6 +304,17 @@ export function seatSpots(o) {
     for (const s of [-1, 1]) for (const x of [-o.w / 4, o.w / 4]) out.push([x, s * off, s > 0 ? Math.PI : 0, 'desk', { top: DESK_TOP, edge: off - DESK_DEPTH + 0.01, depth: DESK_DEPTH - 0.02, w: o.w / 2 }]);
     return out;
   }
+  // A work desk: the desk at the back (-z), one chair in front of it facing the desk.
+  if (o.type === 'workdesk') {
+    const z = -o.d / 2 + DESK_DEPTH - 0.05 + 0.31;
+    return [[0, z, Math.PI, 'desk', { top: DESK_TOP, edge: 0.31, depth: DESK_DEPTH - 0.07, w: o.w }]];
+  }
+  // A sofa: places along it, facing +z.
+  if (o.type === 'sofa') {
+    const n = Math.max(1, Math.floor(o.w / 0.7)), out = [];
+    for (let i = 0; i < n; i++) out.push([(i - (n - 1) / 2) * 0.7, 0.05, 0, 'bench', null]);
+    return out;
+  }
   // A round table: three chairs around it, about 120 degrees apart.
   if (o.type === 'table') {
     const top = (o.r ?? 0.6) * 0.9, d = top + TABLE_GAP, out = [];
@@ -200,5 +333,5 @@ export function seatSpots(o) {
 export function seatsOf(o) {
   const t = (o.rot || 0) * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
   return seatSpots(o).map(([lx, lz, yaw, kind, front]) => ({ x: o.x + lx * c + lz * sn, z: o.z - lx * sn + lz * c, yaw: yaw + t, kind,
-    seatY: kind === 'bench' ? SEAT_Y.bench : SEAT_Y.chair, front }));
+    seatY: kind === 'bench' ? SEAT_Y.bench : SEAT_Y.chair, front, level: o.level || 0 }));
 }

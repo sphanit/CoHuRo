@@ -10,7 +10,7 @@
 // The base frame sits `lift` metres above the floor (0 for built-in bodies and for URDFs rooted at base_footprint).
 // A sensor looks along its own +x, with +y to its left and +z up, like a ROS camera_link or laser link; camera
 // images are published in the matching optical frame (z forward, x right, y down).
-import { inRects, inObstacle } from './env.js';
+import { inRects, inObstacle, floorOf, onLevel, blocks, SLAB } from './env.js';
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const hyp = Math.hypot;
@@ -149,7 +149,7 @@ export function sensorWorld(r, s) {
   const c = Math.cos(r.yaw), sn = Math.sin(r.yaw);
   const B = [sn, c, 0, 0, 0, 1, c, -sn, 0];               // columns: forward, left, up
   const [mx, my, mz] = s.xyz;
-  const o = [r.x + sn * mx + c * my, (r.lift || 0) + mz, r.z + c * mx - sn * my];
+  const o = [r.x + sn * mx + c * my, (r.y || 0) + (r.lift || 0) + mz, r.z + c * mx - sn * my];
   return { o, R: mul(B, rpyMat(s.rpy[0] * D2R, s.rpy[1] * D2R, s.rpy[2] * D2R)) };
 }
 // A direction or point given in the sensor frame, in world coordinates.
@@ -159,14 +159,18 @@ export const toWorld = (pose, v) => { const w = mv(pose.R, v); return [pose.o[0]
 // Heights (m) of the obstacle types as drawn in props.js, so a sensor can see over low furniture. Walls are as high
 // as the ceiling indoors; outdoors the edge of the walkable area (kerb and bollards) counts as 1 m.
 export const OBSTACLE_HEIGHT = { pillar: 9, column: 9, tree: 5, plant: 1.3, bench: 0.85, planter: 1.1, table: 0.76, desk: 1.25, shelf: 3.6,
-  crate: 1.3, counter: 2.0, kiosk: 2.0, lamp: 4.3, bin: 0.95, wall: 1.64, barrier: 0.95 };
+  crate: 1.3, counter: 2.0, kiosk: 2.0, lamp: 4.3, bin: 0.95, wall: 1.64, barrier: 0.95,
+  glass: 2.8, board: 1.9, stairs: 2.8, elevator: 2.8, door: 2.8, kitchen: 2.2, workdesk: 1.1, cabinet: 1.9, sofa: 0.85,
+  liftdoor: 2.6, rail: 1.0 };
 // Heights of the built-in robot bodies (URDF robots use their model's height).
 export const BODY_HEIGHT = { delivery: 0.75, service: 1.37, base: 0.4, humanoid: 1.62 };
 
 // Height of whatever blocks the grid at (x, z): a wall, an obstacle, or part of an imported world mesh.
-function heightAt(env, x, z) {
-  if (!inRects(env.walk, x, z)) return env.outdoor ? 1.0 : (env.ceiling || 3);
-  for (const o of env.obstacles) if (inObstacle(o, x, z, 0.12)) return OBSTACLE_HEIGHT[o.type] ?? 1.5;
+// lv: the floor (heights are above that floor).
+function heightAt(env, x, z, lv = 0) {
+  const F = env.floors ? floorOf(env, lv) : { area: env.walk };
+  if (!inRects(F.area, x, z)) return env.outdoor ? 1.0 : (env.ceiling || 3);
+  for (const o of env.obstacles) if (onLevel(o, lv) && blocks(o) && inObstacle(o, x, z, 0.12)) return o.type === 'glass' && o.h ? o.h : OBSTACLE_HEIGHT[o.type] ?? 1.5;
   return env.occ ? 1.8 : 1.0;
 }
 
@@ -181,25 +185,30 @@ function maxHeight(env) {
 // The people and other robots a sensor can hit, as upright cylinders [x, z, radius, height].
 function bodiesFor(sim, r, range) {
   const out = [];
-  for (const h of sim.humans) if (h.active && hyp(h.x - r.x, h.z - r.z) < range + 1)
-    out.push([h.x, h.z, h.r * 0.85, (h.seat ? 1.3 : h.model === 'child' ? 1.25 : 1.72) * (h.height || 1)]);
-  for (const o of sim.robots) if (o !== r && hyp(o.x - r.x, o.z - r.z) < range + 1) out.push([o.x, o.z, o.r, o.bodyH || 0.6]);
+  // (cylinders [x, z, radius, height, foot height]; only people and robots on about the robot's floor)
+  const near = a => Math.abs((a.y || 0) - (r.y || 0)) < 1.6;
+  for (const h of sim.humans) if (h.active && near(h) && hyp(h.x - r.x, h.z - r.z) < range + 1)
+    out.push([h.x, h.z, h.r * 0.85, (h.seat ? 1.3 : h.model === 'child' ? 1.25 : 1.72) * (h.height || 1), h.y || 0]);
+  for (const o of sim.robots) if (o !== r && near(o) && hyp(o.x - r.x, o.z - r.z) < range + 1) out.push([o.x, o.z, o.r, o.bodyH || 0.6, o.y || 0]);
   return out;
 }
 
 // Distance along unit direction d from world point o to the first thing hit, or Infinity within rmax.
 // Walls and furniture: sphere tracing in the 2D distance field, with a hit only below the obstacle's height (a ray can
 // pass over a table). Floor (y = 0) and, indoors, the ceiling: analytically. People and robots: ray-cylinder tests.
+// On a world with several floors, the ray stays on the floor of its origin (its walls, furniture, floor and ceiling).
 export function castRay(sim, o, d, rmax, bodies) {
-  const g = sim.grid, env = sim.env, hs = hyp(d[0], d[2]);
+  const env = sim.env, lv = env.floors?.length > 1 ? Math.floor((o[1] + 0.3) / env.storey) : 0;
+  const g = sim.grids?.get(lv) || sim.grid, fy = lv * (env.storey || 0), hs = hyp(d[0], d[2]);
+  const ceil = env.floors?.length > 1 && lv < env.floors[env.floors.length - 1].level ? env.storey - SLAB : env.ceiling;
   let hit = Infinity, tSurf = Infinity;   // tSurf: where the ray meets the floor or the ceiling
-  if (d[1] < -1e-9) tSurf = -o[1] / d[1];
-  else if (d[1] > 1e-9 && !env.outdoor && env.ceiling > 0) tSurf = (env.ceiling - o[1]) / d[1];
+  if (d[1] < -1e-9) tSurf = (fy - o[1]) / d[1];
+  else if (d[1] > 1e-9 && !env.outdoor && ceil > 0) tSurf = (fy + ceil - o[1]) / d[1];
   let tEnd = Math.min(rmax, tSurf);
   // A rising ray that has climbed above the tallest thing in the world can't hit anything more (saves most of the
   // work for 3D lidars outdoors, whose upper rays would otherwise march to their full range).
   const top = maxHeight(env);
-  if (d[1] > 1e-9 && o[1] < top) tEnd = Math.min(tEnd, (top - o[1]) / d[1]);
+  if (d[1] > 1e-9 && o[1] < fy + top) tEnd = Math.min(tEnd, (fy + top - o[1]) / d[1]);
   if (hs > 1e-6) {
     const xMax = g.ox + (g.nx - 1) * g.res, zMax = g.oz + (g.nz - 1) * g.res;
     for (let t = 0; t < tEnd;) {
@@ -207,7 +216,7 @@ export function castRay(sim, o, d, rmax, bodies) {
       if (x <= g.ox || z <= g.oz || x >= xMax || z >= zMax) break;   // left the map: only the floor can still be hit
       const c = g.clear(x, z);
       if (c < 0.01) {
-        if (o[1] + d[1] * t <= heightAt(env, x, z)) { hit = t; break; }
+        if (o[1] + d[1] * t - fy <= heightAt(env, x, z, lv)) { hit = t; break; }
         t += 0.05 / hs;                                   // above this obstacle: step on through it
       } else t += Math.max(c, 0.02) / hs;
     }
@@ -215,11 +224,11 @@ export function castRay(sim, o, d, rmax, bodies) {
   if (hit === Infinity && tSurf <= rmax) hit = tSurf;    // the floor or the ceiling
   // People and robots: the nearest entry into a cylinder between its foot and its top.
   const a = d[0] * d[0] + d[2] * d[2];
-  if (a > 1e-12) for (const [bx, bz, br, bh] of bodies) {
+  if (a > 1e-12) for (const [bx, bz, br, bh, by = 0] of bodies) {
     const px = o[0] - bx, pz = o[2] - bz, b = px * d[0] + pz * d[2], cc = px * px + pz * pz - br * br, disc = b * b - a * cc;
     if (disc < 0) continue;
     const t = (-b - Math.sqrt(disc)) / a;
-    if (t > 0 && t < hit) { const y = o[1] + d[1] * t; if (y >= 0 && y <= bh) hit = t; }
+    if (t > 0 && t < hit) { const y = o[1] + d[1] * t - by; if (y >= 0 && y <= bh) hit = t; }
   }
   return hit <= rmax ? hit : Infinity;
 }

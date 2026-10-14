@@ -166,9 +166,16 @@ function setTool(t, hint) {
 function materializeObstacles() {
   if (scenario.env.props === false) return;
   const e = buildEnv(scenario.env);
-  scenario.env.obstacles = e.obstacles.map(o => {
-    const r = { type: o.type, x: +o.x.toFixed(2), z: +o.z.toFixed(2) };
+  scenario.env.obstacles = e.obstacles.filter(o => !o.auto && !o.level && !o.levels).map(o => {   // (level 0's own; other floors keep theirs in env.levels)
+    const r = { type: o.type, x: +o.x.toFixed(2), z: +o.z.toFixed(2) }, T = OBSTACLE_TYPES[o.type];
     if (o.rot) r.rot = o.rot;
+    // keep sizes that differ from the type's (custom layouts size their walls and furniture), and labels
+    if (o.shape === 'circle' && o.r !== T?.r) r.r = o.r;
+    if (o.shape === 'box') { if (o.w !== T?.w) r.w = o.w; if (o.d !== T?.d) r.d = o.d; }
+    if (o.label != null) r.label = o.label;
+    if (o.down) r.down = true;
+    for (const k of ['id', 'h', 'double', 'style']) if (o[k] != null) r[k] = o[k];
+    if (o.type === 'door') r.open = !!o.open;
     return r;
   });
   scenario.env.props = false;
@@ -177,28 +184,32 @@ function materializeObstacles() {
 function applyTool(p) {
   const t = tool; if (!t) return;
   const x = +p.x.toFixed(2), z = +p.z.toFixed(2);
+  // On a world with several floors, what is placed goes on the floor being viewed (View → Floor).
+  const lv = R.viewLevel != null && R.env?.floors?.length > 1 ? R.viewLevel : 0, L = lv ? { level: lv } : {};
   if (t.kind === 'region') {
     const prev = t.obj[t.key] || {};
-    t.obj[t.key] = t.key === 'at' ? { x, z, r: prev.r ?? 0 } : { ...(prev.w != null ? { w: prev.w, d: prev.d } : { r: prev.r ?? (t.defR ?? 1) }), x, z };
+    t.obj[t.key] = t.key === 'at' ? { x, z, r: prev.r ?? 0, ...L } : { ...(prev.w != null ? { w: prev.w, d: prev.d } : { r: prev.r ?? (t.defR ?? 1) }), x, z, ...L };
     setTool(null); changed(true); return;
   }
   if (t.kind === 'pose') {
     const prev = t.obj[t.key] || {};
-    t.obj[t.key] = t.key === 'start' ? { x, z, yaw: prev.yaw ?? 0 } : { x, z };
+    t.obj[t.key] = t.key === 'start' ? { x, z, yaw: prev.yaw ?? 0, ...L } : { x, z, ...L };
     if (t.key === 'goal' && t.obj.task === 'idle') t.obj.task = 'goto';
     setTool(null); changed(true); return;
   }
   if (t.kind === 'waypoints') { t.pts.push([x, z]); setTool(t, `Waypoint ${t.pts.length} added. Click to add more, Enter to finish`); return; }
+  const floorList = () => lv ? (scenario.env.levels?.find(f => (f.level | 0) === lv)?.obstacles ?? []) : scenario.env.obstacles;
   if (t.kind === 'obstacle') {
     materializeObstacles();
     const o = { type: t.type, x, z }; if (t.rot) o.rot = t.rot;
-    scenario.env.obstacles.push(o); changed(true); return;
+    const F = lv && scenario.env.levels?.find(f => (f.level | 0) === lv); if (F) (F.obstacles ??= []).push(o); else scenario.env.obstacles.push(o);
+    changed(true); return;
   }
   if (t.kind === 'erase') {
     materializeObstacles();
-    let bi = -1, bd = 1.5;
-    scenario.env.obstacles.forEach((o, i) => { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; bi = i; } });
-    if (bi >= 0) { scenario.env.obstacles.splice(bi, 1); changed(true); } else toast('No obstacle within 1.5 m of that point.');
+    let bi = -1, bd = 1.5; const list = floorList();
+    list.forEach((o, i) => { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0) { list.splice(bi, 1); changed(true); } else toast('No obstacle within 1.5 m of that point.');
     return;
   }
   if (t.kind === 'addRobot') {
@@ -381,7 +392,7 @@ function paneWorld() {
   const rot = { v: 0 };
   items.push(h('h3', {}, 'Obstacles'),
     h('p', { class: 'sub' }, 'Pick a type, then click the floor to place it. Every placed item becomes part of the scenario.'),
-    h('div', { class: 'palette' }, Object.entries(OBSTACLE_TYPES).map(([k, v]) =>
+    h('div', { class: 'palette' }, Object.entries(OBSTACLE_TYPES).filter(([, v]) => !v.internal).map(([k, v]) =>
       h('button', { class: 'btn' + (tool?.kind === 'obstacle' && tool.type === k ? ' on' : ''), onclick: () => setTool({ kind: 'obstacle', type: k, rot: rot.v }, `Click to place: ${v.label}`) }, v.label))),
     row('Rotation', sel(rot, 'v', { 0: '0°', 45: '45°', 90: '90°', 135: '135°' }, { onchange: () => { rot.v = +rot.v; if (tool?.kind === 'obstacle') setTool({ ...tool, rot: rot.v }, 'Click to place'); } })),
     h('div', { class: 'btns' },
@@ -892,7 +903,7 @@ function drawLabels() {
   for (const e of want) {
     if ((R.camMode === 'pov' || R.camMode === 'human') && e === R.selected) { labels.get(e)?.remove(); labels.delete(e); continue; }
     let el = labels.get(e); if (!el) { el = h('div', { class: 'label' }); document.body.append(el); labels.set(e, el); }
-    const p = R.screen(e.x, labelY(e), e.z);
+    const p = R.screen(e.x, labelY(e) + (e.y || 0), e.z);
     el.hidden = p.behind || p.x < 0 || p.y < 0 || p.x > R.w || p.y > R.h;
     el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
     el.textContent = e.id; el.style.borderColor = e.kind === 'robot' ? 'var(--accent)' : 'var(--human)';
@@ -926,7 +937,7 @@ function drawBubbles() {
       b.text = u.text + tag;
       b.el.replaceChildren(h('b', {}, a.id, tag ? h('i', {}, tag) : null), u.text ? h('span', {}, u.text) : h('span', { class: 'snd' }, '🔊 …'));
     }
-    const p = R.screen(a.x, labelY(a), a.z);
+    const p = R.screen(a.x, labelY(a) + (a.y || 0), a.z);
     const hide = p.behind || p.x < -40 || p.y < 0 || p.x > R.w + 40 || p.y > R.h + 40 || ((R.camMode === 'pov' || R.camMode === 'human') && R.selected === a);
     b.el.hidden = hide;
     // kept on screen below the menu bar (a speaker near the top edge gets the bubble over them instead)
@@ -1071,7 +1082,7 @@ function setCam(mode) {
 const WINDOWS = {
   world: ['World', () => paneWorld()], people: ['People', () => panePeople()],
   robots: ['Robots', () => paneRobots()], script: ['Script', () => paneScript(), 'wide'], talk: ['Talk', () => paneTalk(), 'wide'], results: ['Results', () => paneResults(), 'wide'],
-  ros: ['ROS 2', () => paneRos()], camera: ['Camera images', () => paneCamera(), 'wide'], docs: ['Documentation', () => paneDocs(), 'docs'], library: ['Scenario library', () => paneLibrary(), 'wide'],
+  ros: ['ROS 2', () => paneRos()], camera: ['Camera images', () => paneCamera(), 'wide'], doors: ['Doors and elevators', () => paneDoors()], docs: ['Documentation', () => paneDocs(), 'docs'], library: ['Scenario library', () => paneLibrary(), 'wide'],
 };
 const wins = {}; let openDrop = null, hiddenSet = [], zTop = 7;
 const svg = d => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 16 16'); e.setAttribute('fill', 'none'); e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', '1.6'); e.innerHTML = d; return e; };
@@ -1170,6 +1181,46 @@ function fileItems() {
     { label: 'Copy metrics (JSON)', run: () => copyText(JSON.stringify(sim.summary(), null, 2)) },
   ];
 }
+// Floors (worlds with several): show them all, or one floor and those below it (PageUp / PageDown); and the window
+// for doors and elevators.
+function floorItems() {
+  const F = R.env?.floors; if (!(F?.length > 1) && !sim?.doors.length && !sim?.lifts.length) return [];
+  const out = ['-'];
+  if (F?.length > 1) out.push({ header: 'Floor' }, { label: 'All floors', checked: R.viewLevel == null, run: () => setFloor(null) },
+    ...[...F].reverse().map(f => ({ label: f.label, checked: R.viewLevel === f.level, run: () => setFloor(f.level) })));
+  if (sim?.doors.length || sim?.lifts.length) out.push({ label: 'Doors and elevators…', checked: isOpen('doors'), run: () => toggleWin('doors', menuBtn('view')) });
+  return out;
+}
+function setFloor(level) {
+  R.setViewLevel(level);
+  const f = level == null ? null : R.env.floors.find(x => x.level === level);
+  toast(f ? `Showing ${f.label} (and the floors below)` : 'Showing all floors');
+}
+// Step the floor shown up or down.
+function stepFloor(d) {
+  const F = R.env?.floors; if (!(F?.length > 1)) return;
+  const lv = F.map(f => f.level), i = R.viewLevel == null ? lv.length - 1 : lv.indexOf(R.viewLevel);
+  const j = Math.max(0, Math.min(lv.length - 1, i + d)); setFloor(j === lv.length - 1 && d > 0 ? null : lv[j]);
+}
+// The Doors and elevators window: every door with its state and a button to open or close it, every elevator with
+// its floor and buttons to call it and to open or close its doors.
+function paneDoors() {
+  const p = $('[data-pane="doors"]'); p.replaceChildren();
+  if (!sim) return;
+  const lvName = l => R.env?.floors?.find(f => f.level === l)?.label ?? `Level ${l}`;
+  if (sim.lifts.length) p.append(h('h4', {}, 'Elevators'));
+  for (const L of sim.lifts) {
+    const state = L.phase === 'moving' ? `moving to ${lvName(L.target)}` : `at ${lvName(L.at)}, doors ${L.open ? 'open' : 'closed'}`;
+    p.append(h('div', { class: 'sub' }, `${L.label} (${L.id}): ${state}`),
+      h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px' },
+        ...[...L.levels].reverse().map(l => h('button', { class: 'btn', disabled: L.target === l && L.phase !== 'idle', onclick: () => { sim.callLift(L.id, l); paneDoors(); } }, lvName(l))),
+        h('button', { class: 'btn', disabled: L.phase !== 'idle', onclick: () => { sim.liftDoors(L.id, 'toggle'); paneDoors(); } }, L.open ? 'Close doors' : 'Open doors')));
+  }
+  if (sim.doors.length) p.append(h('h4', {}, 'Doors'), h('p', { class: 'sub' }, 'Click a door in the view to open or close it, or use the buttons. A closed door blocks its doorway for people and robots.'));
+  for (const d of sim.doors) p.append(h('div', { style: 'display:flex;align-items:center;gap:8px;margin:3px 0' },
+    h('span', { style: 'flex:1' }, `${d.label || d.id}`, h('span', { class: 'sub' }, ` · ${d.id}${R.env?.floors?.length > 1 ? ' · ' + lvName(d.level || 0) : ''}`)),
+    h('button', { class: 'btn', onclick: () => { sim.setDoor(d.id, 'toggle'); paneDoors(); } }, d.open ? 'Close' : 'Open')));
+}
 function viewItems() {
   const ov = (k, label) => ({ label, checked: R.show[k] !== false, run: () => { R.show[k] = R.show[k] === false; } });
   const cam = R.camMode === 'human' ? 'pov' : R.camMode;
@@ -1177,6 +1228,7 @@ function viewItems() {
     { header: 'Camera' },
     ...[['orbit', 'Orbit', '1'], ['top', 'Top-down', '2'], ['follow', 'Chase robot', '3'], ['pov', 'Robot / person view', '4']].map(([m, l, k]) => ({ label: l, kbd: k, checked: cam === m, run: () => setCam(m) })),
     { label: 'Frame the whole world', run: () => { setCam('orbit'); R._frameCamera(R.env); } },
+    ...floorItems(),
     '-', { header: 'Overlays' },
     ov('space', 'Personal space'), ov('paths', 'Robot plans and goals'), ov('groups', 'Groups and queues'), ov('talk', 'Conversation links'), ov('regions', 'Spawn and goal regions'), ov('trails', 'Robot trails'), ov('labels', 'Name labels'), ov('sensors', 'Sensor rays'),
     { label: 'Camera images (colour and depth)', checked: isOpen('camera'), run: () => openCameraView() },
@@ -1386,6 +1438,13 @@ const ros = new RosLink({
     else if (cmd === 'speed') { speed = Math.max(0.1, Math.min(8, +value || 1)); $('#speedSel').value = String(speed); }
     else if (cmd === 'load') { if (SCENARIOS.find(s => s.key === value)) loadPreset(value); else toast(`ROS asked for unknown scenario "${value}".`); }
     else if (cmd === 'seed') { scenario.seed = +value | 0; rebuild(false).then(renderPanes); }
+    // door <id> [open|close|toggle]; lift <id> <level> | lift <id> open|close|toggle
+    else if (cmd === 'door') { const [id, a = 'toggle'] = String(value || '').split(/\s+/); if (!sim.setDoor(id, a === 'open' ? true : a === 'close' ? false : 'toggle')) toast(`ROS: no door "${id}"`); if (isOpen('doors')) paneDoors(); }
+    else if (cmd === 'lift') {
+      const [id, a] = String(value || '').split(/\s+/);
+      if (/^-?\d+$/.test(a)) sim.callLift(id, +a); else sim.liftDoors(id, a === 'open' ? true : a === 'close' ? false : 'toggle');
+      if (isOpen('doors')) paneDoors();
+    }
   },
   baseFrame: r => /^urdf:/.test(r.type) ? (MODELS.get(r.type.slice(5))?.rootLink || 'base_link') : 'base_link',
   joints: r => R.jointState(r),
@@ -1539,6 +1598,15 @@ function wire() {
     if (tool) { applyTool(p); return; }
     closeTransient();  // a plain click in the viewport closes unpinned windows
     const hit = R.pick(sim, p.x, p.z);
+    // no one there: a click on (or next to) a door opens or closes it; on an elevator's landing door, calls the car
+    // to that floor, or opens and closes its doors when it is there
+    const door = !hit && R.pickDoor(p.x, p.z);
+    if (door?.type === 'door') { const d = sim.setDoor(door.id, 'toggle'); if (d) toast(`${d.label || d.id}: ${d.open ? 'open' : 'closed'}`); if (isOpen('doors')) paneDoors(); }
+    else if (door?.type === 'liftdoor') {
+      const L = sim.lifts.find(l => l.id === door.lift), lv = door.level || 0;
+      if (L) { if (L.at === lv && L.phase === 'idle') sim.liftDoors(L.id, 'toggle'); else sim.callLift(L.id, lv); toast(`${L.label}: ${L.at === lv && L.phase === 'idle' ? (L.open ? 'doors open' : 'doors closed') : 'called'}`); }
+      if (isOpen('doors')) paneDoors();
+    }
     R.selected = hit;
     if (hit?.kind === 'robot') selectedRobotSpec = hit.id;
     if (R.camMode === 'pov') setCam('pov');
@@ -1554,6 +1622,7 @@ function wire() {
     else if (e.key === 't' || e.key === 'T') toggleWin('talk');
     else if (e.key === 'm' || e.key === 'M') voice.setOn(!voice.on);
     else if ('1234'.includes(e.key)) setCam(['orbit', 'top', 'follow', 'pov'][+e.key - 1]);
+    else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepFloor(e.key === 'PageUp' ? 1 : -1); }
   });
 }
 
@@ -1617,6 +1686,7 @@ function loop() {
     $('#clock').textContent = sim.t.toFixed(1) + ' s';
     updateStatus(); readout();
     if (isOpen('results')) liveTable();
+    if (isOpen('doors') && !document.querySelector('[data-pane="doors"]:hover')) paneDoors();
     if (talkDirty || isOpen('talk')) { refreshTalk(); talkDirty = false; }
     $('#scenarioSel').value = presetKey || '__custom';
   }

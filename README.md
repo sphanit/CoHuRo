@@ -128,7 +128,7 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `[/id]/cmd_vel` | geometry_msgs/Twist | ROS → sim | Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. `cmd_vel_stamped:=true` for TwistStamped. |
 | `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose) |
 | `[/id]/plan` | nav_msgs/Path | ROS → sim | Drawn in the 3D view for external robots |
-| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>` |
+| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `door <id> open\|close\|toggle`, `lift <id> <level>\|open\|close` |
 | `/sim/scenario` | std_msgs/String | ROS → sim | A full scenario JSON (copy one from the Script window) |
 | `/robot_description` | std_msgs/String | ROS → sim | URDF (transient local). Becomes a robot body in the page; `package://` meshes are served by the bridge from `/pkg/<package>/` |
 | `[/id]/audio`, `/humans/<person>/audio` | std_msgs/UInt8MultiArray | both | What the robot / person says, as audio: a whole WAV, MP3, OGG or FLAC file per message, or raw 16-bit PCM (`audio_rate`, `audio_channels`). Published to it: played on the speakers. Published by the bridge: text to speech of scripted lines (WAV) |
@@ -146,6 +146,8 @@ Scripting experiments from ROS:
 ```bash
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'load crowd'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'seed 42'}"
+ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 open'}"      # worlds with doors
+ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'lift lift -1'}"      # call an elevator to level -1
 ros2 topic pub --once /sim/scenario std_msgs/msg/String "{data: '$(cat my_scenario.json | tr -d '\n')'}"
 ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
 ```

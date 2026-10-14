@@ -3,14 +3,16 @@
 // Robots: unicycle kinematics, A* global path + selectable local planner.
 //
 // Conventions used throughout this file:
-//   - The world is the horizontal x/z plane of three.js, in metres. y is up and is never simulated.
+//   - The world is the horizontal x/z plane of three.js, in metres. y is up. A world can have several floors
+//     (env.floors): each person and robot has a floor `lv` and a height `y` (the floor's height, or in between on
+//     stairs and in a moving elevator), and only meets people and robots at about its own height.
 //   - Yaw is in radians inside the simulation (degrees only in scenario JSON). yaw = 0 faces +z and yaw = pi/2
 //     faces +x, so a heading vector is (sin yaw, cos yaw) and the bearing of a vector (dx, dz) is atan2(dx, dz).
 //   - Humans and robots are plain objects (kind: 'human' | 'robot') with position (x, z), radius r and a velocity.
 //   - One call to Sim.step(dt) advances everything by dt seconds (DT = 1/30 s by default) in this order:
 //     scripted events -> conversations -> humans -> robots -> metrics -> trajectory recording -> end checks.
 //   - All randomness comes from seeded generators (makeRng), so a scenario + seed always replays identically.
-import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y } from './env.js';
+import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y, onLevel, blocks, floorOf, stairT } from './env.js';
 import { Interactions, estimateSpeech, rosId } from './interact.js';
 import { resolveSensors, BODY_HEIGHT } from './sensors.js';
 export { parseDialogue, dialogueText, estimateSpeech, rosId, RESPONSES, PHASES, TALK_DEFAULTS } from './interact.js';
@@ -189,7 +191,13 @@ class Heap {
 // Two resolutions: the fine 0.1 m grid (mask, sd) for distances, and a coarse 0.2 m grid (pclr) for A*,
 // which has 4x fewer cells and is fast enough to replan every couple of seconds for every agent.
 export class Grid {
-  constructor(env) {
+  // level: which floor of env to rasterise (its walkable area, voids and the obstacles standing on it).
+  // noStairs: flights of stairs are blocked too (the grid of robots on wheels).
+  constructor(env, level = 0, noStairs = false) {
+    const F = env.floors ? floorOf(env, level) : { area: env.walk, voids: [] };
+    // a flight of stairs may cross a void (the hole it goes down through): it stays walkable
+    const flights = (env.stairs || []).filter(s => s.top === level || s.bottom === level).map(s => s.rect);
+    this.level = level;
     // A 1.2 m margin around the world bounds keeps distance queries near the edge well defined.
     const [x0, z0, x1, z1] = env.bounds, m = 1.2;
     this.ox = x0 - m; this.oz = z0 - m;
@@ -198,16 +206,24 @@ export class Grid {
     const mask = new Uint8Array(nx * nz); // 1 = blocked
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++)
       // Start from the walkable area: anything outside every env.walk rectangle is blocked.
-      mask[j * nx + i] = inRects(env.walk, this.ox + i * RES, this.oz + j * RES) ? 0 : 1;
-    // Stamp each obstacle, testing only the cells inside its bounding square.
+      mask[j * nx + i] = inRects(F.area, this.ox + i * RES, this.oz + j * RES) &&
+        (!inRects(F.voids, this.ox + i * RES, this.oz + j * RES) || inRects(flights, this.ox + i * RES, this.oz + j * RES)) ? 0 : 1;
+    // Stamp each obstacle, testing only the cells inside its bounding square. Open doors and other floors' furniture
+    // do not block.
     for (const o of env.obstacles) {
+      if (!onLevel(o, level) || !blocks(o)) continue;
       const ext = o.shape === 'circle' ? o.r : hyp(o.w, o.d) / 2;
       const i0 = Math.max(0, Math.floor((o.x - ext - this.ox) / RES)), i1 = Math.min(nx - 1, Math.ceil((o.x + ext - this.ox) / RES));
       const j0 = Math.max(0, Math.floor((o.z - ext - this.oz) / RES)), j1 = Math.min(nz - 1, Math.ceil((o.z + ext - this.oz) / RES));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++)
         if (inObstacle(o, this.ox + i * RES, this.oz + j * RES)) mask[j * nx + i] = 1;
     }
-    if (env.occ) { // occupancy rasterized from an imported world mesh
+    if (noStairs) for (const st of env.stairs || []) {
+      const [x0, z0, x1, z1] = st.rect;
+      for (let j = Math.max(0, Math.floor((z0 - this.oz) / RES)); j <= Math.min(nz - 1, Math.ceil((z1 - this.oz) / RES)); j++)
+        for (let i = Math.max(0, Math.floor((x0 - this.ox) / RES)); i <= Math.min(nx - 1, Math.ceil((x1 - this.ox) / RES)); i++) mask[j * nx + i] = 1;
+    }
+    if (env.occ && level === 0) { // occupancy rasterized from an imported world mesh
       const o = env.occ;
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
         const oi = Math.floor((this.ox + i * RES - o.ox) / o.res), oj = Math.floor((this.oz + j * RES - o.oz) / o.res);
@@ -332,6 +348,64 @@ export class Grid {
   }
 }
 
+// Global path across floors: A* over (floor, coarse cell), where a cell inside a flight of stairs connects the two
+// floors it joins. Each run of the path on one floor is string-pulled with that floor's grid. Returns waypoints
+// [x, z, level]. grids: Map level -> Grid (all the same size), stairs: env.stairs.
+function multiPath(grids, stairs, ax, az, alv, bx, bz, blv, rad) {
+  const G0 = grids.get(alv), G1 = grids.get(blv);
+  [ax, az] = G0.nearestFree(ax, az, rad); [bx, bz] = G1.nearestFree(bx, bz, rad);
+  const levels = [...grids.keys()], li = new Map(levels.map((l, i) => [l, i]));
+  const W = G0.px, H = G0.pz, pr = G0.pr, N = W * H, rr = rad * 0.9;
+  const ci = x => clamp(Math.round((x - G0.ox) / pr), 0, W - 1), cj = z => clamp(Math.round((z - G0.oz) / pr), 0, H - 1);
+  // which other floors each coarse cell leads to (cells inside a flight of stairs)
+  const links = new Map();
+  for (const st of stairs) {
+    const [x0, z0, x1, z1] = st.rect;
+    for (let j = cj(z0); j <= cj(z1); j++) for (let i = ci(x0); i <= ci(x1); i++) {
+      const x = G0.ox + i * pr, z = G0.oz + j * pr; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      const c = j * W + i; if (!links.has(c)) links.set(c, []);
+      links.get(c).push([st.top, st.bottom]);
+    }
+  }
+  const s0 = li.get(alv) * N + cj(az) * W + ci(ax), g = li.get(blv) * N + cj(bz) * W + ci(bx);
+  const gi = g % N % W, gj = ((g % N) / W) | 0;
+  const gs = new Float32Array(N * levels.length).fill(Infinity), from = new Int32Array(N * levels.length).fill(-1), closed = new Uint8Array(N * levels.length);
+  const h = c => { const cc = c % N, dx = Math.abs(cc % W - gi), dz = Math.abs(((cc / W) | 0) - gj); return (dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz)) * pr; };
+  const heap = new Heap(); gs[s0] = 0; heap.push(s0, h(s0));
+  const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  let found = false, iter = 0;
+  while (heap.size && iter++ < 400000) {
+    const c = heap.pop(); if (closed[c]) continue; closed[c] = 1;
+    if (c === g) { found = true; break; }
+    const L = (c / N) | 0, cc = c % N, i = cc % W, j = (cc / W) | 0, P = grids.get(levels[L]).pclr;
+    const relax = (n, cost) => { if (!closed[n] && cost < gs[n]) { gs[n] = cost; from[n] = c; heap.push(n, cost + h(n)); } };
+    for (const [di, dj, w] of nb) {
+      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+      const n = nj * W + ni, clr = P[n]; if (clr < rr && L * N + n !== g) continue;
+      relax(L * N + n, gs[c] + w * pr * (1 + 1.5 * Math.max(0, 1.1 - clr)));
+    }
+    for (const [a, b] of links.get(cc) || []) {   // change floor on the stairs
+      const o = levels[L] === a ? b : levels[L] === b ? a : null; if (o == null) continue;
+      const n = li.get(o) * N + cc; if (grids.get(o).pclr[cc] >= rr) relax(n, gs[c] + 0.01);
+    }
+  }
+  if (!found) return [[bx, bz, blv]];
+  const cells = []; for (let c = g; c !== -1; c = from[c]) cells.push([G0.ox + (c % N % W) * pr, G0.oz + (((c % N) / W) | 0) * pr, levels[(c / N) | 0]]);
+  cells.reverse(); cells[cells.length - 1] = [bx, bz, blv];
+  // string pulling within each floor's stretch; the points where the floor changes are kept
+  const out = []; let cx = ax, cz = az, k = 0;
+  while (k < cells.length - 1) {
+    const lv = cells[k][2], G = grids.get(lv); let far = k;
+    for (let m = cells.length - 1; m > k; m--) {
+      let same = true; for (let q = k + 1; q <= m; q++) if (cells[q][2] !== lv) { same = false; break; }
+      if (same && G.los(cx, cz, cells[m][0], cells[m][1], rad * 0.95)) { far = m; break; }
+    }
+    if (far === k) far = k + 1;
+    out.push(cells[far]); [cx, cz] = cells[far]; k = far;
+  }
+  return out.length ? out : [[bx, bz, blv]];
+}
+
 // Distance from point p to the segment a-b.
 function segDist(ax, az, bx, bz, px, pz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
@@ -343,17 +417,25 @@ function segDist(ax, az, bx, bz, px, pz) {
 // Random free point for a disc of radius rad inside a region. A region is a rectangle {x, z, w, d}, a circle
 // {x, z, r}, or null for anywhere in the world. The point must be clear of walls and of other agents; after
 // `tries` failed draws it falls back to the free point nearest the region centre.
+// A region may give `level` (the floor; 0 when it gives none). Returns [x, z, level].
 function sampleRegion(sim, reg, rad = 0.3, tries = 300) {
-  const rng = sim.rng, [bx0, bz0, bx1, bz1] = sim.env.bounds;
+  const rng = sim.rng, [bx0, bz0, bx1, bz1] = sim.env.bounds, lv = reg?.level ?? 0, grid = sim.grids.get(lv) || sim.grid;
   for (let t = 0; t < tries; t++) {
     let x, z;
     if (!reg) { x = bx0 + rng() * (bx1 - bx0); z = bz0 + rng() * (bz1 - bz0); }
     else if (reg.w != null || reg.d != null) { x = reg.x + (rng() - 0.5) * (reg.w ?? 1); z = reg.z + (rng() - 0.5) * (reg.d ?? 1); }
     else { const a = rng() * TAU, r = Math.sqrt(rng()) * (reg.r ?? 0); x = reg.x + Math.cos(a) * r; z = reg.z + Math.sin(a) * r; }
-    if (sim.grid.clear(x, z) > rad + 0.15 && !sim._occupied(x, z, rad)) return [x, z];
+    // (never on a flight of stairs: nobody should stop or start there)
+    if (grid.clear(x, z) > rad + 0.15 && !sim._occupied(x, z, rad, lv) && !sim._onStairs(x, z, 0.3)) return [x, z, lv];
   }
-  return reg ? sim.grid.nearestFree(reg.x, reg.z, rad) : [0, 0];
+  return reg ? [...grid.nearestFree(reg.x, reg.z, rad), lv] : [0, 0, lv];
 }
+// Two agents (or an agent and a circle) are on the same floor if their heights are within 1.6 m (on stairs too).
+const sameFloor = (a, b) => Math.abs((a.y || 0) - (b.y || 0)) < 1.6;
+// Distance from an agent to its goal; Infinity while the goal is on another floor.
+const goalDist = a => !a.goal ? 0 : (a.goal[2] ?? a.lv ?? 0) !== (a.lv ?? 0) ? Infinity : hyp(a.goal[0] - a.x, a.goal[1] - a.z);
+// Whether waypoint p is on the agent's floor (waypoints without a floor are).
+const wpHere = (a, p) => p && (p[2] ?? a.lv) === a.lv;
 const rand = (rng, a, b) => a + rng() * (b - a);
 // Seats are identified by their rounded position, so two people never get the same chair.
 const seatKey = st => `${st.x.toFixed(2)},${st.z.toFixed(2)}`;
@@ -371,7 +453,16 @@ export class Sim {
     this.rng = makeRng(this.seed);
     this.rngLook = makeRng((this.seed * 2654435761) >>> 0 ^ 0x5bd1e995); // appearance only, separate stream
     this.env = buildEnv(this.sc.env);
-    this.grid = new Grid(this.env);
+    // One grid per floor (grid: floor 0, kept for code that knows only one floor). Doors are the env's door
+    // obstacles, opened and closed by setDoor; lifts: the elevators, moved by callLift (see _stepLifts).
+    this.grids = new Map(this.env.floors.map(f => [f.level, new Grid(this.env, f.level)]));
+    // Robots on wheels cannot take stairs: they plan and move on grids where the flights are blocked (wgrids), and
+    // reach other floors by elevator (_liftStep). Without stairs in the world both are the same grids.
+    this.wgrids = this.env.stairs.length ? new Map(this.env.floors.map(f => [f.level, new Grid(this.env, f.level, true)])) : this.grids;
+    this.grid = this.grids.get(0) || this.grids.values().next().value;
+    this.doors = this.env.obstacles.filter(o => o.type === 'door');
+    this.lifts = this.env.lifts.map(l => ({ ...l, y: l.at * this.env.storey, target: l.at, open: false, phase: 'idle', wait: 0 }));
+    this._liftDoors();
     // t: simulation time (s). groups: one per human group spec, with its members and walking subgroups.
     // chats: conversation circles (F-formations) of 'chat' groups. queues: 'queue' groups. notes: messages from
     // scripted events, shown by the page. wantPause / ended: requests to the page's play loop. keepRunning: set by
@@ -389,11 +480,103 @@ export class Sim {
     for (const g of this.sc.humans) this.addGroup(g);
   }
 
-  // True if a disc of radius rad at (x, z) would overlap a person or come within 0.3 m of a robot.
-  _occupied(x, z, rad) {
-    for (const h of this.humans) if (hyp(h.x - x, h.z - z) < h.r + rad + 0.1) return true;
-    for (const r of this.robots) if (hyp(r.x - x, r.z - z) < r.r + rad + 0.3) return true;
+  // True if a disc of radius rad at (x, z) on floor lv would overlap a person or come within 0.3 m of a robot.
+  _occupied(x, z, rad, lv = 0) {
+    for (const h of this.humans) if ((h.lv ?? 0) === lv && hyp(h.x - x, h.z - z) < h.r + rad + 0.1) return true;
+    for (const r of this.robots) if ((r.lv ?? 0) === lv && hyp(r.x - x, r.z - z) < r.r + rad + 0.3) return true;
     return false;
+  }
+
+  // ----- floors, doors and elevators -----
+  // The grid of an agent's floor.
+  // Within pad of a flight of stairs.
+  _onStairs(x, z, pad = 0) { for (const s of this.env.stairs) { const r = s.rect; if (x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad) return true; } return false; }
+  gridOf(a) { return (a?.kind === 'robot' && !a.climbs ? this.wgrids : this.grids).get(a?.lv ?? 0) || this.grid; }
+  // Height of a floor (m).
+  levelY(lv) { return (lv || 0) * this.env.storey; }
+  // A path for agent a (radius rad) to (x, z) on floor lv: on one floor when start and goal share it, else across
+  // floors by the stairs. blk: dynamic blockers (one floor only).
+  pathFor(a, x, z, lv, rad, blk = null) {
+    const al = a.lv ?? 0; lv ??= al;
+    const G = this.gridOf(a), climbs = a.kind !== 'robot' || a.climbs;
+    if (lv === al) {
+      const p = G.path(a.x, a.z, x, z, rad, blk);
+      // a single straight leg that is not actually clear may need another floor's stairs: try across floors
+      if (p.length > 1 || !climbs || G.los(...G.nearestFree(a.x, a.z, rad), ...G.nearestFree(x, z, rad), rad) || !this.env.stairs.length) return p.map(q => [q[0], q[1], al]);
+    }
+    if (!climbs) return [[x, z, lv]];   // another floor, no stairs for wheels: _liftStep takes the elevator
+    return multiPath(this.grids, this.env.stairs, a.x, a.z, al, x, z, lv, rad);
+  }
+  // Floor and height of an agent from where it stands: on a flight of stairs, the height along it (and the lower
+  // floor from half way down); in an elevator car, the car's height; else its floor's height.
+  _placeLevel(a) {
+    if (a.lift) { a.y = a.lift.y; return; }
+    for (const s of this.env.stairs) {
+      if ((a.lv ?? 0) !== s.top && (a.lv ?? 0) !== s.bottom) continue;
+      const [x0, z0, x1, z1] = s.rect; if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) continue;
+      const t = stairT(s, a.x, a.z); a.lv = t < 0.5 ? s.top : s.bottom; a.y = s.yTop + (s.yBot - s.yTop) * t; return;
+    }
+    a.y = this.levelY(a.lv);
+  }
+  // Rebuild the grids of floors whose doors changed, and replan everyone on them.
+  _regrid(levels) {
+    for (const lv of new Set(levels)) {
+      if (!this.grids.has(lv)) continue;
+      this.grids.set(lv, new Grid(this.env, lv)); if (lv === 0) this.grid = this.grids.get(0);
+      if (this.wgrids !== this.grids) this.wgrids.set(lv, new Grid(this.env, lv, true));
+      for (const h of this.humans) if (h.active && (h.lv ?? 0) === lv && h.goal && !h.seat && h.state !== 'hold') this._setGoal(h, h.goal[0], h.goal[1], h.goal[2]);
+      for (const r of this.robots) if ((r.lv ?? 0) === lv && r.goal && !r.done && r.planner !== 'external') this._robotReplan(r);
+    }
+  }
+  // Open (true), close (false) or toggle ('toggle') a door by id. Returns the door, or null.
+  setDoor(id, open = 'toggle') {
+    const d = this.doors.find(o => o.id === id) || this.doors.find(o => rosId(o.id) === rosId(id)); if (!d) return null;
+    const v = open === 'toggle' ? !d.open : !!open; if (v === d.open) return d;
+    d.open = v; this._regrid(d.levels || [d.level || 0]); return d;
+  }
+  doorOpen(id) { const d = this.doors.find(o => o.id === id); if (d) return d.open; const l = this.env.obstacles.find(o => o.id === id); return !!l?.open; }
+  // Elevators. callLift(id, level): send the car (doors close first, then it travels, then they open). liftDoors(id,
+  // open): open, close or toggle the doors of a car standing at a floor.
+  callLift(id, level) {
+    const L = this.lifts.find(l => l.id === id || rosId(l.id) === rosId(id)); if (!L || !L.levels.includes(level | 0)) return null;
+    L.target = level | 0; return L;
+  }
+  liftDoors(id, open = 'toggle') {
+    const L = this.lifts.find(l => l.id === id || rosId(l.id) === rosId(id)); if (!L || L.phase !== 'idle') return null;
+    const v = open === 'toggle' ? !L.open : !!open; if (v !== L.open) { L.open = v; this._liftDoors(); }
+    return L;
+  }
+  // Make the landing doors match the cars (open where a car stands with its doors open) and regrid what changed.
+  _liftDoors() {
+    const changed = [];
+    for (const o of this.env.obstacles) if (o.type === 'liftdoor') {
+      const L = this.lifts.find(l => l.id === o.lift), v = !!L && L.open && L.phase === 'idle' && L.at === (o.level || 0);
+      if (v !== o.open) { o.open = v; changed.push(o.level || 0); }
+    }
+    if (changed.length) this._regrid(changed);
+  }
+  // Inside an elevator's car (on the floor it is at).
+  _inCar(a, L) { const [x0, z0, x1, z1] = L.cab; return a.active !== false && (a.lv ?? 0) === L.at && a.x > x0 && a.x < x1 && a.z > z0 && a.z < z1; }
+  // Elevator cars: idle -> (doors close) closing 1.2 s -> moving at `speed` m/s carrying whoever is inside -> at the
+  // floor, the riders step out on it and the doors open.
+  _stepLifts(dt) {
+    for (const L of this.lifts) {
+      if (L.phase === 'idle' && L.target !== L.at) {
+        if (L.open) { L.open = false; this._liftDoors(); }
+        L.phase = 'closing'; L.wait = 1.2;
+      } else if (L.phase === 'closing') {
+        L.wait -= dt;
+        if (L.wait <= 0) { L.phase = 'moving'; L.riders = [...this.humans, ...this.robots].filter(a => this._inCar(a, L)); for (const a of L.riders) a.lift = L; this._liftDoors(); }
+      } else if (L.phase === 'moving') {
+        const ty = this.levelY(L.target), d = ty - L.y, st = L.speed * dt;
+        if (Math.abs(d) > st) L.y += Math.sign(d) * st;
+        else {
+          L.y = ty; L.at = L.target; L.phase = 'idle'; L.open = true;
+          for (const a of L.riders) { delete a.lift; a.lv = L.at; a.y = ty; if (a.goal && a.kind === 'robot' && !a.done) this._robotReplan(a); else if (a.goal && a.kind === 'human' && !a.seat) this._setGoal(a, a.goal[0], a.goal[1], a.goal[2]); }
+          L.riders = []; this._liftDoors();
+        }
+      }
+    }
   }
 
   // ----- humans -----
@@ -409,6 +592,8 @@ export class Sim {
     const G = { spec: g, members: [], subgroups: [] };
     this.groups.push(G);
     const rng = this.rng, n = g.count, ra = this.rngLook;
+    // the floor the group starts on: its spawn region's, area's or circle's `level`
+    const glv = (g.spawn || g.area || g.at)?.level ?? g.level ?? 0, gGrid = this.grids.get(glv) || this.grid;
     const mk = (i, x, z, rank = i % 3) => {  // rank: place in a walking group or circle (families: the first is the adult)
       // The person record. Main fields: r = body radius, v0 = preferred walking speed, awareness = how much they
       // notice and avoid robots (0-1), distracted = on their phone, goal / path / pi = current target, A* waypoints
@@ -420,7 +605,9 @@ export class Sim {
         distracted: rng() < g.distracted, model: pickModel(g, ra),
         height: 0.94 + ra() * 0.12, tint: ra(), start: g.startTime, goal: null, path: null, pi: 0, wait: 0, state: 'move',
         gesture: null, gestT: rand(rng, 1, 5), gaze: 0, phone: false, active: true, G, replan: 0, goalVer: 0,
+        lv: glv, y: this.levelY(glv),
       };
+      h.py = h.y;
       h.phone = h.distracted;
       if (g.model === 'family') h.model = rank === 0 ? (ra() < 0.5 ? 'man' : 'woman') : 'child';
       if (h.model === 'child') h.r = 0.17 + (h.r - 0.24) * 0.75;
@@ -440,6 +627,7 @@ export class Sim {
         if (!st) { const [x, z] = sampleRegion(this, reg, 0.45); st = { x, z, yaw: g.face != null ? g.face * Math.PI / 180 : rand(rng, -Math.PI, Math.PI), kind: 'chair', seatY: SEAT_Y.chair, front: null }; }
         this.seatsTaken.add(seatKey(st));
         const h = mk(i, st.x, st.z);
+        if (st.level != null) { h.lv = st.level; h.y = h.py = this.levelY(st.level); }
         h.seat = st; h.yaw = st.yaw; h.state = 'hold'; h.slot = [st.x, st.z]; h.home = [st.x, st.z]; h.walker = false; h.carry = false;
       }
       return G;
@@ -453,7 +641,7 @@ export class Sim {
         const k = Math.min(size, n - made); if (k <= 0) break;
         const ro = 0.38 + 0.11 * k;
         const [cx, cz] = sampleRegion(this, g.at || g.spawn, ro + 0.4);
-        const chat = { x: cx, z: cz, ro, gid: g.id, members: [] };
+        const chat = { x: cx, z: cz, ro, gid: g.id, members: [], lv: glv, y: this.levelY(glv) };
         this.chats.push(chat);
         const a0 = rng() * TAU;
         for (let m = 0; m < k; m++) {
@@ -468,7 +656,7 @@ export class Sim {
       // The queue head stands at `at`; the line extends in direction `dir`, everyone facing the head.
       // Q.timer counts down the service of the person at the head (see _queueTick).
       const at = g.at || g.spawn || { x: 0, z: 0 }, dir = (g.dir ?? 0) * Math.PI / 180;
-      const Q = { gid: g.id, x: at.x, z: at.z, dir, spacing: g.spacing ?? 0.8, service: g.serviceTime ?? 6, timer: g.serviceTime ?? 6, order: [], exit: g.exit || null };
+      const Q = { gid: g.id, x: at.x, z: at.z, dir, spacing: g.spacing ?? 0.8, service: g.serviceTime ?? 6, timer: g.serviceTime ?? 6, order: [], exit: g.exit || null, lv: glv };
       this.queues.push(Q);
       for (let i = 0; i < n; i++) {
         const [sx, sz] = this._queueSlot(Q, i);
@@ -486,7 +674,7 @@ export class Sim {
       const [lx, lz] = sampleRegion(this, g.spawn, 0.3 + 0.35 * (k - 1));
       for (let m = 0; m < k; m++) {
         const off = (m - (k - 1) / 2) * 0.75;
-        const [x, z] = k === 1 ? [lx, lz] : this.grid.nearestFree(lx + off, lz + rand(rng, -0.2, 0.2), 0.3);
+        const [x, z] = k === 1 ? [lx, lz] : gGrid.nearestFree(lx + off, lz + rand(rng, -0.2, 0.2), 0.3);
         const h = mk(i + m, x, z, m);
         h.sg = sg; h.leader = m === 0; h.off = off; sg.members.push(h);
       }
@@ -497,7 +685,7 @@ export class Sim {
     }
     // Per-task initial state. For goto/flow with an `interval`, each subgroup's start time is staggered.
     G.members.forEach((h, i) => {
-      h.home = [h.x, h.z];
+      h.home = [h.x, h.z, h.lv];
       if (g.task === 'flow' || g.task === 'goto') h.start = g.startTime + (g.interval ? (h.sg.members[0].idx / Math.max(1, size)) * g.interval : 0);
       if (g.task === 'stand') { h.state = 'hold'; h.slot = [h.x, h.z]; if (g.face != null) h.yaw = g.face * Math.PI / 180; }
       if (g.task === 'patrol') h.wpi = (g.waypoints?.length ? Math.floor(rng() * g.waypoints.length) : 0);
@@ -514,7 +702,8 @@ export class Sim {
     const near = (x, z) => !reg || (reg.w != null || reg.d != null
       ? Math.abs(x - reg.x) <= (reg.w ?? 1) / 2 + 0.5 && Math.abs(z - reg.z) <= (reg.d ?? 1) / 2 + 0.5
       : hyp(x - reg.x, z - reg.z) <= (reg.r ?? 0) + 0.5);
-    const seats = this.env.obstacles.flatMap(seatsOf).filter(st => near(st.x, st.z) && !this.seatsTaken.has(seatKey(st)) && inRects(this.env.walk, st.x, st.z));
+    const lv = reg?.level ?? 0, F = floorOf(this.env, lv);
+    const seats = this.env.obstacles.filter(o => onLevel(o, lv)).flatMap(seatsOf).filter(st => near(st.x, st.z) && !this.seatsTaken.has(seatKey(st)) && inRects(F.area, st.x, st.z));
     for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
     return seats;
   }
@@ -550,9 +739,11 @@ export class Sim {
   _queueSlot(Q, k) { return [Q.x + Math.sin(Q.dir) * Q.spacing * k, Q.z + Math.cos(Q.dir) * Q.spacing * k]; }
 
   // Give a person a new goal and plan an A* path to it. goalVer lets walking-group followers notice the change.
-  _setGoal(h, x, z) {
-    [x, z] = this.grid.nearestFree(x, z, h.r + 0.05);
-    h.goal = [x, z]; h.path = this.grid.path(h.x, h.z, x, z, h.r + 0.05); h.pi = 0; h.goalVer++; h.arrived = false;
+  // lv: the goal's floor (the person's own when not given).
+  _setGoal(h, x, z, lv = h.lv) {
+    lv ??= 0;
+    [x, z] = (this.grids.get(lv) || this.grid).nearestFree(x, z, h.r + 0.05);
+    h.goal = [x, z, lv]; h.path = this.pathFor(h, x, z, lv, h.r + 0.05); h.pi = 0; h.goalVer++; h.arrived = false;
   }
 
   // Per-step task logic of a moving person: picks goals and sets h.desired, the speed they want to walk at.
@@ -566,14 +757,14 @@ export class Sim {
       const L = h.sg.members[0];
       if (L.goal && L.goalVer !== h.lver) {
         h.lver = L.goalVer;
-        const [fx, fz] = this.grid.nearestFree(L.goal[0] + h.off * Math.cos(L.yaw), L.goal[1] - h.off * Math.sin(L.yaw), h.r + 0.05);
-        this._setGoal(h, fx, fz);
+        const lg = L.goal[2] ?? L.lv, [fx, fz] = (this.grids.get(lg) || this.grid).nearestFree(L.goal[0] + h.off * Math.cos(L.yaw), L.goal[1] - h.off * Math.sin(L.yaw), h.r + 0.05);
+        this._setGoal(h, fx, fz, lg);
       }
       h.desired = L.wait > 0 || L.desired === 0 ? 0 : h.v0;
-      if (h.goal && hyp(h.goal[0] - h.x, h.goal[1] - h.z) < 0.6) h.desired = 0;
+      if (h.goal && goalDist(h) < 0.6) h.desired = 0;
       return;
     }
-    const near = () => h.goal ? hyp(h.goal[0] - h.x, h.goal[1] - h.z) : 0;
+    const near = () => goalDist(h);
     switch (g.task) {
       // Walk to a random point (in `area` if given), pause there for a random time in `pause`, repeat.
       case 'wander': {
@@ -590,8 +781,8 @@ export class Sim {
         if (near() < 0.5) {
           const then = g.task === 'flow' ? 'loop' : (g.then || 'stand');
           if (then === 'loop') {
-            const [x, z] = sampleRegion(this, g.spawn, 0.3);
-            for (const m of (h.sg?.members || [h])) { m.x = x + (m.off || 0); m.z = z; m.vx = m.vz = 0; m.teleported = true; }
+            const [x, z, lv] = sampleRegion(this, g.spawn, 0.3);
+            for (const m of (h.sg?.members || [h])) { m.x = x + (m.off || 0); m.z = z; m.vx = m.vz = 0; m.teleported = true; m.lv = lv; m.y = m.py = this.levelY(lv); }
             this._setGoal(h, ...sampleRegion(this, g.goal || null, 0.3));
           } else if (then === 'return') {
             h.back = !h.back;
@@ -605,7 +796,7 @@ export class Sim {
       case 'patrol': {
         const wp = g.waypoints || [];
         if (!wp.length) { h.desired = 0; return; }
-        if (!h.goal || near() < 0.6) { const p = wp[h.wpi % wp.length]; h.wpi++; this._setGoal(h, p[0], p[1]); }
+        if (!h.goal || near() < 0.6) { const p = wp[h.wpi % wp.length]; h.wpi++; this._setGoal(h, p[0], p[1], p[2] ?? 0); }
         h.desired = h.v0; return;
       }
       // Keep followDist behind the robot (being guided): aim behind it, slow down when close, catch up when far.
@@ -615,7 +806,7 @@ export class Sim {
         const d = hyp(R.x - h.x, R.z - h.z), fd = g.followDist ?? 1.4;
         h.replan -= dt;
         const tx = R.x - Math.sin(R.yaw) * fd, tz = R.z - Math.cos(R.yaw) * fd;
-        if (h.replan <= 0 || !h.goal) { h.replan = 0.8; this._setGoal(h, tx, tz); }
+        if (h.replan <= 0 || !h.goal) { h.replan = 0.8; this._setGoal(h, tx, tz, R.lv); }
         h.desired = d < fd + 0.15 ? 0 : clamp((d - fd) * 1.2, 0, h.v0 * 1.15); return;
       }
       default: h.desired = 0;
@@ -645,7 +836,7 @@ export class Sim {
   // Queuing: shuffle to the slot at a speed that fades out on arrival, facing the head of the queue.
   _humanQueueTask(h) {
     if (h.state === 'leave') {
-      if (hyp(h.goal[0] - h.x, h.goal[1] - h.z) < 0.6) { h.state = 'queue'; h.queue.order.push(h); h.goal = null; }
+      if (goalDist(h) < 0.6) { h.state = 'queue'; h.queue.order.push(h); h.goal = null; }
       h.desired = h.v0; return;
     }
     const d = h.goal ? hyp(h.goal[0] - h.x, h.goal[1] - h.z) : 0;
@@ -677,7 +868,7 @@ export class Sim {
   //   3. integration: semi-implicit Euler with a speed limit, then turning towards the walking direction
   //   4. constraints: push overlapping bodies apart so nobody walks through anyone or anything, then gaze
   _stepHumans(dt) {
-    const H = this.humans, R = this.robots, grid = this.grid;
+    const H = this.humans, R = this.robots;
     for (const Q of this.queues) this._queueTick(Q, dt);
     for (const h of H) {
       if (!h.active) continue;
@@ -698,13 +889,15 @@ export class Sim {
       if (!h.active) continue;
       if (h.seat) { h.fx = h.fz = 0; h.ex = h.ez = 0; continue; }  // seated people stay put
       let fx = 0, fz = 0, ex = 0, ez = 0;
+      const grid = this.gridOf(h);
       if (h.desired > 0 && h.path && h.path.length) {
         // Advance along the path: skip waypoints we are close to, or when the next one is already in sight.
+        // (Only on one floor: a waypoint on another floor is reached by walking to it, over the stairs.)
         while (h.pi < h.path.length - 1 && (hyp(h.path[h.pi][0] - h.x, h.path[h.pi][1] - h.z) < 0.6 ||
-               grid.los(h.x, h.z, h.path[h.pi + 1][0], h.path[h.pi + 1][1], h.r))) h.pi++;
+               wpHere(h, h.path[h.pi]) && wpHere(h, h.path[h.pi + 1]) && grid.los(h.x, h.z, h.path[h.pi + 1][0], h.path[h.pi + 1][1], h.r))) h.pi++;
         const p = h.path[h.pi], dx = p[0] - h.x, dz = p[1] - h.z, d = hyp(dx, dz) || 1;
         ex = dx / d; ez = dz / d;
-        const fin = h.goal ? hyp(h.goal[0] - h.x, h.goal[1] - h.z) : d;
+        const fin = h.goal ? goalDist(h) : d;
         // Slow down over the last metre before the goal. (The else branch: no speed wanted, so brake to a stop.)
         const sp = h.desired * Math.min(1, 0.35 + fin / 1.2);
         fx = (ex * sp - h.vx) / 0.5; fz = (ez * sp - h.vz) / 0.5;
@@ -713,7 +906,7 @@ export class Sim {
       const hs = hyp(h.vx, h.vz), hx = hs > 0.1 ? h.vx / hs : Math.sin(h.yaw), hz = hs > 0.1 ? h.vz / hs : Math.cos(h.yaw);
       // other humans
       for (const o of H) {
-        if (o === h || !o.active) continue;
+        if (o === h || !o.active || !sameFloor(h, o)) continue;
         const dx = h.x - o.x, dz = h.z - o.z, d = hyp(dx, dz);
         if (d > 5 || d < 1e-6) continue;
         const nx = dx / d, nz = dz / d, rr = h.r + o.r;
@@ -730,7 +923,7 @@ export class Sim {
       // robots: people keep a larger, awareness-dependent distance (not from the one they are talking with)
       const partner = this.talk.partnerOf(h);
       for (const r of R) {
-        if (r === partner) continue;
+        if (r === partner || !sameFloor(h, r)) continue;
         const dx = h.x - r.x, dz = h.z - r.z, d = hyp(dx, dz);
         if (d > 7 || d < 1e-6) continue;
         const nx = dx / d, nz = dz / d, rr = h.r + r.r;
@@ -760,9 +953,9 @@ export class Sim {
     }
     for (const h of H) {
       if (!h.active) continue;
-      h.px = h.x; h.pz = h.z; h.pyaw = h.yaw;
+      h.px = h.x; h.pz = h.z; h.pyaw = h.yaw; h.py = h.y;
       if (h.seat) { h.vx = h.vz = 0; h.x = h.seat.x; h.z = h.seat.z; h.yaw = h.seat.yaw; continue; }
-      if (h.teleported) { h.teleported = false; h.px = h.x; h.pz = h.z; }
+      if (h.teleported) { h.teleported = false; h.px = h.x; h.pz = h.z; h.py = h.y; }
       // Integrate: velocity, a speed limit of 1.3x the preferred speed, a damping when standing, then position.
       h.vx += h.fx * dt; h.vz += h.fz * dt;
       const vmax = Math.max(0.6, h.v0 * 1.3), s = hyp(h.vx, h.vz);
@@ -782,7 +975,7 @@ export class Sim {
     for (let i = 0; i < H.length; i++) {
       const a = H[i]; if (!a.active) continue;
       for (let j = i + 1; j < H.length; j++) {
-        const b = H[j]; if (!b.active || a.seat && b.seat) continue;
+        const b = H[j]; if (!b.active || a.seat && b.seat || !sameFloor(a, b)) continue;
         const dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), rr = a.r + b.r;
         if (d < rr && d > 1e-6) {  // a seated person does not get pushed: the other moves the whole way
           const pa = b.seat ? rr - d : a.seat ? 0 : (rr - d) / 2, pb = rr - d - pa;
@@ -791,12 +984,14 @@ export class Sim {
       }
       if (a.seat) continue;
       for (const r of R) {
+        if (!sameFloor(a, r)) continue;
         const dx = a.x - r.x, dz = a.z - r.z, d = hyp(dx, dz), rr = a.r + r.r;
         if (d < rr && d > 1e-6) { a.x += dx / d * (rr - d); a.z += dz / d * (rr - d); }
       }
-      const c = grid.clear(a.x, a.z);
+      const grid = this.gridOf(a), c = grid.clear(a.x, a.z);
       if (c < a.r) { const [gx, gz] = grid.grad(a.x, a.z); a.x += gx * (a.r - c); a.z += gz * (a.r - c); }
     }
+    for (const a of H) if (a.active) this._placeLevel(a);
     // Gaze: the head turns towards the robot they are talking to, or the nearest robot within 4.5 m in their field of
     // view (not when distracted). render.js turns the head bone by h.gaze radians.
     // gaze toward nearby robots, or the one they are talking with
@@ -806,6 +1001,7 @@ export class Sim {
       if (p) { h.gaze = clamp(wrap(Math.atan2(p.x - h.x, p.z - h.z) - h.yaw), -1.5, 1.5); continue; }
       let best = 0, bd = 4.5;
       if (!h.distracted && h.awareness > 0.15) for (const r of R) {
+        if (!sameFloor(h, r)) continue;
         const d = hyp(r.x - h.x, r.z - h.z); if (d > bd) continue;
         const rel = wrap(Math.atan2(r.x - h.x, r.z - h.z) - h.yaw);
         if (Math.abs(rel) < 1.9) { bd = d; best = clamp(rel, -1.1, 1.1); }
@@ -823,13 +1019,17 @@ export class Sim {
     spec = normalizeScenario({ robots: [spec] }).robots[0];
     if (this.robots.find(o => o.id === spec.id)) spec.id += '_' + this.robots.length;
     const T = typeDef(spec.type, spec);
-    const st = spec.start || {};
-    const [x, z] = this.grid.nearestFree(st.x ?? 0, st.z ?? 0, T.r);
+    const st = spec.start || {}, lv = this.grids.has(st.level) ? st.level : 0;
+    const wheels = !(spec.stairs ?? (spec.type === 'humanoid' || !!T.legs));
+    const [x, z] = (wheels ? this.wgrids : this.grids).get(lv).nearestFree(st.x ?? 0, st.z ?? 0, T.r);
     const r = {
       kind: 'robot', id: spec.id, spec, type: spec.type, x, z, px: x, pz: z, yaw: (st.yaw ?? 0) * Math.PI / 180, v: 0, w: 0,
       r: spec.radius ?? T.r, vmax: spec.maxSpeed, amax: spec.maxAccel ?? 0.8, wmax: spec.maxTurn ?? 1.6, walpha: 3.0,
       planner: spec.planner, comfort: spec.comfort, sw: spec.socialWeight,
-      task: spec.task, goal: null, path: null, pi: 0, done: false, wpi: 0, home: [x, z], stuck: 0, look: null, back: false,
+      task: spec.task, goal: null, path: null, pi: 0, done: false, wpi: 0, home: [x, z, lv], stuck: 0, look: null, back: false,
+      lv, y: this.levelY(lv), py: this.levelY(lv),
+      // climbs: can take stairs (legs): the humanoid, or any robot whose spec says stairs: true
+      climbs: spec.stairs ?? (spec.type === 'humanoid' || !!T.legs),
       m: { time: 0, path: 0, goals: 0, ttg: [], minGap: Infinity, intimate: 0, personal: 0, collisions: 0, group: 0, freeze: 0, active: 0, speedSum: 0,
         talks: 0, talk: 0, asked: 0, declined: 0 },
       contacts: new Set(), legT: 0,
@@ -850,21 +1050,23 @@ export class Sim {
   // Standing people, conversation groups, queues and parked robots become temporary obstacles for the global planner.
   _blockers(r) {
     const b = [];
-    for (const h of this.humans) if (h.active && !h.chat && hyp(h.vx, h.vz) < 0.25 && hyp(h.x - r.x, h.z - r.z) < 15) b.push([h.x, h.z, h.r + r.r + 0.25]);
-    for (const c of this.chats) b.push([c.x, c.z, c.ro + 0.3 + r.r + 0.2]);
-    for (const Q of this.queues) for (let i = 0; i + 1 < Q.order.length; i++) {
+    for (const h of this.humans) if (h.active && !h.chat && sameFloor(h, r) && hyp(h.vx, h.vz) < 0.25 && hyp(h.x - r.x, h.z - r.z) < 15) b.push([h.x, h.z, h.r + r.r + 0.25]);
+    for (const c of this.chats) if (sameFloor(c, r)) b.push([c.x, c.z, c.ro + 0.3 + r.r + 0.2]);
+    for (const Q of this.queues) if ((Q.lv ?? 0) === (r.lv ?? 0)) for (let i = 0; i + 1 < Q.order.length; i++) {
       const [ax, az] = this._queueSlot(Q, i), [bx, bz] = this._queueSlot(Q, i + 1);
       b.push([(ax + bx) / 2, (az + bz) / 2, 0.45 + r.r]);
     }
-    for (const o of this.robots) if (o !== r && Math.abs(o.v) < 0.1) b.push([o.x, o.z, o.r + r.r + 0.15]);
+    for (const o of this.robots) if (o !== r && sameFloor(o, r) && Math.abs(o.v) < 0.1) b.push([o.x, o.z, o.r + r.r + 0.15]);
     return b;
   }
   // Set a robot goal (snapped to free space) and plan to it. During a conversation the goal is remembered and
   // taken up when the conversation ends.
-  _robotSetGoal(r, x, z) {
-    [x, z] = this.grid.nearestFree(x, z, r.r + 0.1);
-    if (r.talkNav) { Object.assign(r.talkNav, { goal: [x, z], path: null, pi: 0, done: false }); r.goalT = this.t; return; }  // after the conversation
-    r.goal = [x, z]; r.done = false; r.goalT = this.t; this._robotReplan(r);
+  // lv: the goal's floor (the robot's own when not given).
+  _robotSetGoal(r, x, z, lv = r.lv) {
+    lv = this.grids.has(lv) ? lv : r.lv ?? 0;
+    [x, z] = (r.climbs ? this.grids : this.wgrids).get(lv).nearestFree(x, z, r.r + 0.1);
+    if (r.talkNav) { Object.assign(r.talkNav, { goal: [x, z, lv], path: null, pi: 0, done: false }); r.goalT = this.t; return; }  // after the conversation
+    r.goal = [x, z, lv]; r.done = false; r.goalT = this.t; this._robotReplan(r);
   }
   // Plan a new A* path. Planners other than naive route around standing people, groups, queues and parked robots.
   // External robots never plan here; they only show the path received from ROS (extPath), if any.
@@ -872,21 +1074,23 @@ export class Sim {
   _robotReplan(r) {
     if (r.planner === 'external') { r.path = r.extPath || null; r.pi = 0; r.replanT = 1e9; return; }
     r.blk = r.planner === 'naive' ? null : this._blockers(r);
-    r.path = this.grid.path(r.x, r.z, r.goal[0], r.goal[1], r.r + 0.08, r.blk); r.pi = 0; r.replanT = 2.5;
+    if (!r.climbs && (r.goal[2] ?? r.lv) !== r.lv) { r.path = null; r.liftSub = null; r.replanT = 2.5; return; }   // by elevator (_liftStep)
+    r.path = this.pathFor(r, r.goal[0], r.goal[1], r.goal[2], r.r + 0.08, r.blk); r.pi = 0; r.replanT = 2.5;
   }
   // Choose the next goal for the robot's task. `first` is true at spawn; later calls come after a goal is reached.
   // goto / guide then: 'stop' (default) ends the task, 'return' alternates home and goal, 'random' roams.
   _robotPickGoal(r, first) {
     const s = r.spec;
     if (r.task === 'goto' || r.task === 'guide') {
-      if (first) { const g = s.goal || { x: 0, z: 0 }; this._robotSetGoal(r, g.x, g.z); return; }
+      // (a goal in the scenario without a level is on level 0, like every region)
+      if (first) { const g = s.goal || { x: 0, z: 0 }; this._robotSetGoal(r, g.x, g.z, g.level ?? 0); return; }
       const then = s.then || 'stop';
-      if (then === 'return') { r.back = !r.back; const g = r.back ? { x: r.home[0], z: r.home[1] } : s.goal; this._robotSetGoal(r, g.x, g.z); }
+      if (then === 'return') { r.back = !r.back; const g = r.back ? { x: r.home[0], z: r.home[1], level: r.home[2] } : s.goal; this._robotSetGoal(r, g.x, g.z, g.level ?? r.home[2]); }
       else if (then === 'random') this._robotSetGoal(r, ...sampleRegion(this, null, r.r + 0.3));
       else { r.done = true; r.path = null; }
     } else if (r.task === 'patrol') {
       const wp = s.waypoints || []; if (!wp.length) { r.done = true; return; }
-      const p = wp[r.wpi++ % wp.length]; this._robotSetGoal(r, p[0], p[1]);
+      const p = wp[r.wpi++ % wp.length]; this._robotSetGoal(r, p[0], p[1], p[2] ?? 0);
     } else if (r.task === 'random') this._robotSetGoal(r, ...sampleRegion(this, s.area || null, r.r + 0.3));
     else if (r.task === 'idle') { r.done = true; r.path = null; }
   }
@@ -897,23 +1101,60 @@ export class Sim {
   _external(r, dt) {
     const e = r.ext, fresh = e && this.t - e.t < 0.5;
     const v = fresh ? clamp(e.v, -0.3 * r.vmax, r.vmax) : 0, w = fresh ? clamp(e.w, -r.wmax, r.wmax) : 0;
-    if (!r.done && r.goal && hyp(r.goal[0] - r.x, r.goal[1] - r.z) < 0.35) {
+    if (!r.done && r.goal && goalDist(r) < 0.35) {
       r.m.goals++; r.m.ttg.push(+(this.t - r.goalT).toFixed(2)); r.done = true;
     }
     r.v += clamp(v - r.v, -r.amax * 2 * dt, r.amax * 1.5 * dt);
     r.w += clamp(w - r.w, -r.walpha * 1.5 * dt, r.walpha * 1.5 * dt);
     r.yaw = wrap(r.yaw + r.w * dt);
     const nx = r.x + Math.sin(r.yaw) * r.v * dt, nz = r.z + Math.cos(r.yaw) * r.v * dt;
-    if (this.grid.clear(nx, nz) > r.r * 0.6) { r.x = nx; r.z = nz; } else r.v = 0;
+    const g = this.gridOf(r), cn = g.clear(nx, nz);
+    if (cn > r.r * 0.6 || cn > g.clear(r.x, r.z) + 1e-4) { r.x = nx; r.z = nz; } else r.v = 0;
     r.cmd = [v, w]; r.look = null; r.legT += r.v * dt;
   }
 
-  // Goal from outside (RViz 2D Goal Pose, a script). Position only, in sim coordinates.
-  setRobotGoal(id, x, z) {
+  // A robot on wheels whose goal is on another floor takes an elevator that serves both: it drives to the landing in
+  // front of the doors, calls the car, drives in when the doors open at its floor, sends the car to the goal's floor
+  // and rides; on arrival _stepLifts puts it on the new floor and it plans on to its goal. Returns false when no
+  // elevator serves both floors (the robot then waits where it is).
+  _liftStep(r, dt) {
+    const to = r.goal[2], L = this.lifts.find(l => l.levels.includes(r.lv) && l.levels.includes(to));
+    if (!L) { this._drive(r, 0, 0, dt); r.waitLift = null; return false; }
+    r.waitLift = L.id;
+    const [x0, z0, x1, z1] = L.cab, C = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const deep = r.x > x0 + r.r && r.x < x1 - r.r && r.z > z0 + r.r && r.z < z1 - r.r && (r.lv ?? 0) === L.at;
+    // the landing: 1.2 m out from the doors
+    const [fx, fz] = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] }[L.face];
+    const P = [L.doorAt[0] + fx * (1.0 + r.r), L.doorAt[1] + fz * (1.0 + r.r)];
+    let sub = null;
+    if (r.lift) sub = null;                                                    // riding
+    else if (deep) { if (L.phase === 'idle' && L.target !== to) this.callLift(L.id, to); }   // in the car: go
+    else if (L.at === r.lv && L.phase === 'idle' && L.open) sub = C;          // doors open here: drive in
+    else {                                                                     // call it (or open it), wait outside
+      if (L.phase === 'idle' && L.target === L.at) { if (L.at !== r.lv) this.callLift(L.id, r.lv); else this.liftDoors(L.id, true); }
+      sub = P;
+    }
+    let v = 0, w = 0, target = null;
+    if (sub) {
+      r.replanT -= dt;
+      if (!r.liftSub || hyp(r.liftSub[0] - sub[0], r.liftSub[1] - sub[1]) > 0.1 || r.replanT <= 0 || !r.path) {
+        r.liftSub = sub; r.blk = this._blockers(r); r.path = this.gridOf(r).path(r.x, r.z, sub[0], sub[1], r.r + 0.08, r.blk).map(q => [q[0], q[1], r.lv]); r.pi = 0; r.replanT = 2.5;
+      }
+      const d = hyp(sub[0] - r.x, sub[1] - r.z);
+      if (d > 0.25) { target = this._lookahead(r); [v, w] = this._plan(r, target, Math.min(r.vmax, 0.15 + d * 0.8), dt); }
+    }
+    this._drive(r, v, w, dt, target);
+    return true;
+  }
+
+  // Goal from outside (RViz 2D Goal Pose, a script). Position only, in sim coordinates; level: its floor (the
+  // robot's own when not given).
+  setRobotGoal(id, x, z, level) {
     const r = this.robots.find(o => o.id === id); if (!r) return;
-    r.spec.goal = { x, z };
+    level ??= r.lv ?? 0;
+    r.spec.goal = level ? { x, z, level } : { x, z };
     if (!['goto', 'guide'].includes(r.task)) { r.task = 'goto'; r.spec.then = 'stop'; }
-    this._robotSetGoal(r, x, z);
+    this._robotSetGoal(r, x, z, level);
   }
 
   // Simulated planar lidar at the robot centre. Returns ranges counter-clockwise from -pi (behind) in the ROS
@@ -922,10 +1163,10 @@ export class Sim {
   // exact ray-circle intersection. Gaussian-like noise (sum of three uniforms) is added to every hit.
   // Math.random is fine here: the scan does not feed back into the simulation.
   scan(r, n = 360, rmax = 12, noise = 0.01) {
-    const out = new Array(n), g = this.grid, base = r.yaw - Math.PI / 2;
+    const out = new Array(n), g = this.gridOf(r), base = r.yaw - Math.PI / 2;
     const bodies = [];
-    for (const h of this.humans) if (h.active && hyp(h.x - r.x, h.z - r.z) < rmax + 1) bodies.push([h.x, h.z, h.r * 0.85]);
-    for (const o of this.robots) if (o !== r && hyp(o.x - r.x, o.z - r.z) < rmax + 1) bodies.push([o.x, o.z, o.r]);
+    for (const h of this.humans) if (h.active && sameFloor(h, r) && hyp(h.x - r.x, h.z - r.z) < rmax + 1) bodies.push([h.x, h.z, h.r * 0.85]);
+    for (const o of this.robots) if (o !== r && sameFloor(o, r) && hyp(o.x - r.x, o.z - r.z) < rmax + 1) bodies.push([o.x, o.z, o.r]);
     for (let i = 0; i < n; i++) {
       const phi = base - Math.PI + i * 2 * Math.PI / n, dx = Math.cos(phi), dz = -Math.sin(phi);
       let t = 0, hit = Infinity;
@@ -949,9 +1190,9 @@ export class Sim {
   // line of sight), but at most L metres away along the line towards it.
   _lookahead(r, L = 3) {
     if (!r.path || !r.path.length) return null;
-    const g = this.grid;
+    const g = this.gridOf(r);
     while (r.pi < r.path.length - 1 && (hyp(r.path[r.pi][0] - r.x, r.path[r.pi][1] - r.z) < 0.5 ||
-           g.los(r.x, r.z, r.path[r.pi + 1][0], r.path[r.pi + 1][1], r.r, r.blk))) r.pi++;
+           wpHere(r, r.path[r.pi]) && wpHere(r, r.path[r.pi + 1]) && g.los(r.x, r.z, r.path[r.pi + 1][0], r.path[r.pi + 1][1], r.r, r.blk))) r.pi++;
     const p = r.path[r.pi], d = hyp(p[0] - r.x, p[1] - r.z);
     if (d <= L || r.pi === r.path.length - 1) return p;
     return [r.x + (p[0] - r.x) / d * L, r.z + (p[1] - r.z) / d * L];
@@ -970,8 +1211,9 @@ export class Sim {
   // speed limited to vcap. H: nearby people (not the conversation partner), others: nearby robots.
   _plan(r, t, vcap, dt) {
     const partner = r.talk?.human;  // walking up to someone to talk is not an intrusion on them
-    const H = this.humans.filter(h => h.active && h !== partner && hyp(h.x - r.x, h.z - r.z) < 9);
-    const others = this.robots.filter(o => o !== r && hyp(o.x - r.x, o.z - r.z) < 6);
+    const H = this.humans.filter(h => h.active && h !== partner && sameFloor(h, r) && hyp(h.x - r.x, h.z - r.z) < 9);
+    const others = this.robots.filter(o => o !== r && sameFloor(o, r) && hyp(o.x - r.x, o.z - r.z) < 6);
+    const grid = this.gridOf(r), chats = this.chats.filter(c => sameFloor(c, r));
     if (r.planner === 'naive') return this._pursuit(r, t, vcap);
     // Stop and wait: follow the path, but stop while anyone is closer than `comfort` (gap between bodies) within
     // about 60 degrees either side of the heading.
@@ -1000,8 +1242,8 @@ export class Sim {
           fx += ax / e * f; fz += az / e * f;
         }
       }
-      const clr = this.grid.clear(r.x, r.z);
-      if (clr < 1.0) { const [gx, gz] = this.grid.grad(r.x, r.z); const f = 2 * Math.exp((r.r - clr) / 0.2); fx += gx * f; fz += gz * f; }
+      const clr = grid.clear(r.x, r.z);
+      if (clr < 1.0) { const [gx, gz] = grid.grad(r.x, r.z); const f = 2 * Math.exp((r.r - clr) / 0.2); fx += gx * f; fz += gz * f; }
       const vx = cvx + fx * 0.5, vz = cvz + fz * 0.5, sp = Math.min(vcap, hyp(vx, vz));
       const e = wrap(Math.atan2(vx, vz) - r.yaw);
       return [sp * Math.max(0, Math.cos(e)) * (Math.abs(e) > 1.2 ? 0 : 1), clamp(2.4 * e, -r.wmax, r.wmax)];
@@ -1016,7 +1258,7 @@ export class Sim {
     let best = null, bc = Infinity;
     // tgDist normalises the goal-progress term. clr0 is the current clearance: a rollout may approach a wall only if
     // it does not get any closer than we already are (lets the robot leave tight spots).
-    const tgDist = hyp(t[0] - r.x, t[1] - r.z) || 1, clr0 = this.grid.clear(r.x, r.z) - r.r;
+    const tgDist = hyp(t[0] - r.x, t[1] - r.z) || 1, clr0 = grid.clear(r.x, r.z) - r.r;
     // For each person: speed s and facing direction (hx, hz), from their velocity when walking, else their body yaw.
     const hv = H.map(h => { const s = hyp(h.vx, h.vz); return { h, s, hx: s > 0.15 ? h.vx / s : Math.sin(h.yaw), hz: s > 0.15 ? h.vz / s : Math.cos(h.yaw) }; });
     const ov = others.map(o => ({ o, vx: Math.sin(o.yaw) * o.v, vz: Math.cos(o.yaw) * o.v }));
@@ -1031,7 +1273,7 @@ export class Sim {
       for (let k = 1; k <= steps && ok; k++) {
         th += w * sdt; x += Math.sin(th) * v * sdt; z += Math.cos(th) * v * sdt;
         const tk = k * sdt, disc = 1 - 0.5 * tk / T;
-        const clr = this.grid.clear(x, z) - r.r;
+        const clr = grid.clear(x, z) - r.r;
         if (clr < 0.03 && v > 0 && clr < clr0 - 0.005) { ok = false; break; }
         minClr = Math.min(minClr, clr);
         for (const q of hv) {
@@ -1051,7 +1293,7 @@ export class Sim {
           soc += 0.3 * Math.exp(-((d - r.r - q.o.r) ** 2) / 0.5) * disc;
         }
         // Cutting through a conversation circle (its O-space) costs extra.
-        for (const c of this.chats) { const d = hyp(x - c.x, z - c.z); if (d < c.ro + r.r + 0.25) soc += 1.5 * disc; }
+        for (const c of chats) { const d = hyp(x - c.x, z - c.z); if (d < c.ro + r.r + 0.25) soc += 1.5 * disc; }
       }
       if (!ok) continue;
       const dEnd = hyp(t[0] - x, t[1] - z);
@@ -1075,7 +1317,9 @@ export class Sim {
     r.w += clamp(w - r.w, -r.walpha * dt, r.walpha * dt);
     r.yaw = wrap(r.yaw + r.w * dt);
     const nx = r.x + Math.sin(r.yaw) * r.v * dt, nz = r.z + Math.cos(r.yaw) * r.v * dt;
-    if (this.grid.clear(nx, nz) > r.r * 0.6) { r.x = nx; r.z = nz; } else r.v = 0;
+    // (a move that gains clearance is always allowed, so a robot that ended up too close can back out)
+    const g = this.gridOf(r), cn = g.clear(nx, nz);
+    if (cn > r.r * 0.6 || cn > g.clear(r.x, r.z) + 1e-4) { r.x = nx; r.z = nz; } else r.v = 0;
     r.cmd = [v, w]; r.look = target;
     r.legT += r.v * dt;
   }
@@ -1084,9 +1328,9 @@ export class Sim {
   // the rest run their task (follow, guide, goals), replan on a timer or when stuck, and call the local planner.
   _stepRobots(dt) {
     for (const r of this.robots) {
-      r.px = r.x; r.pz = r.z; r.pyaw = r.yaw;
-      if (r.planner === 'external') { this._external(r, dt); continue; }
-      if (r.talk) { this.talk.driveRobot(r, dt); continue; }  // approaching someone, or talking
+      r.px = r.x; r.pz = r.z; r.pyaw = r.yaw; r.py = r.y;
+      if (r.planner === 'external') { this._external(r, dt); this._placeLevel(r); continue; }
+      if (r.talk) { this.talk.driveRobot(r, dt); this._placeLevel(r); continue; }  // approaching someone, or talking
       const s = r.spec;
       let target = null, vcap = r.vmax;
       if (r.task === 'follow' || r.task === 'guide') r.person = this.humans.find(h => h.id === s.target && h.active) || null;
@@ -1097,13 +1341,13 @@ export class Sim {
         if (h) {
           const fd = s.followDist ?? 1.3, d = hyp(h.x - r.x, h.z - r.z);
           r.replan = (r.replan ?? 0) - dt;
-          if (r.replan <= 0) { r.replan = 0.7; const k = Math.max(0, d - fd) / (d || 1); this._robotSetGoal(r, r.x + (h.x - r.x) * k, r.z + (h.z - r.z) * k); }
+          if (r.replan <= 0) { r.replan = 0.7; const k = Math.max(0, d - fd) / (d || 1); this._robotSetGoal(r, r.x + (h.x - r.x) * k, r.z + (h.z - r.z) * k, h.lv); }
           if (d < fd + 0.1) { r.path = null; vcap = 0; }
           else vcap = Math.min(r.vmax, (d - fd) * 1.0 + hyp(h.vx, h.vz));
           r.facePerson = h;
         }
       // Goal reached (within 0.3 m): count it, record the time to goal, pick the next one.
-      } else if (!r.done && r.goal && hyp(r.goal[0] - r.x, r.goal[1] - r.z) < 0.3) {
+      } else if (!r.done && r.goal && goalDist(r) < 0.3) {
         r.m.goals++; r.m.ttg.push(+(this.t - r.goalT).toFixed(2));
         this._robotPickGoal(r, false);
       }
@@ -1112,11 +1356,14 @@ export class Sim {
         const d = hyp(r.person.x - r.x, r.person.z - r.z);
         if (d > 4) vcap = 0; else if (d > 2.6) vcap = r.vmax * 0.35;
       }
+      // a goal on another floor, without legs: by elevator
+      if (!r.climbs && r.goal && !r.done && (r.goal[2] ?? r.lv) !== r.lv) { this._liftStep(r, dt); this._placeLevel(r); continue; }
+      r.waitLift = null;
       if (r.path && !r.done && r.task !== 'follow') { r.replanT -= dt; if (r.replanT <= 0) this._robotReplan(r); }
       if (r.path && !r.done) {
         target = this._lookahead(r);
         // Slow down near the goal so the robot does not overshoot.
-        const dg = hyp(r.goal[0] - r.x, r.goal[1] - r.z);
+        const dg = goalDist(r);
         vcap = Math.min(vcap, 0.15 + dg * 0.8);
       }
       let v = 0, w = 0;
@@ -1126,11 +1373,13 @@ export class Sim {
       // replan if stuck
       if (!r.done && r.path && r.v < 0.05) { r.stuck += dt; if (r.stuck > 3) { r.stuck = 0; this._robotReplan(r); } } else r.stuck = 0;
       this._drive(r, v, w, dt, target);
+      this._placeLevel(r);
     }
     // robot-robot separation
     // Robots never overlap each other: push overlapping pairs apart equally.
     for (let i = 0; i < this.robots.length; i++) for (let j = i + 1; j < this.robots.length; j++) {
       const a = this.robots[i], b = this.robots[j], dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), rr = a.r + b.r;
+      if (!sameFloor(a, b)) continue;
       if (d < rr && d > 1e-6) { const p = (rr - d) / 2; a.x -= dx / d * p; a.z -= dz / d * p; b.x += dx / d * p; b.z += dz / d * p; }
     }
   }
@@ -1151,7 +1400,7 @@ export class Sim {
       if (busy) { m.active += dt; if (Math.abs(r.v) < 0.05 && r.task !== 'follow' && !r.talk) m.freeze += dt; }
       let minGap = Infinity;
       for (const h of this.humans) {
-        if (!h.active) continue;
+        if (!h.active || !sameFloor(h, r)) continue;
         const gap = hyp(h.x - r.x, h.z - r.z) - h.r - r.r;
         // gap after positional correction is >= 0; count contact when bodies touch
         if (gap < 0.02) { if (!r.contacts.has(h.id)) { r.contacts.add(h.id); m.collisions++; } }
@@ -1161,7 +1410,7 @@ export class Sim {
       if (minGap < m.minGap) m.minGap = minGap;
       if (minGap < 0.45) m.intimate += dt;
       if (minGap < 1.2) m.personal += dt;
-      for (const c of this.chats) if (hyp(r.x - c.x, r.z - c.z) < c.ro) { m.group += dt; break; }
+      for (const c of this.chats) if (sameFloor(c, r) && hyp(r.x - c.x, r.z - c.z) < c.ro) { m.group += dt; break; }
     }
   }
 
@@ -1177,7 +1426,7 @@ export class Sim {
         const w = e.when, R = this.robots.find(r => r.id === w.robot) || this.robots[0];
         if (w.time != null) go = this.t >= w.time;
         else if (R && w.near) go = hyp(R.x - w.near.x, R.z - w.near.z) < (w.near.r ?? 2);
-        else if (R && w.humanWithin != null) go = this.humans.some(h => h.active && hyp(h.x - R.x, h.z - R.z) < w.humanWithin);
+        else if (R && w.humanWithin != null) go = this.humans.some(h => h.active && sameFloor(h, R) && hyp(h.x - R.x, h.z - R.z) < w.humanWithin);
         else if (R && w.reached) go = R.m.goals >= (w.reached === true ? 1 : w.reached);
       }
       if (!go) continue;
@@ -1195,8 +1444,8 @@ export class Sim {
       case 'pause': this.wantPause = true; break;
       case 'end': if (!this.keepRunning) this.ended = true; break;
       case 'setGoal':
-        if (tgtR) { tgtR.spec.goal = e.goal; tgtR.task = tgtR.task === 'idle' ? 'goto' : tgtR.task; tgtR.done = false; this._robotSetGoal(tgtR, e.goal.x, e.goal.z); }
-        if (tgtG) for (const h of tgtG.members) { this._standUp(h); h.arrivedFinal = false; h.state = 'move'; delete h.slot; const [x, z] = sampleRegion(this, e.goal, 0.3); h.G.spec.goal = e.goal; h.G.spec.task = ['stand', 'sit'].includes(h.G.spec.task) ? 'goto' : h.G.spec.task; h.start = 0; this._setGoal(h, x, z); }
+        if (tgtR) { tgtR.spec.goal = e.goal; tgtR.task = tgtR.task === 'idle' ? 'goto' : tgtR.task; tgtR.done = false; this._robotSetGoal(tgtR, e.goal.x, e.goal.z, e.goal.level ?? 0); }
+        if (tgtG) for (const h of tgtG.members) { this._standUp(h); h.arrivedFinal = false; h.state = 'move'; delete h.slot; const [x, z, lv] = sampleRegion(this, e.goal, 0.3); h.G.spec.goal = e.goal; h.G.spec.task = ['stand', 'sit'].includes(h.G.spec.task) ? 'goto' : h.G.spec.task; h.start = 0; this._setGoal(h, x, z, lv); }
         break;
       case 'setSpeed':
         if (tgtR) tgtR.vmax = e.speed;
@@ -1207,6 +1456,10 @@ export class Sim {
         if (tgtG) { const spec = { ...tgtG.spec, ...e, id: tgtG.spec.id, count: tgtG.members.length }; delete spec.do; delete spec.t; delete spec.when; delete spec.group; delete spec.fired;
           const pos = tgtG.members.map(h => [h.x, h.z]); this.removeGroup(tgtG.spec.id); const G = this.addGroup(spec); G.members.forEach((h, i) => { if (pos[i] && spec.task !== 'chat' && spec.task !== 'queue') { h.x = pos[i][0]; h.z = pos[i][1]; h.home = pos[i]; h.start = 0; } }); }
         break;
+      // doors and elevators: { do: 'door', door: id, open: true | false | 'toggle' },
+      // { do: 'lift', lift: id, to: level } and { do: 'lift', lift: id, open: true | false | 'toggle' }
+      case 'door': if (!this.setDoor(e.door ?? e.id, e.open ?? 'toggle')) this.notes.push({ t: this.t, text: `No door "${e.door ?? e.id}"` }); break;
+      case 'lift': { const id = e.lift ?? e.id ?? this.lifts[0]?.id; if (e.to != null) this.callLift(id, e.to); if (e.open != null) this.liftDoors(id, e.open); break; }
       case 'spawn': if (e.humans) this.addGroup(e.humans); if (e.robotSpec) this.addRobot(e.robotSpec); break;
       case 'remove': if (e.group) this.removeGroup(e.group); if (e.robot) this.removeRobot(e.robot); break;
       case 'interact': {  // start a conversation: robot, human (id or "nearest") or group (its nearest free member)
@@ -1256,14 +1509,15 @@ export class Sim {
     if (this.ended) return;
     this.t += dt;
     this._events();
+    this._stepLifts(dt);
     this.talk.step(dt);
     this._stepHumans(dt);
     this._stepRobots(dt);
     this._metrics(dt);
     if (this.record && this.t - this._trajT >= 0.1 - 1e-6 && this.traj.length < 400000) {
       this._trajT = this.t; const t = +this.t.toFixed(2);
-      for (const r of this.robots) this.traj.push([t, 'robot', r.id, +r.x.toFixed(3), +r.z.toFixed(3), +r.yaw.toFixed(3), +r.v.toFixed(3)]);
-      for (const h of this.humans) if (h.active) this.traj.push([t, 'human', h.id, +h.x.toFixed(3), +h.z.toFixed(3), +h.yaw.toFixed(3), +hyp(h.vx, h.vz).toFixed(3)]);
+      for (const r of this.robots) this.traj.push([t, 'robot', r.id, +r.x.toFixed(3), +r.z.toFixed(3), +r.yaw.toFixed(3), +r.v.toFixed(3), r.lv ?? 0]);
+      for (const h of this.humans) if (h.active) this.traj.push([t, 'human', h.id, +h.x.toFixed(3), +h.z.toFixed(3), +h.yaw.toFixed(3), +hyp(h.vx, h.vz).toFixed(3), h.lv ?? 0]);
     }
     if (this.keepRunning) return;  // past the end of the trial, running on (ROS connected)
     const dur = this.sc.duration;
@@ -1291,9 +1545,9 @@ export class Sim {
     });
   }
 
-  // The recorded trajectories as CSV (time, kind, id, x, z, yaw, speed), for the Results window's download.
+  // The recorded trajectories as CSV (time, kind, id, x, z, yaw, speed, level), for the Results window's download.
   trajectoryCSV() {
-    return 't,kind,id,x,z,yaw,speed\n' + this.traj.map(r => r.join(',')).join('\n');
+    return 't,kind,id,x,z,yaw,speed,level\n' + this.traj.map(r => r.join(',')).join('\n');
   }
 }
 

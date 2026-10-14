@@ -29,6 +29,7 @@ Subscribed:
   [/<id>]/goal_pose         geometry_msgs/PoseStamped    sets the robot's goal (RViz "2D Goal Pose")
   [/<id>]/plan              nav_msgs/Path                drawn in the simulator for external robots
   /sim/control              std_msgs/String  "play" | "pause" | "reset" | "load <key>" | "speed <x>" | "seed <n>"
+                                             | "door <id> open|close|toggle" | "lift <id> <level>|open|close"
   /sim/scenario             std_msgs/String  full scenario JSON
   /robot_description        std_msgs/String  URDF (transient local, e.g. from robot_state_publisher): sent to the page
                                              as an importable robot body; package:// meshes are served from /pkg/<package>/
@@ -1073,7 +1074,8 @@ class SocNavBridge(Node):
             io.goal.publish(ps)
 
     # ---------------------------------------------------------------- from ROS
-    # /sim/control "command [value]" is passed to the page as is (play, pause, reset, speed <x>, load <key>, seed <n>).
+    # /sim/control "command [value]" is passed to the page as is (play, pause, reset, speed <x>, load <key>, seed <n>,
+    # door <id> open|close|toggle, lift <id> <level>|open|close).
     def _on_control(self, msg):
         parts = msg.data.strip().split(None, 1)
         if not parts:

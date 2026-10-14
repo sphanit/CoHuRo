@@ -175,6 +175,238 @@ function partition(w, d) {
   g.add(mesh(new THREE.BoxGeometry(w + 0.02, 0.04, d + 0.02), MAT.steel, 0, 1.62, 0));
   return g;
 }
+// Height of the full-height props (glass walls, elevator fronts, doors): the ceiling of the built-in indoor places.
+const STOREY = 2.8;
+// A text plate (room number, "WC", "Lab"): dark text on a light plate, or light on dark. Cached per text.
+const PLATES = new Map();
+function plateMaterial(text) {
+  if (!PLATES.has(text)) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d');
+    g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#1f4f8f'; g.fillRect(0, 0, 18, 160);
+    g.fillStyle = '#1d2228'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = 96; g.font = `600 ${size}px system-ui, sans-serif`;
+    while (g.measureText(text).width > 450 && size > 30) { size -= 6; g.font = `600 ${size}px system-ui, sans-serif`; }
+    g.fillText(text, 265, 84);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    PLATES.set(text, new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }));
+  }
+  return PLATES.get(text);
+}
+// A sign plate facing +z, its width set by the text length, centred at height y.
+function plate(text, y = 2.2) {
+  const w = Math.min(1.2, 0.34 + 0.07 * text.length), p = mesh(new THREE.BoxGeometry(w, w * 160 / 512, 0.015), [MAT.offwhite, MAT.offwhite, MAT.offwhite, MAT.offwhite, plateMaterial(text), MAT.offwhite], 0, y, 0.01);
+  p.castShadow = false; return p;
+}
+// Full-height glass partition: clear panes between aluminium tracks and mullions, with a frosted band at eye height
+// (as on real glass walls, so people see them). h: a lower height, for a glass balustrade (a handrail on top, no band).
+function glassWall(w, d, h) {
+  const g = new THREE.Group(), H = h || STOREY, alu = MAT.steel;
+  if (h && h < 2) {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(w, H, Math.min(d, 0.02)), MAT.glass).translateY(H / 2));
+    g.add(mesh(new THREE.BoxGeometry(w, 0.05, 0.06), alu, 0, H, 0));
+    const n = Math.max(1, Math.round(w / 1.5));
+    for (let i = 0; i <= n; i++) g.add(mesh(new THREE.BoxGeometry(0.04, H, 0.04), alu, -w / 2 + 0.02 + i * (w - 0.04) / n, H / 2, 0));
+    return g;
+  }
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, H - 0.1, Math.min(d, 0.02)), MAT.glass); pane.position.y = H / 2; g.add(pane);
+  MAT.frost ??= new THREE.MeshStandardMaterial({ color: 0xf4f6f7, roughness: 0.6, transparent: true, opacity: 0.55 });
+  for (const y of [1.05, 1.5]) g.add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, Math.min(d, 0.02) + 0.004), MAT.frost).translateY(y));
+  for (const y of [0.025, H - 0.025]) g.add(mesh(new THREE.BoxGeometry(w, 0.05, d), alu, 0, y, 0));
+  const n = Math.max(1, Math.round(w / 1.2));
+  for (let i = 0; i <= n; i++) g.add(mesh(new THREE.BoxGeometry(0.04, H, d), alu, -w / 2 + 0.02 + i * (w - 0.04) / n, H / 2, 0));
+  g.userData.tall = true;
+  return g;
+}
+// Whiteboard on a wheeled stand, writing side facing +z.
+function whiteboard(w, d) {
+  const g = new THREE.Group(), bw = w - 0.1;
+  g.add(mesh(new THREE.BoxGeometry(bw, 1.1, 0.03), MAT.white, 0, 1.35, 0));
+  for (const [y, h] of [[1.91, 0.025], [0.79, 0.025]]) g.add(mesh(new THREE.BoxGeometry(bw + 0.04, h, 0.04), MAT.steel, 0, y, 0));
+  g.add(mesh(new THREE.BoxGeometry(bw * 0.5, 0.025, 0.07), MAT.steel, 0, 0.79, 0.05));
+  for (const x of [-w / 2 + 0.04, w / 2 - 0.04]) {
+    g.add(mesh(new THREE.BoxGeometry(0.035, 1.85, 0.035), MAT.steel, x, 0.95, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.04, 0.04, d - 0.06), MAT.steel, x, 0.08, 0));
+    for (const z of [-d / 2 + 0.05, d / 2 - 0.05]) g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 12).rotateZ(Math.PI / 2), MAT.black, x, 0.04, z));
+  }
+  return g;
+}
+// A flight of stairs rising along +z (to the floor above), with stringers and handrails; or, with down, a stairwell:
+// treads that darken as they go down, behind a glass balustrade open at the +z end where the flight starts.
+function stairs(w, d, down) {
+  const g = new THREE.Group();
+  if (down) {
+    const n = Math.max(4, Math.round(d / 0.28));
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), c = new THREE.Color(0x8a8a86).lerp(new THREE.Color(0x0d0e10), Math.pow(k, 0.7));
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, d / n - 0.02).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+      t.position.set(0, 0.004, d / 2 - (i + 0.5) * d / n); t.receiveShadow = true; g.add(t);
+    }
+    const H = 1.0;
+    for (const [len, x, z, ry] of [[d, -w / 2, 0, Math.PI / 2], [d, w / 2, 0, Math.PI / 2], [w, 0, -d / 2, 0]]) {
+      const p = new THREE.Group(); p.position.set(x, 0, z); p.rotation.y = ry;
+      p.add(new THREE.Mesh(new THREE.BoxGeometry(len, H, 0.015), MAT.glass).translateY(H / 2));
+      p.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 10).rotateZ(Math.PI / 2), MAT.steel, 0, H + 0.02, 0));
+      g.add(p);
+    }
+    return g;
+  }
+  const H = STOREY, n = Math.round(H / 0.175), rise = H / n, run = d / n;
+  for (let i = 0; i < n; i++) g.add(mesh(new THREE.BoxGeometry(w - 0.1, rise * (i + 1), run), MAT.concrete, 0, rise * (i + 1) / 2, -d / 2 + (i + 0.5) * run));
+  const ang = Math.atan2(H, d), len = Math.hypot(H, d);
+  for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) {
+    const rail = mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 10), MAT.steel, x, H / 2 + 0.9, 0); rail.rotation.x = Math.PI / 2 - ang; g.add(rail);
+    for (let k = 0.1; k < 1; k += 0.2) g.add(mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 8), MAT.steel, x, H * k + 0.45, -d / 2 + d * k));
+  }
+  return g;
+}
+// Elevator: a wall block with a steel portal, two sliding doors, a call panel and a floor display on its +z face.
+function elevator(w, d, label) {
+  const g = new THREE.Group(), H = STOREY, dw = Math.min(1.1, w - 0.6);
+  g.add(mesh(boxUV(w, H, d, 3), MAT.offwhite, 0, H / 2, 0));
+  const f = d / 2;
+  g.add(mesh(new THREE.BoxGeometry(dw + 0.24, 2.32, 0.04), MAT.darkMetal, 0, 1.16, f + 0.02));
+  for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(dw / 2 - 0.01, 2.15, 0.03), MAT.steel, s * dw / 4, 1.075, f + 0.05));
+  g.add(mesh(new THREE.BoxGeometry(0.004, 2.15, 0.035), MAT.black, 0, 1.075, f + 0.05));
+  g.add(mesh(new THREE.BoxGeometry(0.12, 0.3, 0.02), MAT.darkMetal, dw / 2 + 0.3, 1.15, f + 0.01));
+  for (const y of [1.08, 1.22]) g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14).rotateX(Math.PI / 2), MAT.lampGlow, dw / 2 + 0.3, y, f + 0.025));
+  g.add(mesh(new THREE.BoxGeometry(0.4, 0.12, 0.02), MAT.screen, 0, 2.45, f + 0.01));
+  if (label) { const p = plate(label, 2.62); p.position.z = f + 0.01; p.scale.setScalar(0.7); g.add(p); }
+  g.userData.tall = true;
+  return g;
+}
+// Kitchenette against a wall (front on +z): base units with a worktop and sink, wall units above, a fridge at the +x end.
+function kitchen(w, d) {
+  const g = new THREE.Group(), fw = 0.65, bw = w - fw, bx = -fw / 2;
+  g.add(mesh(new THREE.BoxGeometry(bw, 0.86, d - 0.05), MAT.offwhite, bx, 0.43, -0.025));
+  g.add(mesh(new THREE.BoxGeometry(bw, 0.04, d), MAT.granite, bx, 0.88, 0));
+  for (let x = -w / 2 + 0.3; x < w / 2 - fw; x += 0.6) g.add(mesh(new THREE.BoxGeometry(0.3, 0.02, 0.02), MAT.steel, x, 0.75, d / 2 - 0.03));
+  g.add(mesh(new THREE.BoxGeometry(0.5, 0.012, 0.4), MAT.darkMetal, bx - bw / 4, 0.902, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 8), MAT.steel, bx - bw / 4, 1.05, -d / 2 + 0.08));
+  g.add(mesh(new THREE.BoxGeometry(bw, 0.7, 0.35), MAT.offwhite, bx, 1.85, -d / 2 + 0.175));
+  g.add(mesh(new THREE.BoxGeometry(0.4, 0.25, 0.3), MAT.black, bx + bw / 4, 1.05, -0.05));   // microwave
+  g.add(mesh(new THREE.BoxGeometry(fw - 0.02, 1.9, d), MAT.steel, w / 2 - fw / 2, 0.95, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.02, 0.5, 0.03), MAT.darkMetal, w / 2 - fw + 0.06, 1.2, d / 2 + 0.015));
+  return g;
+}
+// A door in a doorway (front on +z): frame, a lintel up to the ceiling, and one hinged leaf (two with double) that
+// swings away from the front, wooden or glass (style 'glass'); a sign beside it when labelled. userData.pose(k) puts
+// the leaves at k (0 closed, 1 open); render.js animates k from the simulation's door state.
+function door(w, d, label, o = {}) {
+  const g = new THREE.Group(), glass = o.style === 'glass', H = 2.15, leaves = [];
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.06, H, 0.3), MAT.offwhite, sx * (w / 2 + 0.03), H / 2, 0));
+  // (up to 3.05 m: under the slab of a floor above, hidden above a top floor's ceiling)
+  const lintel = mesh(boxUV(w + 0.5, 3.05 - H, 0.6, 3), MAT.offwhite, 0, (H + 3.05) / 2, 0); lintel.userData.cutHide = true; g.add(lintel);
+  const n = o.double ? 2 : 1, lw = w / n - 0.01;
+  for (let i = 0; i < n; i++) {
+    const side = n === 1 ? -1 : i ? 1 : -1;   // hinge at -x (single, left leaf) or +x (right leaf)
+    const pivot = new THREE.Group(); pivot.position.set(side * w / 2, 0, 0); g.add(pivot);
+    const leaf = new THREE.Group(); leaf.position.x = -side * lw / 2; pivot.add(leaf);
+    if (glass) {
+      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(lw - 0.08, H - 0.12, 0.012), MAT.glass).translateY(H / 2));
+      for (const [bw, bh, x, y] of [[lw, 0.06, 0, 0.03], [lw, 0.06, 0, H - 0.03], [0.05, H, -lw / 2 + 0.025, H / 2], [0.05, H, lw / 2 - 0.025, H / 2]]) leaf.add(mesh(new THREE.BoxGeometry(bw, bh, 0.04), MAT.steel, x, y, 0));
+      leaf.add(mesh(new THREE.BoxGeometry(0.03, 0.9, 0.03), MAT.steel, side * (lw / 2 - 0.12), 1.05, 0.05));
+    } else {
+      leaf.add(mesh(new THREE.BoxGeometry(lw, H - 0.05, 0.045), MAT.woodDark, 0, (H - 0.05) / 2, 0));
+      for (const z of [-1, 1]) leaf.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.05), MAT.steel, side * (lw / 2 - 0.14), 1.0, z * 0.04));
+    }
+    leaves.push([pivot, side]);
+  }
+  // open: each leaf turns 90 degrees about its hinge, away from the front
+  g.userData.pose = k => { for (const [pv, side] of leaves) pv.rotation.y = -side * k * Math.PI / 2 * 0.95; };
+  if (label) { const p = plate(label, 1.6); p.position.set(w / 2 + 0.45, 1.6, 0.17); g.add(p); }
+  g.userData.tall = true;
+  return g;
+}
+// An elevator's landing door (front on +z, towards the landing): steel portal 2.4 m high, two leaves that slide apart
+// into the wall, a call button and the elevator's name above.
+function liftDoor(w, d, label) {
+  const g = new THREE.Group(), H = 2.4;
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.1, H + 0.1, d + 0.1), MAT.darkMetal, sx * (w / 2 + 0.05), (H + 0.1) / 2, 0));
+  const lintel = mesh(boxUV(w + 0.5, 3.05 - H, d + 0.5, 3), MAT.offwhite, 0, (H + 3.05) / 2, 0); lintel.userData.cutHide = true; g.add(lintel);
+  g.add(mesh(new THREE.BoxGeometry(w + 0.2, 0.1, d + 0.1), MAT.darkMetal, 0, H + 0.05, 0));
+  const leaves = [];
+  for (const sx of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(w / 2, H, 0.04), MAT.steel, sx * w / 4, H / 2, d / 2 - 0.03); g.add(l); leaves.push([l, sx]); }
+  g.add(mesh(new THREE.BoxGeometry(0.12, 0.3, 0.02), MAT.darkMetal, w / 2 + 0.4, 1.15, d / 2 + 0.26));
+  for (const y of [1.08, 1.22]) g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14).rotateX(Math.PI / 2), MAT.lampGlow, w / 2 + 0.4, y, d / 2 + 0.28));
+  if (label) { const p = plate(label, H + 0.25); p.position.z = d / 2 + 0.26; p.scale.setScalar(0.8); g.add(p); }
+  g.userData.slide = true; g.userData.tall = true;
+  g.userData.pose = k => { for (const [l, sx] of leaves) l.position.x = sx * (w / 4 + k * w / 2 * 0.96); };
+  return g;
+}
+// An elevator car: floor, back and side walls, ceiling light and a handrail, open towards its doors (l.face). Built in
+// world x/z; render.js moves it up and down with the simulation.
+export function liftCar(l) {
+  const g = new THREE.Group(), [x0, z0, x1, z1] = l.cab, H = 2.5, t = 0.04, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+  const panel = M(0xb9bec2, 0.25, 0.85), floor = M(0x3a3d40, 0.8, 0.1);
+  g.add(mesh(new THREE.BoxGeometry(w, 0.1, d), floor, cx, -0.05, cz));
+  g.add(mesh(new THREE.BoxGeometry(w, 0.06, d), MAT.offwhite, cx, H + 0.03, cz));
+  const lightM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.6 });
+  const lp = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.6, d * 0.6).rotateX(Math.PI / 2), lightM); lp.position.set(cx, H - 0.005, cz); g.add(lp);
+  const walls = { '-x': [[t, d, x1 - t / 2, cz], [w, t, cx, z0 + t / 2], [w, t, cx, z1 - t / 2]], '+x': [[t, d, x0 + t / 2, cz], [w, t, cx, z0 + t / 2], [w, t, cx, z1 - t / 2]],
+    '-z': [[w, t, cx, z1 - t / 2], [t, d, x0 + t / 2, cz], [t, d, x1 - t / 2, cz]], '+z': [[w, t, cx, z0 + t / 2], [t, d, x0 + t / 2, cz], [t, d, x1 - t / 2, cz]] }[l.face];
+  walls.forEach(([ww, dd, x, z], i) => {
+    g.add(mesh(new THREE.BoxGeometry(ww, H, dd), panel, x, H / 2, z));
+    if (i === 0) g.add(mesh(new THREE.BoxGeometry(ww > dd ? ww * 0.8 : 0.05, 0.04, ww > dd ? 0.05 : dd * 0.8), MAT.steel, x + (l.face === '-x' ? -0.06 : l.face === '+x' ? 0.06 : 0), 0.95, z + (l.face === '-z' ? -0.06 : l.face === '+z' ? 0.06 : 0)));
+  });
+  g.userData.lift = l.id;
+  return g;
+}
+// A flight of stairs between two floors (env.stairs entry st): solid steps from the top floor down to the bottom one,
+// a glass balustrade with a handrail on each side, and, where the flight is cut out of a floor (not in a void), a
+// balustrade along its sides on the upper floor too.
+export function stairFlight(st, inVoid = false) {
+  const g = new THREE.Group(), drop = st.yTop - st.yBot, n = Math.max(2, Math.round(drop / 0.175)), rise = drop / n, run = st.len / n;
+  // local frame: u along the descent (from the top end), v across, y up; rotated so u follows st.dir
+  const [x0, z0, x1, z1] = st.rect, [dx, dz] = st.dir;
+  const ox = dx > 0 ? x0 : dx < 0 ? x1 : (x0 + x1) / 2, oz = dz > 0 ? z0 : dz < 0 ? z1 : (z0 + z1) / 2;
+  g.position.set(ox, 0, oz); g.rotation.y = Math.atan2(-dz, dx);
+  const nose = M(0x55585c, 0.7, 0.1), stone = M(0xe4e1da, 0.7, 0);
+  for (let i = 0; i < n; i++) {
+    const topY = st.yTop - (i + 1) * rise, h = Math.max(0.05, topY - st.yBot + 0.02);
+    g.add(mesh(new THREE.BoxGeometry(run, h, st.wid), stone, (i + 0.5) * run, st.yBot - 0.02 + h / 2, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.04, 0.012, st.wid), nose, i * run + 0.02, topY + 0.006, 0));
+  }
+  const len = Math.hypot(st.len, drop), ang = Math.atan2(drop, st.len);
+  for (const sv of [-1, 1]) {
+    const b = new THREE.Group(); b.position.set(st.len / 2, (st.yTop + st.yBot) / 2, sv * (st.wid / 2 - 0.03)); b.rotation.z = -ang; g.add(b);
+    b.add(new THREE.Mesh(new THREE.BoxGeometry(len, 0.95, 0.015), MAT.glass).translateY(0.5));
+    b.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 10).rotateZ(Math.PI / 2), MAT.steel, 0, 1.0, 0));
+    b.add(mesh(new THREE.BoxGeometry(len, 0.2, 0.05), MAT.offwhite, 0, -0.1, 0));   // stringer
+    if (!inVoid) {   // on the upper floor, beside the hole
+      const t = new THREE.Group(); t.position.set(st.len / 2, st.yTop, sv * (st.wid / 2 + 0.05)); t.userData.upper = true; g.add(t);
+      t.add(new THREE.Mesh(new THREE.BoxGeometry(st.len, 1.05, 0.015), MAT.glass).translateY(0.525));
+      t.add(mesh(new THREE.BoxGeometry(st.len, 0.05, 0.06), MAT.steel, 0, 1.05, 0));
+    }
+  }
+  return g;
+}
+// One desk and its chair (the chair is added from seatSpots). Desk at the back (-z), with a monitor.
+function workdesk(w, d) {
+  const g = new THREE.Group(), dd = 0.7, z = -d / 2 + dd / 2 + 0.05;
+  g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.035, dd), MAT.offwhite, 0, 0.74, z));
+  for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.72, dd - 0.1), MAT.steel, x, 0.36, z));
+  g.add(mesh(new THREE.BoxGeometry(0.62, 0.38, 0.03), MAT.black, 0, 1.08, z - 0.15));
+  const scr = mesh(new THREE.PlaneGeometry(0.58, 0.34), MAT.screen, 0, 1.08, z - 0.134); g.add(scr);
+  g.add(mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), MAT.black, 0, 0.88, z - 0.17));
+  g.add(mesh(new THREE.BoxGeometry(0.42, 0.02, 0.14), MAT.black, 0, 0.765, z + 0.12));
+  return g;
+}
+// A tall cabinet with two doors (front on +z).
+function cabinet(w, d) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(w, 1.9, d), MAT.offwhite, 0, 0.95, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.004, 1.86, 0.01), MAT.black, 0, 0.95, d / 2 + 0.003));
+  for (const x of [-0.05, 0.05]) g.add(mesh(new THREE.BoxGeometry(0.02, 0.18, 0.025), MAT.steel, x, 1.0, d / 2 + 0.012));
+  return g;
+}
+// A fabric sofa, seats facing +z.
+function sofa(w, d) {
+  const g = new THREE.Group();
+  g.add(mesh(new RoundedBoxGeometry(w, 0.42, d, 3, 0.05), MAT.fabric, 0, 0.21, 0));
+  g.add(mesh(new RoundedBoxGeometry(w, 0.45, 0.2, 3, 0.06), MAT.fabric, 0, 0.6, -d / 2 + 0.1));
+  for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) g.add(mesh(new RoundedBoxGeometry(0.2, 0.25, d, 3, 0.05), MAT.fabric, x, 0.5, 0));
+  return g;
+}
 // Two posts with a belt between them (queue barrier).
 function barrier(w) {
   const g = new THREE.Group();
@@ -204,6 +436,17 @@ export function makeObstacle(o, night) {
     case 'bin': g = bin(); break;
     case 'wall': g = partition(o.w, o.d); break;
     case 'barrier': g = barrier(o.w); break;
+    case 'glass': g = glassWall(o.w, o.d, o.h); break;
+    case 'board': g = whiteboard(o.w, o.d); break;
+    case 'stairs': g = stairs(o.w, o.d, o.down); break;
+    case 'elevator': g = elevator(o.w, o.d, o.label); break;
+    case 'kitchen': g = kitchen(o.w, o.d); break;
+    case 'door': g = door(o.w, o.d, o.label, o); break;
+    case 'liftdoor': g = liftDoor(o.w, o.d, o.label); break;
+    case 'workdesk': g = workdesk(o.w, o.d); for (const [x, z, yaw] of seatSpots(o)) g.add(chair(x, z, yaw)); break;
+    case 'cabinet': g = cabinet(o.w, o.d); break;
+    case 'sofa': g = sofa(o.w, o.d); break;
+    case 'sign': g = new THREE.Group(); g.add(plate(o.label || 'Sign')); break;
     default: g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 1, 16), MAT.stone, 0, 0.5, 0));
   }
   g.position.set(o.x, 0, o.z);

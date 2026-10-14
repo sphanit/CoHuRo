@@ -78,7 +78,8 @@ export function dialogueText(d) {
 // Several alternative dialogues: an array of arrays, or of multi-line strings.
 const alternatives = d => Array.isArray(d) && d.length > 1 && d.every(x => Array.isArray(x) || (typeof x === 'string' && x.includes('\n')));
 // The element of list (anything with x, z) closest to ref.
-const nearest = (list, ref) => { let best = null, bd = Infinity; for (const o of list) { const d = hyp(o.x - ref.x, o.z - ref.z); if (d < bd) { bd = d; best = o; } } return best; };
+// (someone on another floor counts as 4 m further away per metre of height)
+const nearest = (list, ref) => { let best = null, bd = Infinity; for (const o of list) { const d = hyp(o.x - ref.x, o.z - ref.z) + 4 * Math.abs((o.y || 0) - (ref.y || 0)); if (d < bd) { bd = d; best = o; } } return best; };
 
 // All conversations of one Sim (sim.talk). list: the ones going on, history: the last 100 that ended, met: pairs
 // that already had their chance of a spontaneous conversation during the current encounter.
@@ -368,9 +369,9 @@ export class Interactions {
       if (I.navT <= 0 || !I.spot) {
         I.navT = 0.6;
         const P = this._humanSpot(I);
-        if (!I.spot || !h.path || hyp(P[0] - I.spot[0], P[1] - I.spot[1]) > 0.25) { I.spot = P; this.sim._setGoal(h, P[0], P[1]); }
+        if (!I.spot || !h.path || hyp(P[0] - I.spot[0], P[1] - I.spot[1]) > 0.25) { I.spot = P; this.sim._setGoal(h, P[0], P[1], I.robot.lv); }
       }
-      const fin = hyp(h.goal[0] - h.x, h.goal[1] - h.z);
+      const fin = (h.goal[2] ?? h.lv) !== h.lv ? 9 : hyp(h.goal[0] - h.x, h.goal[1] - h.z);
       h.desired = fin < 0.15 ? 0 : Math.min(h.v0, 1.3);
       if (fin < 1) h.faceYaw = toR;
       return true;
@@ -390,10 +391,10 @@ export class Interactions {
         I.navT = 0.7;
         const P = this._robotSpot(I);
         if (!r.goal || !r.path || hyp(P[0] - r.goal[0], P[1] - r.goal[1]) > 0.3) {
-          r.goal = P; r.done = false; r.blk = S._blockers(r); r.path = S.grid.path(r.x, r.z, P[0], P[1], r.r + 0.08, r.blk); r.pi = 0;
+          r.goal = [P[0], P[1], h.lv ?? 0]; r.done = false; r.blk = S._blockers(r); r.path = S.pathFor(r, P[0], P[1], h.lv ?? 0, r.r + 0.08, r.blk); r.pi = 0;
         }
       }
-      const dg = hyp(r.goal[0] - r.x, r.goal[1] - r.z);
+      const dg = (r.goal[2] ?? r.lv) !== r.lv ? 9 : hyp(r.goal[0] - r.x, r.goal[1] - r.z);
       if (dg > 0.2 && r.path) { target = S._lookahead(r); [v, w] = S._plan(r, target, Math.min(r.vmax, 0.12 + dg * 0.7), dt); }
     }
     if (!target) { const e = wrap(Math.atan2(h.x - r.x, h.z - r.z) - r.yaw); w = Math.abs(e) > 0.04 ? clamp(1.8 * e, -r.wmax, r.wmax) : 0; }
@@ -408,13 +409,13 @@ export class Interactions {
     let best = null, bc = Infinity;
     for (const off of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
       const a = base + off, x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d;
-      if (S.grid.clear(x, z) < r.r + 0.08 || this._crowded(x, z, r.r, h, r)) continue;
+      if (S.gridOf(h).clear(x, z) < r.r + 0.08 || this._crowded(x, z, r.r, h, r)) continue;
       const c = Math.abs(off) + 0.12 * hyp(x - r.x, z - r.z);
       if (c < bc) { bc = c; best = [x, z]; }
     }
     if (best) return best;
     const k = d / (hyp(r.x - h.x, r.z - h.z) || 1);
-    return S.grid.nearestFree(h.x + (r.x - h.x) * k, h.z + (r.z - h.z) * k, r.r + 0.05);
+    return S.gridOf(h).nearestFree(h.x + (r.x - h.x) * k, h.z + (r.z - h.z) * k, r.r + 0.05);
   }
   // Where a person stands to talk to a robot: in front of it if there is room, else beside it.
   _humanSpot(I) {
@@ -422,13 +423,13 @@ export class Interactions {
     let best = null, bc = Infinity;
     for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI]) {
       const a = r.yaw + off, x = r.x + Math.sin(a) * d, z = r.z + Math.cos(a) * d;
-      if (S.grid.clear(x, z) < h.r + 0.05 || this._crowded(x, z, h.r, h, r)) continue;
+      if (S.gridOf(r).clear(x, z) < h.r + 0.05 || this._crowded(x, z, h.r, h, r)) continue;
       const c = Math.abs(off) * 0.8 + 0.25 * hyp(x - h.x, z - h.z);
       if (c < bc) { bc = c; best = [x, z]; }
     }
     if (best) return best;
     const k = d / (hyp(h.x - r.x, h.z - r.z) || 1);
-    return S.grid.nearestFree(r.x + (h.x - r.x) * k, r.z + (h.z - r.z) * k, h.r + 0.05);
+    return S.gridOf(r).nearestFree(r.x + (h.x - r.x) * k, r.z + (h.z - r.z) * k, h.r + 0.05);
   }
   // True if a disc at (x, z) would touch any person or robot other than the ones in skip.
   _crowded(x, z, rad, ...skip) {
@@ -451,7 +452,7 @@ export class Interactions {
       for (const r of S.robots) {
         const ri = r.spec.interaction, rp = +ri?.initiate || 0, rr = +(ri?.range ?? TALK_DEFAULTS.range);
         if (!hp && !rp) continue;
-        const gap = hyp(h.x - r.x, h.z - r.z) - h.r - r.r, key = h.id + '|' + r.id;
+        const gap = hyp(h.x - r.x, h.z - r.z) - h.r - r.r + 4 * Math.abs((h.y || 0) - (r.y || 0)), key = h.id + '|' + r.id;
         if (gap > Math.max(hp ? hr : 0, rp ? rr : 0) + 1.5) { this.met.delete(key + '|h'); this.met.delete(key + '|r'); continue; }
         if (h.talk || r.talk || (h.talkCool ?? -Infinity) > S.t) continue;
         if (hp && gap <= hr && !this.met.has(key + '|h')) {
@@ -485,7 +486,7 @@ export class Interactions {
 
   // ---------- helpers ----------
   // Distance between the robot's and the person's bodies (centre distance minus both radii).
-  _gap(I) { return hyp(I.robot.x - I.human.x, I.robot.z - I.human.z) - I.robot.r - I.human.r; }
+  _gap(I) { return hyp(I.robot.x - I.human.x, I.robot.z - I.human.z) - I.robot.r - I.human.r + 4 * Math.abs((I.robot.y || 0) - (I.human.y || 0)); }
   _matches(I, x) { const k = rosId(x); return I.id === String(x) || rosId(I.robot.id) === k || rosId(I.human.id) === k; }
   _find(target, pred) {
     const c = this.list.filter(pred);

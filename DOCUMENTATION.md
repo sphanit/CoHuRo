@@ -106,7 +106,11 @@ Click a robot or a person in the viewport to select it. A yellow ring marks the 
 The View menu holds the camera modes, overlays and render settings.
 
 - **Overlays**: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, name labels, and sensor rays (what each robot's lidars and cameras see; off by default, see [Sensors](#seeing-what-they-measure)).
+- **Floor** (worlds with [several floors](#several-floors-stairs-elevators-and-doors)): show all floors, or one floor and the floors below it, so you can look into a lower floor from above. <kbd>PageUp</kbd> / <kbd>PageDown</kbd> step through them. Clicks on the floor (placing people, robots, goals, obstacles) go to the floor shown.
+- **Doors and elevators…** (worlds that have them): opens a window listing every door, with a button to open or close it, and every elevator, with buttons to call it to a floor and to open or close its doors. A click on a door in the view does the same.
 - **Render quality**: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.
+
+In the orbit and top views, indoor walls are cut down to about 1.15 m so you can see in, but only while the camera is above the ceiling. Bring the camera down into a room (scroll in, or the person or robot views) and the walls and glass reach the ceiling again.
 - **Inspector panel** shows or hides the inspector. **Hide or restore windows** does the same as <kbd>E</kbd>.
 
 ![The overlays in the Top camera](ros2_ws/src/socnav_bridge/web/docs/img/overlays.jpg "Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal")
@@ -121,6 +125,7 @@ The View menu holds the camera modes, overlays and render settings.
 | <kbd>T</kbd> | Talk window |
 | <kbd>M</kbd> | Speech sound on or off |
 | <kbd>E</kbd> | Hide or restore windows |
+| <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Show the floor above / below (worlds with several floors) |
 | <kbd>Esc</kbd> | Cancel the active tool, or close unpinned windows |
 | <kbd>Enter</kbd> / double-click | Finish drawing waypoints |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> | Save the scenario file |
@@ -913,8 +918,30 @@ The first edit converts the preset's furniture into an explicit list in the scen
 | `counter` | 4.0 × 0.8 | `kiosk` | circle r 0.5 |
 | `lamp` | circle r 0.15 (lights up at night) | `bin` | circle r 0.25 |
 | `wall` | 3.0 × 0.2 partition | `barrier` | 2.0 × 0.15 queue barrier |
+| `glass` | 2.0 × 0.1 full-height glass wall; `"h": 1.1` makes a glass balustrade | `board` | 1.8 × 0.6 whiteboard on wheels |
+| `stairs` | 1.4 × 4.0 decorative flight rising along its depth; `"down": true` for a stairwell going down (for stairs people walk, see [Several floors](#several-floors-stairs-elevators-and-doors)) | `elevator` | 2.2 × 2.0 decorative lift doors in a wall block |
+| `kitchen` | 3.0 × 0.65 kitchenette with a fridge | `door` | 1.0 × 0.12 door that opens and closes (below) |
+| `workdesk` | 1.4 × 1.3 one desk and its chair | `cabinet` | 0.9 × 0.45 tall cabinet |
+| `sofa` | 2.0 × 0.85, seats along it | `sign` | blocks nothing: a `label` plate on a wall or over a doorway |
 
-In JSON: `{ "type": "desk", "x": 2, "z": -3, "rot": 90 }`. Circles take an optional `r`; boxes take optional `w` and `d`.
+In JSON: `{ "type": "desk", "x": 2, "z": -3, "rot": 90 }`. Circles take an optional `r`; boxes take optional `w` and `d`. Doors, elevators, kitchens, cabinets, sofas and signs face +z before their rotation; `door`, `sign` and `elevator` take a `label`.
+
+**Doors.** A `door` stands in a doorway and swings open away from its front. It blocks the doorway while closed; people and robots replan when it opens or closes.
+
+```json
+{ "type": "door", "x": 4.4, "z": -18.15, "w": 0.9, "id": "R3", "label": "R3", "open": false }
+{ "type": "door", "x": 15.2, "z": -11.3, "w": 1.4, "rot": 90, "id": "corridor_door", "double": true, "style": "glass", "open": true }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Name used to open and close it (the label when not given) |
+| `open` | Open when the scenario starts (default closed) |
+| `double` | Two leaves |
+| `style` | `glass` for glass leaves in an aluminium frame (default wood) |
+| `label` | Sign beside the door |
+
+Give the door a doorway: a walk rectangle through the wall where the door stands (see the example below). Open or close it from View → Doors and elevators, by clicking it, with a script event (`{ "t": 20, "do": "door", "door": "R3", "open": true }`), or from ROS (`/sim/control "door R3 open"`).
 
 ### Custom layouts
 
@@ -940,6 +967,63 @@ Choose `Custom layout / mesh` and describe the walkable area as a union of recta
 | `outdoor` | Sky, sun and city surroundings instead of a ceiling and indoor lights |
 | `ceiling` | Ceiling height for indoor layouts |
 | `floor`, `lighting`, `obstacles` | As for the built-in places |
+
+### Several floors, stairs, elevators and doors
+
+A custom layout can have more than one floor. The layout's own `walk`, `voids` and `obstacles` are floor 0. `levels` adds floors above or below it, `storey` metres apart. Level -1 is the floor below.
+
+```json
+"env": {
+  "preset": "custom", "ceiling": 2.8, "storey": 3.3, "levelLabel": "First floor",
+  "walk": [[-6, -12, 15, -10.5], [5, -10.5, 6.4, -8.6]],
+  "voids": [[-6, -10.5, 2.75, -7.3]],
+  "obstacles": [ { "type": "glass", "x": -1.6, "z": -10.45, "w": 8.7, "h": 1.1 } ],
+  "levels": [
+    { "level": -1, "label": "Ground floor", "walk": [[-6, -12, 15, -7.3]], "obstacles": [ { "type": "sofa", "x": 0, "z": -7.8, "rot": 180 } ] }
+  ],
+  "stairs": [ { "x0": 6.4, "z0": -10.4, "x1": 12, "z1": -8.8, "down": "+x", "top": 0, "bottom": -1 } ],
+  "lifts": [ { "id": "lift", "label": "Elevator", "cab": [20.75, -11, 23.05, -9.2], "face": "-x", "door": 1.4, "levels": [-1, 0], "at": 0 } ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `storey` | Floor-to-floor height (default 3.3 m). A lower floor's walls and ceiling stop 0.25 m under the floor above (the slab). |
+| `levelLabel` | Name of floor 0 in the View menu |
+| `voids` | Rectangles of a floor with no floor in them: open to the floor below, which shows through. Nobody walks into one; edge it with glass balustrades (`"type": "glass", "h": 1.1`). |
+| `levels[]` | `{ level, label, walk, voids, obstacles }` for each other floor |
+| `stairs[]` | A flight: its rectangle, the way it goes `down` (`+x`, `-x`, `+z`, `-z`), and the floors it joins (`top`, default 0; `bottom`, default `top - 1`). The rectangle is walkable on both floors, so leave the top end open onto the upper floor and the bottom end onto the lower one. Rails keep everyone from stepping on or off at the sides. |
+| `lifts[]` | An elevator: the car's rectangle `cab`, the side its doors are on (`face`), the door width, the floors it serves, and the floor the car starts at. Each floor gets landing doors 2.4 m high; the car is big enough for a robot and a few people. |
+
+**Who goes where.** People and robots have a floor. A person or robot on another floor is ignored by everyone: forces, planners, metrics, sensors and conversations only consider those at about the same height. On a flight of stairs the height changes along the flight, and the floor changes half way.
+
+- **People** take stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on the stairs).
+- **Robots on wheels cannot take stairs.** Only the humanoid body, or a robot with `"stairs": true` in the scenario, climbs. The others plan on a map where the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors:
+  1. drive to the landing in front of its doors;
+  2. call the car, or open its doors if it is already there;
+  3. drive in;
+  4. send the car to the goal's floor and ride;
+  5. get out and go on.
+
+  Without such an elevator they wait.
+- **Elevators** move at 1.2 m/s. They close their doors first (1.2 s) and take whoever is inside the car with them. The doors open on arrival. Landing doors block the doorway unless the car is at that floor with its doors open.
+
+**Regions and goals on other floors.** Add `"level": -1` to a region (`spawn`, `goal`, `area`, `at`), a robot's `start` or `goal`, or a waypoint (`[x, z, level]`). Without it, they are on floor 0.
+
+**In the view.** View → Floor shows one floor and those below it. Each person and robot is drawn at their height, and the elevator car moves between floors.
+
+**On ROS 2.** `/map` is the occupancy of floor 0. Poses are published in 2D as before, so a robot on another floor appears at its x, y on the same map. Doors and elevators are controlled with `/sim/control`: `door <id> open|close|toggle`, `lift <id> <level>` (call), `lift <id> open|close|toggle`.
+
+> [!NOTE]
+> The INRIA world (World → Place → ★ INRIA) is built this way. Its first floor is traced from the C104 and elevator-area SLAM maps, in their own map frame (`x = map x`, `z = -map y`), so `/map` matches the real map. It has:
+> - offices R1–R7 and toilets with doors;
+> - a lounge with a curved glass wall;
+> - two voids over the entrance hall, edged with glass balustrades;
+> - a staircase in the stairwell and another by the elevator;
+> - an elevator that serves both floors;
+> - a ground floor with reception, a cafeteria, a seminar room and the downstairs hall with the exit.
+>
+> The scenario **INRIA: C104 floor and ground floor** sends a wheeled robot down by elevator and a humanoid up the stairs.
 
 ### Importing a world mesh
 
@@ -1025,7 +1109,7 @@ The key is the file name unless the JSON has a `"key"`.
 | `model` | string | `mixed` | `mixed`, `man`, `woman`, `child`, `elder`, `family`, `xbot` (mannequins) |
 | `startTime` | s | 0 | |
 | `interval` | s | 0 | Stagger between people (`goto`, `flow`) |
-| `spawn`, `goal`, `area`, `exit` | region | | `{x, z, r}` or `{x, z, w, d}` |
+| `spawn`, `goal`, `area`, `exit` | region | | `{x, z, r}` or `{x, z, w, d}`, with `level` for another floor |
 | `at` | `{x, z}` | | Chat circle centre or queue head |
 | `then` | string | `stand` | `goto` only: `stand`, `return`, `loop`, `despawn` |
 | `pause` | [min, max] s | [0, 4] | `wander` only |
@@ -1044,10 +1128,11 @@ The key is the file name unless the JSON has a `"key"`.
 | `type` | string | `delivery` | `delivery`, `service`, `base`, `humanoid`, or `urdf:<name>` |
 | `planner` | string | `dwa_social` | `dwa_social`, `social_force`, `stop_wait`, `naive`, `external` |
 | `task` | string | `goto` | `goto`, `patrol`, `random`, `follow`, `guide`, `idle` |
-| `start` | `{x, z, yaw}` | origin | yaw in degrees; 0 faces +z, 90 faces +x |
-| `goal` | `{x, z}` | | `goto`, `guide` |
+| `start` | `{x, z, yaw, level}` | origin | yaw in degrees; 0 faces +z, 90 faces +x; `level`: its floor (default 0) |
+| `goal` | `{x, z, level}` | | `goto`, `guide` |
+| `stairs` | bool | humanoid: true, others: false | Whether it can take stairs. Robots that cannot use elevators to reach other floors |
 | `then` | string | `stop` | `goto`: `stop`, `return`, `random` |
-| `waypoints` | [[x, z], …] | | `patrol` |
+| `waypoints` | [[x, z], …] or [[x, z, level], …] | | `patrol` |
 | `area` | region | whole map | `random` |
 | `target` | person id | | `follow`, `guide` |
 | `followDist` | m | 1.3 | `follow` |
@@ -1097,6 +1182,8 @@ The key is the file name unless the JSON has a `"key"`.
 | `remove` | `group` or `robot` | Take them out |
 | `interact` | `robot`, `human` (id or `nearest`) or `group`, `initiator`, `dialogue`, `respond`, `accept`, `decline`, ... | Start a conversation (see [Conversations and speech](#conversations-and-speech)) |
 | `say` | `robot`, `human` or `group` (its member nearest the robot), `text` | Say a line, spoken with text to speech |
+| `door` | `door` (its id), `open`: `true`, `false` or `"toggle"` | Open or close a door |
+| `lift` | `lift` (its id), `to` (a level) and/or `open` | Call an elevator to a floor; open or close its doors |
 
 Example: when the robot gets within 1.5 m of anyone, everyone in `talkers` turns into walkers and a note explains why:
 
@@ -1139,14 +1226,14 @@ While a robot is in a conversation, the person it talks with does not count for 
 
 **Batch comparison** runs the current scenario without rendering, once per seed and planner, and reports mean ± standard deviation. Scenarios without a duration run for 60 s.
 
-**Exports**: `Copy trajectories (CSV)` gives `t, kind, id, x, z, yaw, speed` at 10 Hz for every robot and person, in editor coordinates. `Copy metrics (JSON)` and `Copy trials (CSV)` give the tables.
+**Exports**: `Copy trajectories (CSV)` gives `t, kind, id, x, z, yaw, speed, level` at 10 Hz for every robot and person, in editor coordinates (`level`: the floor). `Copy metrics (JSON)` and `Copy trials (CSV)` give the tables.
 
 ## ROS 2
 
 The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy); see [How it fits together](#how-it-fits-together) for the picture. The README has the complete topic table. Briefly:
 
 - **Out**: `/clock`, `/tf` (`map → odom → base frame`), `/tf_static` (URDF joints and sensor frames), a latched `/map` from the world's occupancy, `odom`, every robot's [sensors](#sensors-on-ros-2) (`scan`, `points`, camera images and `camera_info`), `joint_states` for URDF robots, `sim_goal` (for Nav2), people as markers, poses and JSON ground truth, and metrics.
-- **In**: `cmd_vel` (robots on the `external` planner), `goal_pose` (RViz 2D Goal Pose), `plan` (drawn in the view), `/sim/control` (`play`, `pause`, `reset`, `load <key>`, `speed <x>`, `seed <n>`), `/sim/scenario` (scenario JSON) and `/robot_description`.
+- **In**: `cmd_vel` (robots on the `external` planner), `goal_pose` (RViz 2D Goal Pose), `plan` (drawn in the view), `/sim/control` (`play`, `pause`, `reset`, `load <key>`, `speed <x>`, `seed <n>`, `door <id> open|close|toggle`, `lift <id> <level>|open|close`), `/sim/scenario` (scenario JSON) and `/robot_description`.
 - **Speech and conversations**: `audio` and `audio_text` for every robot and every person (`/humans/<id>/...`), in both directions; `/interaction/start`, `/interaction/response` and `/interaction/end` in; `/interaction/state` and `/sim/speech` out. See [Speech and conversation topics](#speech-and-conversation-topics).
 - **Naming**: the first robot uses root topics and frames, so Nav2 and RViz defaults work. Others are prefixed with their id (`/r2/cmd_vel`, `r2/odom`).
 - **Nav2**: `ros2 launch socnav_bridge nav2.launch.py` starts a minimal Nav2 stack plus a goal sender that hands each scenario goal to Nav2.
