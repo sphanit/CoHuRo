@@ -13,7 +13,9 @@ in the rig's rest pose. fit_skeleton.py then moves each character onto the pedes
 gets detailed eyes and textures baked with Cycles (detail_maps): ambient occlusion, the hair's colour on the scalp,
 skin pores, creases and roughness. A spec with "hero": true also gets 2K textures and a subdivided body and clothes.
 A spec can also repaint its textures ("edit", see edit_pixels: cover a printed logo, recolour clothes, tint hair or
-irises) and blend skins ("skin_mix").
+irises), blend skins ("skin_mix") and set MakeHuman's detail sliders ("targets": [{"target": "nose-scale-horiz-incr",
+"value": 0.5}, ...]). With "from" it takes its sliders and assets from a character saved by MPFB (Presets → Human save
+files, human.<name>.json) or by MakeHuman 1.x (.mhm), see saved_character; the spec's own fields override them.
 """
 import json
 import os
@@ -24,6 +26,8 @@ import numpy as np
 
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService
+from bl_ext.user_default.mpfb.services.objectservice import ObjectService
+from bl_ext.user_default.mpfb.services.targetservice import TargetService
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 SPECS, OUT, ONLY = argv[0], argv[1], set(argv[2:])
@@ -206,6 +210,135 @@ def asset(kind, name):
     mhclo = next(f for f in os.listdir(d) if f.endswith(('.mhclo', '.proxy')))
     mats = [f for f in os.listdir(d) if f.endswith('.mhmat')]
     return os.path.join(d, mhclo), os.path.join(d, mats[0]) if mats else None
+
+
+def asset_index(kind):
+    """{uuid: folder} and {name: folder} of the assets of one kind, from their .mhclo files."""
+    by_uuid, by_name = {}, {}
+    root = os.path.join(DATA, kind)
+    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        d = os.path.join(root, folder)
+        for f in os.listdir(d) if os.path.isdir(d) else []:
+            if not f.endswith('.mhclo'):
+                continue
+            by_name[folder.lower()] = folder
+            for line in open(os.path.join(d, f), encoding='utf-8', errors='replace'):
+                key, _, value = line.strip().partition(' ')
+                if key == 'uuid':
+                    by_uuid[value.strip()] = folder
+                elif key == 'name':
+                    by_name.setdefault(value.strip().lower(), folder)
+    return by_uuid, by_name
+
+
+def saved_character(path):
+    """People.json fields (macro, targets, skin, eyes, eyebrows, eyelashes, hair, clothes) of a character saved by MPFB
+    (human.<name>.json) or by MakeHuman 1.x (.mhm). Assets are matched to their folders in MPFB's data by UUID, then
+    by name; what cannot be carried over is reported and left out."""
+    fields, notes, eye_uuid, eye_mat = {'clothes': []}, [], None, None
+    index = {k: asset_index(k) for k in ('eyes', 'eyebrows', 'eyelashes', 'hair', 'clothes')}
+
+    def find(kind, name, uuid=None):
+        by_uuid, by_name = index[kind]
+        folder = by_uuid.get(uuid) or by_name.get(str(name).lower())
+        if not folder:
+            notes.append(f'{kind} "{name}" is not installed in MPFB\'s data; left out')
+        return folder
+
+    if path.lower().endswith('.mhm'):
+        macros = {'Gender': 'gender', 'Age': 'age', 'Muscle': 'muscle', 'Weight': 'weight', 'Height': 'height',
+                  'BodyProportions': 'proportions', 'BreastSize': 'cupsize', 'BreastFirmness': 'firmness'}
+        macro, race, targets = {}, {}, []
+        for line in open(path, encoding='utf-8', errors='replace'):
+            words = line.split()
+            if len(words) < 2:
+                continue
+            kind = words[0]
+            if kind == 'modifier' and len(words) == 3:
+                name = words[1].split('/')[-1]
+                if name in macros:
+                    macro[macros[name]] = float(words[2])
+                elif name in ('African', 'Asian', 'Caucasian'):
+                    race[name.lower()] = float(words[2])
+                else:
+                    targets.append(TargetService.translate_mhm_target_line_to_target_fragment(words[1] + ' ' + words[2]))
+            elif kind in ('eyebrows', 'eyelashes', 'hair', 'clothes'):
+                folder = find(kind, words[1], words[2] if len(words) > 2 else None)
+                if folder and kind == 'clothes':
+                    fields['clothes'].append(folder)
+                elif folder:
+                    fields[kind] = folder
+            elif kind == 'eyes':
+                eye_uuid = words[2] if len(words) > 2 else None
+            elif kind == 'material' and len(words) == 4 and words[3].startswith('eyes/materials/'):
+                if eye_uuid is None or words[2] == eye_uuid:
+                    eye_mat = words[3]
+            elif kind == 'skinMaterial':
+                fields['skin'] = words[1][len('skins/'):] if words[1].startswith('skins/') else words[1]
+            elif kind == 'proxy':
+                notes.append(f'body proxy "{words[1]}" is not used; the detailed body is built')
+        if race:
+            macro['race'] = race
+        fields['macro'], fields['targets'] = macro, targets
+    else:
+        saved = json.load(open(path, encoding='utf-8'))
+        fields['macro'] = saved.get('phenotype', {})
+        fields['targets'] = saved.get('targets', [])
+        if saved.get('skin_mhmat'):
+            fields['skin'] = saved['skin_mhmat']
+        for kind in ('eyebrows', 'eyelashes', 'hair'):
+            if saved.get(kind):
+                folder = find(kind, saved[kind].split('/')[0])
+                if folder:
+                    fields[kind] = folder
+        for c in saved.get('clothes', []):
+            folder = find('clothes', c.split('/')[0])
+            if folder:
+                fields['clothes'].append(folder)
+        if saved.get('eyes'):
+            eye_uuid = next((u for u, f in index['eyes'][0].items() if f == saved['eyes'].split('/')[0]), None)
+            eye_mat = saved.get('alternative_materials', {}).get(eye_uuid)
+        if saved.get('eyes_material_type') == 'PROCEDURAL_EYES':
+            notes.append('procedural eye colours are not carried over; set "eyes" in people.json')
+        if saved.get('proxy'):
+            notes.append(f'body proxy "{saved["proxy"]}" is not used; the detailed body is built')
+    if eye_mat:
+        fields['eyes'] = os.path.splitext(os.path.basename(eye_mat))[0]
+    # skins are given by folder ("young_caucasian_female") when the file is named after it, else by path
+    skin = fields.get('skin')
+    if skin:
+        folder, _, file = skin.partition('/')
+        if file == folder + '.mhmat' or not file and not skin.endswith('.mhmat'):
+            fields['skin'] = folder
+        if not os.path.exists(skin_path(fields['skin'])):
+            notes.append(f'skin "{skin}" is not installed in MPFB\'s data; left out')
+            del fields['skin']
+    rnd = lambda v: round(v, 4) if isinstance(v, float) else v
+    fields['macro'] = {k: ({r: rnd(w) for r, w in v.items()} if isinstance(v, dict) else rnd(v)) for k, v in fields['macro'].items()}
+    fields['targets'] = [{'target': t['target'], 'value': rnd(t['value'])} for t in fields['targets'] if t.get('value')]
+    if not fields['clothes']:
+        del fields['clothes']
+    return fields, notes
+
+
+def skin_path(skin):
+    """A skin's .mhmat: by folder name (skins/<name>/<name>.mhmat), or by its path inside skins/."""
+    return os.path.join(DATA, 'skins', skin) if skin.endswith('.mhmat') else os.path.join(DATA, 'skins', skin, skin + '.mhmat')
+
+
+def resolve(spec):
+    """The spec with the fields of its "from" file filled in (its own fields win; macro is merged slider by slider)."""
+    if not spec.get('from'):
+        return spec
+    path = spec['from'] if os.path.isabs(spec['from']) else os.path.join(os.path.dirname(os.path.abspath(SPECS)), spec['from'])
+    fields, notes = saved_character(path)
+    for n in notes:
+        print(f'NOTE {spec["key"]}: {n}')
+    merged = {**fields, **spec}
+    merged['macro'] = {**fields.get('macro', {}), **spec.get('macro', {})}
+    if 'skin' not in merged and not merged.get('plain'):
+        raise SystemExit(f'{spec["key"]}: no skin in {spec["from"]}; give one with "skin"')
+    return merged
 
 
 def clear():
@@ -428,16 +561,26 @@ def build(spec):
             macro[k] = v
     body = HumanService.create_human(mask_helpers=True, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=True,
                                      scale=0.1, macro_detail_dict=macro)
+    targets = [t for t in spec.get('targets', []) if TargetService.target_full_path(t['target'])]
+    for t in spec.get('targets', []):
+        if t not in targets:
+            print(f'NOTE {spec["key"]}: no target "{t["target"]}" in MPFB; left out')
+    if targets:  # detail sliders, then back on the floor as MPFB does (create_human only accounts for the macros)
+        TargetService.bulk_load_targets(body, targets)
+        bpy.ops.object.select_all(action='DESELECT')
+        body.select_set(True)
+        bpy.context.view_layer.objects.active = body
+        body.location = (0.0, 0.0, abs(ObjectService.get_lowest_point(body)))
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     rig = HumanService.add_builtin_rig(body, 'game_engine', import_weights=True)
     plain = spec.get('plain')
     hero = spec.get('hero', False)  # a showcase character: larger textures, smoother meshes
     big, small, fine = (2048, 2048, 512) if hero else (1024, 1024, 512)
-    skin_mat = lambda name: os.path.join(DATA, 'skins', name, name + '.mhmat')
-    want = {body.name: ('body', None, 0, 0.45) if plain else ('skin', skin_mat(spec['skin']), big, 0.55)}
+    want = {body.name: ('body', None, 0, 0.45) if plain else ('skin', skin_path(spec['skin']), big, 0.55)}
     kinds = {body.name: 'Body'}
     edits = {k: dict(v) for k, v in spec.get('edit', {}).items()}
     if spec.get('skin_mix'):  # blend in other skins (same layout): a skin tone between the stock ones
-        edits.setdefault('skin', {})['mix'] = [(mhmat(skin_mat(n))['diffuse'], w) for n, w in spec['skin_mix']]
+        edits.setdefault('skin', {})['mix'] = [(mhmat(skin_path(n))['diffuse'], w) for n, w in spec['skin_mix']]
     eyes, iris = EYE_COLOURS.get(spec.get('eyes', 'brown'), (spec.get('eyes', 'brown'), None))
     edits['high-poly'] = {'tint': SCLERA, **({'tint_colour': iris} if iris else {}), **edits.get('high-poly', {})}
     parts = [] if plain else [
@@ -507,4 +650,4 @@ def build(spec):
 
 for spec in json.load(open(SPECS)):
     if not ONLY or spec['key'] in ONLY:
-        build(spec)
+        build(resolve(spec))

@@ -1,4 +1,4 @@
-import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_TASKS, registerRobotType, registerHumanModel,
+import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_TASKS, registerRobotType,
   parseDialogue, dialogueText, RESPONSES, PHASES } from './sim.js';
 import { Voice } from './voice.js';
 import { Speech } from './speech.js';
@@ -363,7 +363,7 @@ function panePeople() {
     b.append(row('Robot awareness', slider(g, 'awareness', { def: 0.7 })));
     b.append(row('On their phone', slider(g, 'distracted', { def: 0 })));
     if (g.task !== 'sit') b.append(row('Carrying boxes', slider(g, 'carry', { def: 0 })), row('Walking frames', slider(g, 'walker', { def: 0 })));
-    b.append(row('Appearance', sel(g, 'model', { mixed: 'Mixed', man: 'Men', woman: 'Women', child: 'Children', elder: 'Older people', family: 'Families (an adult with children)', xbot: 'Mannequins', ...Object.fromEntries(R.extraModels.map(m => [m.key, m.label])) })));
+    b.append(row('Appearance', sel(g, 'model', { mixed: 'Mixed', man: 'Men', woman: 'Women', child: 'Children', elder: 'Older people', family: 'Families (an adult with children)', xbot: 'Mannequins' })));
     b.append(row('Starts at (s)', num(g, 'startTime', { step: 0.5, min: 0 })));
     if (g.task === 'flow' || g.task === 'goto') b.append(row('Stagger (s)', num(g, 'interval', { step: 0.5, min: 0, ph: '0' })));
     if (g.task === 'goto') b.append(row('On arrival', sel(g, 'then', { stand: 'Stand still', return: 'Walk back and forth', loop: 'Respawn and repeat', despawn: 'Disappear' })));
@@ -948,12 +948,11 @@ function dropdown(btn, items) {
   el.style.zIndex = ++zTop + 10;
   btn.setAttribute('aria-expanded', 'true'); btn.classList.add('active'); openDrop = { btn, el };
 }
-const hostedPage = () => /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
 function fileItems() {
   return [
     { label: 'New empty scenario', run: () => loadPreset('sandbox') },
     { label: 'Open scenario file…', run: () => pickFiles(false, openScenarioFile, '.json,application/json') },
-    { label: hostedPage() ? 'Copy scenario JSON' : 'Save scenario file', kbd: 'Ctrl S', run: saveScenario },
+    { label: 'Save scenario file', kbd: 'Ctrl S', run: saveScenario },
     '-',
     { label: 'Import URDF robot (folder)…', run: () => pickFiles(true, onUrdfFiles) },
     { label: 'Import URDF robot (files)…', run: () => pickFiles(false, onUrdfFiles, '.urdf,.xacro,.stl,.dae,.obj,.glb,.gltf,.png,.jpg,.jpeg') },
@@ -1091,7 +1090,6 @@ async function openScenarioFile(files) {
 }
 function saveScenario() {
   const text = JSON.stringify(scenario, null, 2);
-  if (hostedPage()) { copyText(text); return; }
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: (scenario.name || 'scenario').toLowerCase().replace(/[^a-z0-9]+/g, '_') + '.json' });
   document.body.append(a); a.click(); a.remove();
   toast('Scenario saved to your downloads. Put it in web/scenarios/ and list it in scenarios/index.json to add it to the library.', 7000);
@@ -1130,7 +1128,7 @@ async function paneDocs() {
     const toc = h('nav', { class: 'doc-toc' }, [...main.querySelectorAll('h2')].map(h2 => h('a', { href: '#' + h2.id, onclick: e => { e.preventDefault(); p.querySelector('#' + CSS.escape(h2.id))?.scrollIntoView({ behavior: 'smooth' }); } }, h2.textContent)));
     const body = h('article', { class: 'doc' }); body.innerHTML = main.innerHTML;
     body.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); p.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); }));
-    p.replaceChildren(toc, body, hostedPage() ? null : h('p', { class: 'sub', style: 'padding:0 24px 16px' }, h('a', { href: 'docs.html', target: '_blank', style: 'color:var(--accent)' }, 'Open the documentation in its own tab')));
+    p.replaceChildren(toc, body, h('p', { class: 'sub', style: 'padding:0 24px 16px' }, h('a', { href: 'docs.html', target: '_blank', style: 'color:var(--accent)' }, 'Open the documentation in its own tab')));
     p.style.padding = '0'; docsLoaded = true;
   } catch (e) { p.replaceChildren(h('p', { class: 'sub' }, 'The documentation file (docs.html) could not be loaded: ' + e.message)); }
 }
@@ -1184,7 +1182,7 @@ const ros = new RosLink({
   interaction: m => talkCommand(m.cmd, m.data, 'ros'),
 });
 const speech = new Speech({ voice, ros, voiceInfo: a => R.voiceInfo(a), warn: msg => toast(msg, 7000), onEvent: announceTalk,
-  pageTTS: !hostedPage() && /^https?:$/.test(location.protocol) });
+  pageTTS: /^https?:$/.test(location.protocol) });
 const ROS_URL_KEY = 'sns-ros-url';
 function rosNaming(id, idx) {
   const info = ros.info?.robots?.[id];
@@ -1197,10 +1195,9 @@ function paneRos() {
   let saved = ''; try { saved = localStorage.getItem(ROS_URL_KEY) || ''; } catch {}
   const url = h('input', { class: 'f', id: 'rosUrl', value: ros.url || saved || 'ws://localhost:9095', spellcheck: 'false', style: 'font:12.5px var(--font-data)' });
   const st = { off: ['Not connected', 'end'], connecting: ['Connecting…', 'pause'], connected: ['Connected', 'run'], closed: ['Disconnected', 'end'], error: ['Not connected', 'end'] }[ros.state];
-  const hosted = /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
   p.append(...[
     h('h3', {}, 'ROS 2 bridge'),
-    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, a simulated 360° lidar and people markers to ROS 2, and takes /cmd_vel and goals back. Run the socnav_bridge node from the download, then connect.'),
+    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, a simulated 360° lidar and people markers to ROS 2, and takes /cmd_vel and goals back. Start the bridge (ros2 launch socnav_bridge sim.launch.py), then connect.'),
     row('Bridge URL', url),
     h('div', { class: 'btns', style: 'align-items:center' },
       ros.connected || ros.state === 'connecting'
@@ -1209,7 +1206,6 @@ function paneRos() {
       h('span', { class: 'chip ' + st[1] }, st[0]),
       ros.connected ? h('span', { class: 'sub', style: 'font:11.5px var(--font-data)' }, `↑${ros.tx} ↓${ros.rx}`) : null),
     ros.error ? h('p', { class: 'note', style: 'border-color:var(--bad)' }, ros.error) : null,
-    hosted && !ros.connected ? h('p', { class: 'note' }, 'When this page is opened from claude.ai the browser blocks connections to your machine. Run the downloaded package locally (python3 serve.py, or the ROS 2 launch file) and connect from there.') : null,
     h('h3', {}, 'Topics for this scenario'),
     ...sim.robots.map((r, i) => {
       const n = rosNaming(r.id, i), ext = r.planner === 'external';
@@ -1261,7 +1257,6 @@ async function boot() {
   speech.probe();
   $('#loadMsg').textContent = 'Loading people…';
   await R.loadHumans(f => { $('#loadBar').style.width = (f * 70) + '%'; });
-  for (const m of R.extraModels) registerHumanModel(m.key);
   $('#loadMsg').textContent = 'Loading robots and scenarios…'; $('#loadBar').style.width = '78%';
   await loadLibraries();
   $('#loadMsg').textContent = 'Lighting the scene…'; $('#loadBar').style.width = '88%';

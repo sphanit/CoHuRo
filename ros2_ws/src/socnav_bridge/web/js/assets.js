@@ -1,15 +1,11 @@
 // Asset loading shared by the renderer, URDF robots and world meshes.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// Binary assets ship base64-encoded as .txt (a type the artifact host serves); decode them here.
+// Fetch a binary asset (GLB, HDR, mesh) as an ArrayBuffer.
 export async function fetchBin(url) {
-  // local copies ship the raw file; the hosted artifact ships a base64 .txt next to it
-  try { const raw = await fetch(url); if (raw.ok && !/text\/html/.test(raw.headers.get('content-type') || '')) return await raw.arrayBuffer(); } catch {}
-  const r = await fetch(url + '.txt');
+  const r = await fetch(url);
   if (!r.ok) throw new Error('Could not load ' + url + ' (HTTP ' + r.status + ')');
-  const bin = atob((await r.text()).trim()), u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return u.buffer;
+  return r.arrayBuffer();
 }
 // Parse a GLB without network access. Embedded images go through <img> + blob: URLs instead of fetch().
 export async function parseGLB(buf) {

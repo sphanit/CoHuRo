@@ -5,9 +5,11 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 Full user guide: [DOCUMENTATION.md](DOCUMENTATION.md) (also in the app under Help → Documentation). Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
 
 ```
-socnav_sim/
+HRI_Sim/
 ├── DOCUMENTATION.md                 features, scenario/world/robot formats, extending the code
+├── THIRD_PARTY_NOTICES.md           licences of the bundled third-party code and assets
 ├── serve.py                         run the simulator without ROS
+├── tools/                           Piper setup, character and animation builders, docs builder, animation check
 └── ros2_ws/src/socnav_bridge/       ROS 2 package (ament_python)
     ├── socnav_bridge/bridge_node.py     WebSocket <-> ROS 2 bridge; also serves the page
     ├── socnav_bridge/tts.py             text to speech for scripted dialogue (piper, espeak-ng, espeak, pico2wave, festival)
@@ -27,7 +29,7 @@ socnav_sim/
 ## 1. Run the simulator on its own (no ROS)
 
 ```bash
-cd socnav_sim
+cd HRI_Sim
 python3 serve.py            # opens http://localhost:8080
 ```
 
@@ -40,7 +42,7 @@ Scripted dialogue is spoken with a text-to-speech engine when one is installed, 
 Tested target: Ubuntu 22.04 + ROS 2 Humble, or Ubuntu 24.04 + ROS 2 Jazzy.
 
 ```bash
-cd socnav_sim/ros2_ws
+cd HRI_Sim/ros2_ws
 sudo apt install ros-$ROS_DISTRO-navigation2     # only needed for nav2.launch.py; the bridge itself needs nothing extra
 rosdep install --from-paths src --ignore-src -y                     # optional, installs the rest
 colcon build --symlink-install
@@ -123,7 +125,7 @@ ros2 topic pub --once /sim/scenario std_msgs/msg/String "{data: '$(cat my_scenar
 ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
 ```
 
-Conversations from ROS (in the `talk_ros` scenario; the Talk window in the page shows the transcript):
+Conversations from ROS (in the `talk_ros` scenario; the Talk window in the page shows the transcript). `python3 tools/ros/talk_test.py` runs a whole conversation between `visitors-6` and `r1` and checks each step; by hand:
 
 ```bash
 ros2 launch socnav_bridge sim.launch.py scenario:=talk_ros
@@ -172,7 +174,7 @@ To run the page on another machine, open `http://<bridge-host>:8080`. It connect
 ## Troubleshooting
 
 - **"Cannot reach ws://localhost:9095"**: the bridge log should say `Waiting for the simulator on ws://localhost:9095 (listening on ...)`. Each connection attempt is logged: `Simulator page connected`, or `Rejected a connection ... ` with the reason. Opening `http://localhost:9095` in a browser should show a short text message from the bridge; if it doesn't load, something else is using the port or blocking it. Run `ss -ltnp | grep 9095` to see which process owns it.
-- **Page stays on "Not connected"**: check that the bridge is running and the URL in the ROS 2 window matches `ws_port`. A page opened from claude.ai cannot reach your machine, so use the local copy.
+- **Page stays on "Not connected"**: check that the bridge is running and the URL in the ROS 2 window matches `ws_port`.
 - **Robot ignores Nav2**: its planner must be "External (ROS 2 cmd_vel)". Run `ros2 topic echo /cmd_vel` to confirm Nav2 publishes.
 - **Map not shown in RViz**: the Map display's durability must be *Transient Local* (preset in `socnav.rviz`).
 - **`Address already in use`**: another process holds the port. Pass `http_port:=8081 ws_port:=9096`.
