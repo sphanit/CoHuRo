@@ -23,6 +23,8 @@ import subprocess
 import sys
 import urllib.request
 
+# BASE: the voice repository (a fixed release). SETS: the voices of each --set, by role; the simulator gives robots a
+# robot voice and people a female or male one. PIPER_VERSION: the piper-tts release installed into the venv.
 BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/'
 SETS = {
     'standard': {
@@ -36,14 +38,17 @@ PIPER_VERSION = '1.8.0'
 
 
 def home_dir(arg):
+    """Install folder: --home, else $SOCNAV_PIPER_HOME, else ~/.local/share/socnav_sim/piper (where tts.py looks)."""
     return os.path.abspath(os.path.expanduser(arg or os.environ.get('SOCNAV_PIPER_HOME') or '~/.local/share/socnav_sim/piper'))
 
 
 def venv_python(home):
+    """The Python of Piper's virtual environment."""
     return os.path.join(home, 'venv', 'bin', 'python')
 
 
 def install_piper(home):
+    """Create the virtual environment and pip-install piper-tts into it, unless the right version is already there."""
     py = venv_python(home)
     if not os.path.isfile(py):
         print('Creating the virtual environment', os.path.join(home, 'venv'))
@@ -58,6 +63,9 @@ def install_piper(home):
 
 
 def fetch(url, path, size=None, md5=None):
+    """Download url to path (skipped when a file of the right size is there), showing progress for large files and
+    checking the MD5 when given. Writes to <path>.part first, so an interrupted download never looks complete.
+    Returns True when it downloaded."""
     if os.path.isfile(path) and (size is None or os.path.getsize(path) == size):
         return False
     tmp = path + '.part'
@@ -90,6 +98,8 @@ def main():
     os.makedirs(vdir, exist_ok=True)
     install_piper(home)
 
+    # The repository's catalogue lists every voice's files with their sizes and checksums. voices.json in the install
+    # folder records which voices are female, male and robot; new voices are added to it, existing ones kept.
     catalogue = json.loads(urllib.request.urlopen(BASE + 'voices.json', timeout=60).read())
     mpath = os.path.join(home, 'voices.json')
     manifest = json.load(open(mpath)) if os.path.isfile(mpath) else {}

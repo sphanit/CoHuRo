@@ -39,6 +39,7 @@ RENAME = {'Root': 'root', 'head': 'Head'}
 # ---------- glb i/o
 def load(path):
     d = open(path, 'rb').read()
+    """Read a GLB: (glTF JSON, binary chunk as a bytearray)."""
     n = struct.unpack('<I', d[12:16])[0]
     j = json.loads(d[20:20 + n])
     o = 20 + n
@@ -67,6 +68,7 @@ def compact(j, binary):
 
 
 def save(path, j, binary):
+    """Write a GLB (unused buffer views dropped first)."""
     binary = compact(j, binary)
     while len(binary) % 4:
         binary.append(0)
@@ -77,10 +79,12 @@ def save(path, j, binary):
     open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + len(body)) + body)
 
 
+# glTF accessor component types and the number of components per element.
 COMP = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 
+# The data of accessor ai as a float64 (count, components) array (normalised integers scaled to 0-1).
 def read(j, binary, ai):
     a = j['accessors'][ai]
     v = j['bufferViews'][a['bufferView']]
@@ -112,6 +116,7 @@ def write(j, binary, ai, arr):
 
 # ---------- math
 def qmat(q):
+    """Rotation matrix of quaternion q = (x, y, z, w)."""
     x, y, z, w = q
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
@@ -119,6 +124,7 @@ def qmat(q):
 
 
 def matq(m):
+    """Unit quaternion (x, y, z, w) of rotation matrix m."""
     t = np.trace(m)
     if t > 0:
         s = np.sqrt(t + 1) * 2
@@ -135,6 +141,7 @@ def matq(m):
     return q / np.linalg.norm(q)
 
 
+# Local 4x4 transform of a glTF node (translation, rotation, scale).
 def trs(node):
     m = np.eye(4)
     m[:3, :3] = qmat(node.get('rotation', [0, 0, 0, 1])) * np.array(node.get('scale', [1, 1, 1]))
@@ -156,6 +163,7 @@ def swing(a, b):
 
 
 def world(nodes, parents):
+    """World 4x4 transform of every node, from its parents' (memoised)."""
     W = {}
 
     def get(i):
@@ -168,6 +176,7 @@ def world(nodes, parents):
 
 
 def main(src, lib, dst):
+    """Fit the character in src onto the skeleton in lib and write it to dst (see the module docstring for the steps)."""
     j, binary = load(src)
     lj, _ = load(lib)
     nodes = j['nodes']

@@ -29,6 +29,7 @@ D = math.pi / 180
 
 # ---------------- small math
 def rot(axis, deg):
+    """Rotation matrix of deg degrees about axis (Rodrigues' formula)."""
     x, y, z = np.asarray(axis, float) / np.linalg.norm(axis)
     c, s = math.cos(deg * D), math.sin(deg * D)
     C = 1 - c
@@ -47,6 +48,7 @@ def ypr(yaw=0.0, pitch=0.0, roll=0.0):
 
 
 def qmat(q):
+    """Rotation matrix of quaternion q = (x, y, z, w)."""
     x, y, z, w = q
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
@@ -54,6 +56,7 @@ def qmat(q):
 
 
 def matq(m):
+    """Unit quaternion (x, y, z, w) of rotation matrix m."""
     t = np.trace(m)
     if t > 0:
         s = math.sqrt(t + 1) * 2
@@ -77,6 +80,7 @@ def frame(a, h):
 
 
 def wrap(p):
+    """Wrap a phase into [0, 1)."""
     return p - math.floor(p)
 
 
@@ -87,12 +91,14 @@ def bump(p, c, w):
 
 
 def smooth(t):
+    """Smoothstep: 0 below 0, 1 above 1, an S-curve in between."""
     t = min(1.0, max(0.0, t))
     return t * t * (3 - 2 * t)
 
 
 # ---------------- skeleton
 def load_glb(path):
+    """Read a GLB: (glTF JSON, binary chunk)."""
     d = open(path, 'rb').read()
     n = struct.unpack('<I', d[12:16])[0]
     j = json.loads(d[20:20 + n])
@@ -101,6 +107,8 @@ def load_glb(path):
     return j, d[o + 8:o + 8 + bn]
 
 
+# The animation library's skeleton at rest: world rotations R0 and positions P0 of every bone, local rest rotations,
+# the idle clip's finger curl (kept in the new clips), and leg measurements for the foot IK.
 class Skeleton:
     def __init__(self, path):
         j, b = load_glb(path)
@@ -137,6 +145,7 @@ class Skeleton:
 
 
 def slerp(a, b, t):
+    """Spherical interpolation between unit quaternions a and b (normalised lerp when they are nearly equal)."""
     if np.dot(a, b) < 0:
         b = -b
     d = min(1.0, float(np.dot(a, b)))
@@ -365,6 +374,7 @@ FPS = 30
 
 
 def main(skel_path, out_path):
+    """Sample every clip in CLIPS at FPS on the skeleton and write them, without a mesh, to out_path."""
     sk = Skeleton(skel_path)
     out_bin, views, accs, anims = bytearray(), [], [], []
 

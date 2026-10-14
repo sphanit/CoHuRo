@@ -13,6 +13,7 @@ import sys
 import threading
 import webbrowser
 
+# HERE: the socnav_sim folder. ROOT: the simulator page (the ROS package's web folder, served here without ROS).
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'ros2_ws', 'src', 'socnav_bridge', 'web')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
@@ -29,9 +30,11 @@ def load_tts():
         return None
 
 
+# /tts answers come from the same module the ROS bridge uses, so voices sound the same with and without ROS.
 TTS = load_tts()
 
 
+# Second server on the IPv6 loopback (::1), next to the IPv4 one.
 class IPv6Server(http.server.ThreadingHTTPServer):
     address_family = socket.AF_INET6
 
@@ -45,6 +48,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
+    # Never cache, so edits to the page show up on a plain reload.
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()

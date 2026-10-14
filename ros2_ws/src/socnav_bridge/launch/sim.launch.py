@@ -18,6 +18,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     share = get_package_share_directory('socnav_bridge')
     a = LaunchConfiguration
+    # The page opens the scenario named in the URL hash, e.g. http://localhost:8080/#ros_nav2.
     url = ['http://localhost:', a('http_port'), '/#', a('scenario')]
     return LaunchDescription([
         DeclareLaunchArgument('ws_port', default_value='9095', description='WebSocket port the page connects to'),
@@ -51,5 +52,6 @@ def generate_launch_description():
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(PythonExpression(["'", a('controller'), "' == 'reactive'"]))),
         LogInfo(msg=['Simulator page: ', *url]),
+        # Wait two seconds so the bridge's web server is up before the browser opens the page.
         TimerAction(period=2.0, actions=[ExecuteProcess(cmd=['xdg-open', url], output='log', condition=IfCondition(a('open_browser')))]),
     ])

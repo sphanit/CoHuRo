@@ -19,6 +19,8 @@ from launch_ros.actions import Node
 
 
 def nav2_nodes(context):
+    # Planner plugin names changed from "pkg/Class" to "pkg::Class" after Humble. The params file uses the old form;
+    # on newer distros a copy with the new form is written to a temporary file and used instead.
     src = LaunchConfiguration('params_file').perform(context)
     text = open(src).read()
     distro = os.environ.get('ROS_DISTRO', 'humble').lower()
@@ -33,6 +35,7 @@ def nav2_nodes(context):
         Node(package='nav2_planner', executable='planner_server', name='planner_server', **common),
         Node(package='nav2_behaviors', executable='behavior_server', name='behavior_server', **common),
         Node(package='nav2_bt_navigator', executable='bt_navigator', name='bt_navigator', **common),
+        # Brings the four Nav2 servers above up in order (node_names in nav2_params.yaml).
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager', name='lifecycle_manager_navigation', **common),
     ]
 

@@ -1,3 +1,16 @@
+// The page: wires the simulation (sim.js), the 3D view (render.js), the editor windows, speech (speech.js, voice.js)
+// and the ROS 2 bridge (ros.js) together.
+//
+// How it fits together:
+//   - `scenario` is the editable scenario (plain JSON). Every edit calls changed(), which rebuilds `sim`, a fresh
+//     Sim from t = 0 with the same seed, so a run is always the scenario as shown in the editors.
+//   - loop() runs once per animation frame: advance() steps the simulation at a fixed DT (as many steps as the
+//     speed setting asks for), then the renderer draws it, interpolated between the last two steps.
+//   - Every editor (World, People, Robots, Script, Talk, Results, ROS 2, Help) is a floating window whose content is
+//     rebuilt from `scenario` by its pane function (paneWorld, panePeople, ...).
+//   - Clicking the floor either selects a robot or person, or applies the active tool (place a region, an
+//     obstacle, a robot, waypoints...).
+// Entry point: boot(), at the bottom of the file.
 import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_TASKS, registerRobotType, registerHumanModel,
   parseDialogue, dialogueText, RESPONSES, PHASES } from './sim.js';
 import { Voice } from './voice.js';
@@ -11,6 +24,9 @@ import { RosLink } from './ros.js';
 
 // ---------- tiny DOM helpers ----------
 const $ = s => document.querySelector(s);
+// Create a DOM element. props: attributes, plus 'class', 'style' (CSS text), 'value' and on<event> handlers.
+// kids: elements or text, nested arrays allowed; null and false are skipped. Example:
+//   h('button', { class: 'btn', onclick: go }, 'Start')
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -24,10 +40,12 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat(3)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
+// A labelled form row; several controls share the right-hand column.
 const row = (label, ...ctrl) => h('div', { class: 'row' }, h('label', {}, label), ctrl.length > 1 ? h('div', { class: 'row2' }, ...ctrl) : ctrl[0]);
 const clone = o => JSON.parse(JSON.stringify(o));
 const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? '–' : v.toFixed(d);
 const typeLabel = t => ROBOT_TYPES[t]?.label || (String(t).startsWith('urdf:') ? t.slice(5) + ' (URDF, not loaded)' : t);
+// Colours of the people groups in the People window.
 const COLORS = ['#3ad1c4', '#ff9f43', '#a78bfa', '#f472b6', '#facc15', '#60a5fa', '#4ade80', '#fb7185'];
 
 const ICON_PLAY = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>';
@@ -36,16 +54,23 @@ const ICON_SOUND = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 const ICON_MUTE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor"/><path d="M11 6l3.5 4M14.5 6L11 10"/></svg>';
 
 // ---------- state ----------
+// scenario: the scenario being edited; presetKey: the library key it came from (null once edited from a file or
+// JSON); sim: the running Sim; R: the Renderer. running / speed: play state; acc: simulation time owed to the fixed
+// step loop; tool: the active click-on-the-floor tool; envKey: the environment the 3D world was last built for;
+// results: finished trials for the Results window; loggedEnd: the current trial's end has been recorded.
+// selectedGroup / selectedRobotSpec: the group or robot open in its editor (its regions are drawn on the floor).
 let scenario = null, presetKey = null, sim = null, R = null;
 let running = false, speed = 1, acc = 0, tool = null, envKey = '', rebuildTimer = 0, results = [], loggedEnd = false;
 let selectedGroup = null, selectedRobotSpec = null;
 const voice = new Voice();  // speech through the speakers
 let talkDirty = true;        // the Talk window needs refreshing
 
+// A short message at the bottom of the screen.
 function toast(text, ms = 4500) {
   const t = h('div', { class: 'toast' }, text); $('#toasts').append(t);
   setTimeout(() => t.remove(), ms);
 }
+// Play or pause (an ended trial cannot run until it is restarted).
 function setRunning(on) {
   running = on && !(sim && sim.ended);
   $('#playBtn').innerHTML = running ? ICON_PAUSE : ICON_PLAY;
@@ -59,6 +84,7 @@ function updateStatus() {
 }
 
 // ---------- scenario lifecycle ----------
+// Load a scenario from the library (SCENARIOS) by key, replacing the whole setup, and start it.
 async function loadPreset(key) {
   const p = SCENARIOS.find(s => s.key === key) || SCENARIOS[0];
   presetKey = p.key;
@@ -70,6 +96,8 @@ async function loadPreset(key) {
   setRunning(true);
 }
 
+// Start the scenario again from t = 0: load its world mesh if any, rebuild the 3D world when the environment
+// changed (or when forced), then create a new Sim and give it to the renderer. Keeps the play state.
 async function rebuild(force) {
   const wasRunning = running;
   const ek = JSON.stringify(scenario.env);
@@ -89,12 +117,15 @@ async function rebuild(force) {
   updateRegions();
   setRunning(wasRunning);
 }
+// Call after any edit: rebuilds after a short pause (so typing in a field doesn't rebuild on every key).
+// structural: the edit changes what the editors show (e.g. a new group), so the windows are redrawn too.
 function changed(structural) {
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(async () => { await rebuild(false); if (structural) renderPanes(); }, 220);
 }
 
 // ---------- region overlays for the item being edited ----------
+// Draw the spawn, goal, area and waypoint regions of the group or robot being edited, plus waypoints being drawn.
 function updateRegions() {
   const list = [];
   const g = scenario.humans.find(x => x.id === selectedGroup);
@@ -117,6 +148,8 @@ function updateRegions() {
 }
 
 // ---------- tools (click on the floor) ----------
+// Make t the active tool (null = none) and show its hint. Tools: region, pose, waypoints, obstacle, erase,
+// addRobot, addGroup; each is applied by applyTool when the floor is clicked.
 function setTool(t, hint) {
   tool = t;
   const el = $('#hint');
@@ -125,6 +158,7 @@ function setTool(t, hint) {
   else R.setGhost(null);
   updateRegions();
 }
+// Before the first obstacle edit, copy the preset's furniture into the scenario, so it can be edited one by one.
 function materializeObstacles() {
   if (scenario.env.props === false) return;
   const e = buildEnv(scenario.env);
@@ -135,6 +169,7 @@ function materializeObstacles() {
   });
   scenario.env.props = false;
 }
+// A click on the floor at p = {x, z} with the active tool.
 function applyTool(p) {
   const t = tool; if (!t) return;
   const x = +p.x.toFixed(2), z = +p.z.toFixed(2);
@@ -175,6 +210,7 @@ function applyTool(p) {
     selectedGroup = id; setTool(null); changed(true); return;
   }
 }
+// Enter, Esc or a double click: store the drawn waypoints and switch the group or robot to its patrol task.
 function finishWaypoints() {
   if (tool?.kind !== 'waypoints') return;
   const t = tool;
@@ -184,6 +220,10 @@ function finishWaypoints() {
 const uniqueId = (p, ids) => { let i = 1; while (ids.includes(p + i)) i++; return p + i; };
 
 // ---------- bound controls ----------
+// Form controls bound to a field of a scenario object: editing the control writes obj[key] and calls changed().
+//   num     number input (o.idx edits one element of an array field, e.g. speed[0]; empty deletes the field)
+//   sel     dropdown from an { value: label } object
+//   slider  range input with its value shown beside it
 let uid = 0;
 function num(obj, key, o = {}) {
   const id = o.id || 'n' + (uid++);
@@ -210,6 +250,8 @@ function slider(obj, key, o = {}) {
     oninput: e => { obj[key] = +e.target.value; out.textContent = fmt(+e.target.value, o.d ?? 2); changed(false); } });
   return h('div', { style: 'display:flex;gap:8px;align-items:center' }, r, out);
 }
+// Editor row for a region or pose (spawn, goal, start...): its fields, a Pick button that places it with a click
+// on the floor, and × to clear it when optional.
 function regionRow(label, obj, key, color, o = {}) {
   const reg = obj[key];
   const pick = h('button', { class: 'btn sm', onclick: () => { if (o.kind === 'pose') setTool({ kind: 'pose', obj, key }, `Click the floor to set ${label.toLowerCase()}`); else setTool({ kind: 'region', obj, key, defR: o.defR }, `Click the floor to place ${label.toLowerCase()}`); } }, 'Pick');
@@ -263,6 +305,7 @@ function talkSettings(o, kind) {
 }
 
 // ---------- panes ----------
+// Redraw every editor window from the scenario.
 function renderPanes() { paneWorld(); panePeople(); paneRobots(); paneScript(); paneResults(); paneRos(); paneTalk(); if (isOpen('library')) paneLibrary(); }
 
 // The World window holds the whole scenario setup: run settings, environment, obstacles and the library.
@@ -293,6 +336,7 @@ function paneLibrary() {
     }));
 }
 
+// Switch to a built-in place, or to a world from worlds/index.json ('world:<key>').
 function setPlace(v) {
   const env = scenario.env;
   if (v.startsWith('world:')) { const w = WORLDS.find(x => 'world:' + x.key === v); scenario.env = clone(w.env); }
@@ -303,6 +347,7 @@ function lightingOptions(env) {
   if (env.preset !== 'custom') return (ENV_PRESETS[env.preset] || ENV_PRESETS.plaza).lighting;
   return (sim?.env || buildEnv(env)).outdoor ? ['day', 'sunset', 'overcast', 'night'] : ['bright', 'warm', 'dim'];
 }
+// The World window: scenario settings, place, lighting, place-specific sizes, floor, and the obstacle palette.
 function paneWorld() {
   const p = $('[data-pane="world"]'); p.replaceChildren();
   const env = scenario.env;
@@ -344,6 +389,7 @@ function paneWorld() {
 
 function groupMeta(g) { return `${HUMAN_TASKS[g.task]?.split(' (')[0] || g.task} · ${g.count} ${g.count === 1 ? 'person' : 'people'}`; }
 
+// The People window: one card per group, showing only the settings that apply to its task.
 function panePeople() {
   const p = $('[data-pane="people"]'); p.replaceChildren();
   p.append(h('div', { class: 'btns' },
@@ -422,10 +468,12 @@ function customWorldEditor(env) {
   return out;
 }
 
+// Make a loaded URDF model available as robot type 'urdf:<name>'.
 function registerUrdfType(rec) {
   registerRobotType('urdf:' + rec.name, { label: rec.label || rec.name + ' (URDF)', r: rec.meta?.radius ?? 0.3, vmax: rec.maxSpeed ?? 0.8, urdf: rec.name });
 }
 const SOURCE = { manifest: ['Bundled', 'run'], import: ['Imported', 'pause'], ros: ['From ROS', 'run'] };
+// The list of robot bodies (built in and URDF) under the Robots window, with the URDF import buttons.
 function robotBodies() {
   const out = [h('h3', {}, 'Robot bodies')];
   const builtIn = Object.entries(ROBOT_TYPES).filter(([k]) => !k.startsWith('urdf:'));
@@ -447,6 +495,7 @@ function robotBodies() {
   return out;
 }
 
+// The Robots window: one card per robot (body, planner, task, limits, social settings, start / goal).
 function paneRobots() {
   const p = $('[data-pane="robots"]'); p.replaceChildren();
   p.append(h('div', { class: 'btns' }, h('button', { class: 'btn accent', onclick: () => setTool({ kind: 'addRobot' }, 'Click the floor to place a new robot') }, '+ Add robot')));
@@ -479,9 +528,11 @@ function paneRobots() {
   p.append(...robotBodies().filter(Boolean));
 }
 
+// Script event triggers and actions offered in the Script window (see Sim._events and Sim._apply in sim.js).
 const TRIGGERS = { t: 'At time (s)', near: 'When robot is near a point', humanWithin: 'When a person is within (m) of robot', reached: 'When robot reaches its goal' };
 const ACTIONS = { note: 'Show a note', pause: 'Pause the simulation', end: 'End the trial', setGoal: 'Send robot/group to a point', setSpeed: 'Change speed', setTask: 'Change group task', remove: 'Remove robot/group',
   interact: 'Start a conversation', say: 'Say a line (spoken)' };
+// One-line description of a script event, for the timeline.
 function eventText(e) {
   const trig = e.t != null ? `t=${e.t}s` : e.when?.near ? `${e.when.robot || 'robot'} near (${e.when.near.x}, ${e.when.near.z})` : e.when?.humanWithin != null ? `person within ${e.when.humanWithin} m of ${e.when.robot || 'robot'}` : e.when?.reached ? `${e.when.robot || 'robot'} reaches goal` : '?';
   const tgt = e.do === 'interact' ? `${e.robot || 'nearest robot'} ↔ ${e.human || (e.group ? 'someone in ' + e.group : 'nearest person')}${e.initiator === 'human' ? ' (person starts)' : ''}` : e.robot || e.group || e.human || '';
@@ -489,11 +540,13 @@ function eventText(e) {
     : e.do === 'interact' && e.dialogue ? `${parseDialogue(e.dialogue)?.length || 0} lines` : '';
   return `${trig} → ${e.do} ${tgt} ${extra}`;
 }
+// The Script window: the event timeline, a form to add an event, and the whole scenario as editable JSON.
 function paneScript() {
   const p = $('[data-pane="script"]'); p.replaceChildren();
   p.append(h('h3', {}, 'Timeline and triggers'));
   if (!scenario.events.length) p.append(h('p', { class: 'sub' }, 'No scripted events. Add one below, or edit the JSON directly.'));
   scenario.events.forEach((e, i) => p.append(h('div', { class: 'ev' }, h('span', { title: eventText(e) }, eventText(e)), h('button', { class: 'btn sm danger', onclick: () => { scenario.events.splice(i, 1); changed(true); } }, '×'))));
+  // The "Add event" form's current values; sync() shows only the fields the chosen trigger and action use.
   const ne = { trig: 't', tval: 5, act: 'note', target: '', text: 'Something happens', x: 0, z: 0, speed: 0.5, task: 'wander', person: 'nearest', init: 'robot', dlg: '' };
   const targets = { '': '—', ...Object.fromEntries(scenario.robots.map(r => ['robot:' + r.id, 'robot ' + r.id])), ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'group ' + g.id])) };
   const persons = { nearest: 'Nearest person', ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'Nearest in group ' + g.id])), ...(sim ? Object.fromEntries(sim.humans.map(x => [x.id, x.id])) : {}) };
@@ -564,6 +617,7 @@ function paneScript() {
         h('div', {}, 'Yaw 0° faces +z, 90° faces +x. Distances in metres, times in seconds.'))));
 }
 
+// Metrics rows of a run, tagged with the scenario name. COLS: the columns shown in the Results tables.
 function summaryRows(s) { return s.summary().map(x => ({ scenario: scenario.name, ...x })); }
 const COLS = [['robot', 'Robot'], ['planner', 'Planner'], ['success', 'Goal'], ['time_to_goal_s', 'Time (s)'], ['min_gap_m', 'Min gap (m)'], ['personal_s', '<1.2 m (s)'], ['intimate_s', '<0.45 m (s)'], ['collisions', 'Contacts'], ['freeze_s', 'Frozen (s)'], ['group_intrusion_s', 'In group (s)'], ['interactions', 'Talks'], ['path_m', 'Path (m)']];
 function table(rows, cols) {
@@ -571,6 +625,7 @@ function table(rows, cols) {
     h('tbody', {}, rows.map(r => h('tr', {}, cols.map(c => h('td', {}, typeof r[c[0]] === 'number' ? (Number.isInteger(r[c[0]]) ? r[c[0]] : r[c[0]].toFixed(2)) : (r[c[0]] ?? '–'))))))));
 }
 function toCSV(rows) { if (!rows.length) return ''; const k = Object.keys(rows[0]); return k.join(',') + '\n' + rows.map(r => k.map(c => JSON.stringify(r[c] ?? '')).join(',')).join('\n'); }
+// Copy to the clipboard; where the clipboard is blocked, select the text in a textarea for the user to copy.
 function copyText(text, fallbackEl) {
   const done = () => toast('Copied to clipboard.', 2000);
   try { navigator.clipboard.writeText(text).then(done, () => showCopy(text, fallbackEl)); } catch { showCopy(text, fallbackEl); }
@@ -580,6 +635,7 @@ function showCopy(text, el) {
   ta.value = text; ta.focus(); ta.select(); toast('Clipboard blocked here: the text is selected, press Ctrl/Cmd+C.', 5000);
 }
 
+// The Results window: this run's metrics (live), all finished trials, and the batch comparison.
 function paneResults() {
   const p = $('[data-pane="results"]'); p.replaceChildren();
   p.append(h('h3', {}, 'This run'), h('div', { id: 'liveTbl' }), h('div', { class: 'btns' },
@@ -600,6 +656,8 @@ function paneResults() {
 }
 function liveTable() { const el = $('#liveTbl'); if (el && sim) el.replaceChildren(table(summaryRows(sim), COLS)); }
 
+// Batch comparison: run the current scenario headless for each chosen planner and seed (seed, seed + 101, ...),
+// yielding to the browser every 600 steps so the page stays responsive, then show mean ± sd per planner.
 async function runBatch(B, prog) {
   const planners = Object.keys(B.planners).filter(k => B.planners[k]);
   if (!planners.length || !scenario.robots.length) { toast('Pick at least one planner, and make sure the scenario has a robot.'); return; }
@@ -624,6 +682,7 @@ async function runBatch(B, prog) {
 }
 
 // ---------- readout + labels ----------
+// Robot states shown in the inspector (label, chip style). render.js sets r.vizState each frame.
 const STATE = { move: ['Moving', 'run'], wait: ['Waiting', 'pause'], close: ['Too close', 'end'], done: ['Arrived', 'run'], talk: ['Talking', 'talk'] };
 // "talking with p-3", "asking p-3"... for the inspector
 function talkLine(a) {
@@ -632,6 +691,7 @@ function talkLine(a) {
   return `${PHASES[I.phase] || I.phase} · with ${other}${I.dialogue ? ` · line ${Math.min(I.line, I.dialogue.length)}/${I.dialogue.length}` : ''}`;
 }
 let readoutHold = false;  // a button in the inspector is being pressed: don't replace it under the pointer
+// The inspector (bottom right): the selected robot or person, refreshed four times a second.
 function readout() {
   const el = $('#readout');
   const put = (...kids) => el.replaceChildren(...kids.filter(k => k != null));  // replaceChildren would print "null"
@@ -641,6 +701,7 @@ function readout() {
   if (s.kind === 'robot') {
     const m = s.m, st = STATE[s.vizState] || STATE.move;
     let gap = 9; for (const x of sim.humans) if (x.active) gap = Math.min(gap, Math.hypot(x.x - s.x, x.z - s.z) - x.r - s.r);
+    // Proxemics gauge: the nearest person's gap on a 0-3.5 m scale, with Hall's 0.45 m and 1.2 m zones marked.
     const pos = Math.max(0, Math.min(100, gap / 3.5 * 100));
     const chip = h('span', { class: 'chip ' + st[1] }, st[0]); if (s.vizState === 'close') chip.style.color = 'var(--bad)';
     put(
@@ -683,6 +744,7 @@ function readout() {
         h('button', { class: 'btn sm', onclick: () => { talkForm.speaker = 'human:' + s.id; talkForm.human = s.id; openWin('talk'); } }, 'Speak as ' + s.id)));
   }
 }
+// Name labels: HTML elements kept over robots, the selected person and people in a conversation.
 const labels = new Map();
 // Height (m) of a name label: just above the robot, or above the person's head (lower when they sit).
 const labelY = e => e.kind === 'robot' ? ({ delivery: 1.0, service: 1.55, base: 0.6, humanoid: 1.95 }[e.type] ?? (modelMeta(e.type.slice(5))?.height || 0.5) + 0.35)
@@ -748,6 +810,7 @@ function announceTalk(ev) {
     declined: `${ev.human} declines.`, ended: `Conversation ${ev.robot} ↔ ${ev.human} ended: ${ev.outcome}${ev.reason ? ' (' + ev.reason + ')' : ''}.` }[ev.event];
   if (msg) toast(msg, 3500);
 }
+// Speech for an agent that came in from ROS (text or audio).
 function heard(kind, id, data) { speech.heard(sim, kind, id, data); talkDirty = true; }
 // /interaction/start, response and end, from ROS or the page (parsed by Interactions.command in interact.js).
 function talkCommand(cmd, data, source) {
@@ -761,6 +824,8 @@ function talkCommand(cmd, data, source) {
 // The Talk window: sound, starting conversations, answering for people, typing lines as anyone, the transcript.
 const talkForm = { robot: '', human: 'nearest', initiator: 'robot', respond: '', dialogue: '', speaker: '', text: '' };
 let talkUI = null, talkHold = false;
+// The Talk window. The dynamic parts (conversation list, transcript, speaker list) are kept in talkUI and updated
+// by refreshTalk without rebuilding the form, so typing is never interrupted.
 function paneTalk() {
   const p = $('[data-pane="talk"]'); if (!p || !sim) return; p.replaceChildren();
   const f = talkForm;
@@ -811,6 +876,7 @@ function paneTalk() {
   talkUI = { list, log, speaker, soundNote, soundOn };
   talkDirty = true; refreshTalk();
 }
+// Update the Talk window's dynamic parts; each list is only rebuilt when its content key changes.
 function refreshTalk() {
   if (!talkUI || !isOpen('talk') || !sim) return;
   const T = talkUI;
@@ -837,6 +903,7 @@ function refreshTalk() {
     T.log.scrollTop = T.log.scrollHeight;
   }
 }
+// One conversation in the Talk window, with buttons to answer, speak as either side, or end it.
 function talkCard(I) {
   const live = I.phase !== 'ended', waiting = live && (I.phase === 'asking' || I.phase === 'approach') && I.decision === null;
   const meta = [I.initiator === 'human' ? `${I.human.id} started it` : `${I.robot.id} asked`,
@@ -855,6 +922,7 @@ function talkCard(I) {
 }
 
 // ---------- camera + layers ----------
+// Camera modes: orbit, top, follow (chase the selected robot), pov (robot sensor view, or 'human' eye view).
 function setCam(mode) {
   if ((mode === 'follow' || mode === 'pov') && !R.selected) R.selected = sim.robots[0] || sim.humans[0] || null;
   if (mode === 'follow' && R.selected?.kind !== 'robot') R.selected = sim.robots[0] || R.selected;
@@ -864,6 +932,8 @@ function setCam(mode) {
 
 // ---------- boot ----------
 // ---------- menu bar and floating windows ----------
+// The floating windows: key -> [title, function that fills its pane, optional extra CSS class].
+// wins[key] = { el, pin, pinned, moved }. A pinned window stays open when another opens; a moved one stays put.
 const WINDOWS = {
   world: ['World', () => paneWorld()], people: ['People', () => panePeople()],
   robots: ['Robots', () => paneRobots()], script: ['Script', () => paneScript(), 'wide'], talk: ['Talk', () => paneTalk(), 'wide'], results: ['Results', () => paneResults(), 'wide'],
@@ -896,6 +966,7 @@ function makeWindows() {
   }
 }
 function setPinned(k, on) { wins[k].pinned = on; wins[k].pin.setAttribute('aria-pressed', on); updateMenuState(); }
+// Open a window under its menu button, beside (not on top of) the windows that are already open.
 function placeWin(el, anchor) {
   const top = $('#menubar').getBoundingClientRect().bottom + 6;
   const r = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 12 };
@@ -912,6 +983,7 @@ function placeWin(el, anchor) {
   el.style.left = x + 'px';
   el.style.maxHeight = `calc(100vh - ${parseFloat(el.style.top) + 56}px)`;  // stop above the camera switcher (bottom left)
 }
+// Show a window (closing unpinned ones) and fill it.
 function openWin(k, anchor) {
   const W = wins[k]; if (!W) return;
   for (const [o, X] of Object.entries(wins)) if (o !== k && !X.pinned && !X.el.hidden) X.el.hidden = true;
@@ -924,6 +996,7 @@ function openWin(k, anchor) {
 function closeWin(k) { if (!wins[k]) return; wins[k].el.hidden = true; updateMenuState(); }
 function toggleWin(k, anchor) { isOpen(k) ? closeWin(k) : openWin(k, anchor); }
 function closeTransient() { closeDrop(); for (const [k, W] of Object.entries(wins)) if (!W.pinned && !W.el.hidden) closeWin(k); }
+// E: hide every open window, or bring back the ones hidden last time.
 function toggleAllWindows() {
   const open = Object.keys(wins).filter(isOpen);
   if (open.length) { hiddenSet = open; open.forEach(closeWin); }
@@ -938,6 +1011,7 @@ function updateMenuState() {
   for (const b of document.querySelectorAll('.menu')) if (openDrop?.btn !== b) b.setAttribute('aria-expanded', 'false');
 }
 function closeDrop() { if (!openDrop) return; openDrop.el.remove(); openDrop.btn.classList.remove('active'); openDrop = null; updateMenuState(); }
+// Open the dropdown menu of a menu bar button. items: { label, run, checked, kbd } | { header } | '-' (separator).
 function dropdown(btn, items) {
   closeDrop();
   const el = h('div', { class: 'dropdown', role: 'menu' }, items.filter(Boolean).map(it => it === '-' ? h('hr') : it.header ? h('div', { class: 'lbl' }, it.header)
@@ -948,6 +1022,7 @@ function dropdown(btn, items) {
   el.style.zIndex = ++zTop + 10;
   btn.setAttribute('aria-expanded', 'true'); btn.classList.add('active'); openDrop = { btn, el };
 }
+// True on the hosted (claude.ai) copy, where downloads and connections to the local machine are blocked.
 const hostedPage = () => /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
 function fileItems() {
   return [
@@ -1045,6 +1120,8 @@ function helpItems() {
     { label: 'About', run: () => toast('SocNav Sim: social navigation simulator with URDF robots and a ROS 2 bridge. three.js (MIT), urdf-loader (Apache-2.0), TurtleBot3 (Apache-2.0), MakeHuman characters (CC0), Universal Animation Library by Quaternius (CC0), Poly Haven skies and textures (CC0).', 9000) },
   ];
 }
+// The menu bar: File, one menu per editor window, View and Help. Hovering another menu while one is open switches
+// to it, and the arrow keys move between them.
 function buildMenus() {
   makeWindows();
   const bar = $('#menubar');
@@ -1079,6 +1156,7 @@ function buildMenus() {
 }
 
 // ---------- files ----------
+// Open the browser's file picker (a whole folder when dir is true) and pass the chosen files to cb.
 function pickFiles(dir, cb, accept) {
   const inp = h('input', { type: 'file', multiple: true, accept: accept || null, style: 'display:none' });
   if (dir) { inp.webkitdirectory = true; inp.setAttribute('directory', ''); }
@@ -1089,6 +1167,7 @@ async function openScenarioFile(files) {
   try { scenario = normalizeScenario(JSON.parse(await files[0].text())); presetKey = null; await rebuild(false); renderPanes(); toast(`Opened ${files[0].name}.`); }
   catch (e) { toast('That file is not a scenario: ' + e.message, 7000); }
 }
+// Download the scenario as JSON (on the hosted page, copy it instead).
 function saveScenario() {
   const text = JSON.stringify(scenario, null, 2);
   if (hostedPage()) { copyText(text); return; }
@@ -1096,6 +1175,7 @@ function saveScenario() {
   document.body.append(a); a.click(); a.remove();
   toast('Scenario saved to your downloads. Put it in web/scenarios/ and list it in scenarios/index.json to add it to the library.', 7000);
 }
+// Import a URDF robot from files picked in the browser.
 async function onUrdfFiles(files) {
   toast(`Reading ${files.length} file${files.length > 1 ? 's' : ''}…`, 2500);
   try {
@@ -1108,6 +1188,7 @@ async function onUrdfFiles(files) {
     openWin('robots');
   } catch (e) { toast('URDF import failed: ' + e.message, 8000); }
 }
+// Import a world mesh: it becomes a custom place with the mesh as its world (STL files are assumed Z-up).
 async function onWorldFile(files) {
   const f = files[0];
   try {
@@ -1120,6 +1201,8 @@ async function onWorldFile(files) {
 
 // ---------- documentation ----------
 let docsLoaded = false;
+// Help -> Documentation: docs.html (built from DOCUMENTATION.md by tools/build_docs.py) is fetched once and its
+// <main> shown in the window, with a row of links to its sections.
 async function paneDocs() {
   const p = $('[data-pane="docs"]');
   if (docsLoaded) return;
@@ -1136,6 +1219,8 @@ async function paneDocs() {
 }
 
 // ---------- libraries: robots, worlds and scenarios that ship next to the page ----------
+// Load what ships next to the page: URDF robots (robots/index.json) and robots imported in this browser, extra
+// scenarios (scenarios/index.json) and worlds (worlds/index.json). Missing or broken entries are skipped.
 async function loadLibraries() {
   const [bundled, imported] = await Promise.all([loadManifest('robots/index.json'), loadImported()]);
   for (const rec of [...bundled, ...imported]) {
@@ -1157,6 +1242,9 @@ async function loadLibraries() {
 }
 
 // ---------- ROS 2 bridge ----------
+// The ROS 2 link and what it may do in the page: set goals, play / pause / reset / speed / load / seed, report
+// frame names and joint states, build robots from /robot_description, load scenarios, deliver speech and
+// conversation commands.
 const ros = new RosLink({
   setGoal: (id, x, z) => { if (!sim.robots.find(r => r.id === id)) return; sim.setRobotGoal(id, x, z); const sp = scenario.robots.find(r => r.id === id); if (sp) { sp.goal = { x: +x.toFixed(2), z: +z.toFixed(2) }; } },
   control: (cmd, value) => {
@@ -1186,12 +1274,15 @@ const ros = new RosLink({
 const speech = new Speech({ voice, ros, voiceInfo: a => R.voiceInfo(a), warn: msg => toast(msg, 7000), onEvent: announceTalk,
   pageTTS: !hostedPage() && /^https?:$/.test(location.protocol) });
 const ROS_URL_KEY = 'sns-ros-url';
+// Topic namespace and frames of a robot: the bridge's (once connected), else the default the bridge uses (the
+// first robot at the root, others under /<id>).
 function rosNaming(id, idx) {
   const info = ros.info?.robots?.[id];
   if (info) return info;
   const root = idx === 0;
   return { ns: root ? '' : '/' + id, frames: { odom: root ? 'odom' : id + '/odom', base: root ? 'base_link' : id + '/base_link' } };
 }
+// The ROS 2 window: connection, and the topics of every robot in this scenario.
 function paneRos() {
   const p = $('[data-pane="ros"]'); if (!p) return; p.replaceChildren();
   let saved = ''; try { saved = localStorage.getItem(ROS_URL_KEY) || ''; } catch {}
@@ -1238,6 +1329,8 @@ ros.onChange(() => {
   if (isOpen('ros') || ros.state === 'error') paneRos();
   if (ros.state === 'error' && ros.error) toast(ros.error, 6000);
 });
+// Connect to the bridge automatically: from ?ros=ws://... in the URL, or from ros.json, which the bridge's own web
+// server provides (serve.py has none, so the page then runs without ROS).
 async function autoConnectRos() {
   try {
     const q = new URLSearchParams(location.search).get('ros');
@@ -1250,6 +1343,8 @@ async function autoConnectRos() {
   } catch {}
 }
 
+// Start-up: renderer, characters, libraries, then the scenario named in the URL hash (or the plaza).
+// window.__sns exposes the internals to automated tests (tools/check_animation.mjs) and the browser console.
 async function boot() {
   const canvas = $('#view');
   R = new Renderer(canvas, 'assets/');
@@ -1274,6 +1369,8 @@ async function boot() {
   window.__sns = { R, get sim() { return sim; }, setCam, loadPreset, get scenario() { return scenario; }, rebuild, voice, ros, talkCommand, heard };
 }
 
+// Connect the static controls of index.html (play bar, sound button, inspector, camera buttons, viewport clicks,
+// keyboard shortcuts).
 function wire() {
   $('#scenarioSel').onchange = e => loadPreset(e.target.value);
   $('#playBtn').onclick = () => { if (sim.ended) { rebuild(false).then(() => setRunning(true)); } else setRunning(!running); };
@@ -1298,6 +1395,7 @@ function wire() {
     try { localStorage.setItem('sns-inspector', c ? 'collapsed' : 'open'); } catch {}
   });
   try { if (localStorage.getItem('sns-inspector') !== 'open') $('#readout').classList.add('collapsed'); } catch { $('#readout').classList.add('collapsed'); }
+  // A click in the viewport (pointer moved less than 6 px, so not a camera drag) selects or applies the tool.
   const cv = $('#view'); let down = null;
   cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; closeDrop(); });
   cv.addEventListener('pointermove', e => { if (tool?.kind === 'obstacle') { const p = R.ground(e.clientX, e.clientY); if (p) R.moveGhost(p.x, p.z); } });
@@ -1327,7 +1425,10 @@ function wire() {
 }
 
 let uiT = 0, last = performance.now();
+// Wall-clock time since the last frame, capped at 0.1 s so a stalled tab does not make the simulation jump.
 function frameDt() { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; return dt; }
+// Fixed time step: real time (times the speed setting) accumulates in acc and is spent in steps of DT, at most 40
+// per frame. Then scripted pauses and notes, the end of a trial (its metrics go to Results), speech, and ROS.
 function advance(dt) {
   if (running && !sim.ended) {
     acc += dt * speed; let n = 0;
@@ -1358,6 +1459,8 @@ function onVisibility() {
   } else if (!document.hidden && bgTicker) { bgTicker.terminate(); bgTicker = null; }
 }
 document.addEventListener('visibilitychange', onVisibility);
+// One animation frame. alpha = how far we are between the last step and the next, for smooth drawing.
+// The inspector, clock and windows are refreshed only four times a second.
 function loop() {
   requestAnimationFrame(loop);
   const dt = frameDt();

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 340" width="960" height="340" role="img" aria-labelledby="t d">
+  <title id="t">Simulator and ROS 2 coordinates</title>
+  <desc id="d">In the simulator, seen from above, x points right and z points down; yaw 0 faces +z and yaw 90 faces +x. In ROS 2 (REP-103), X equals x, Y equals minus z, and ROS yaw equals simulator yaw minus 90 degrees.</desc>
+  <defs>
+    <style>
+      .h { font: 600 16px 'Barlow Condensed','Arial Narrow','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing: .05em; fill: #e7eaed; }
+      .t { font: 500 13.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .c { font: 600 14px 'JetBrains Mono',Menlo,Consolas,monospace; }
+    </style>
+    <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#35d6ff"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb02e"/></marker>
+    <marker id="av" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b37dff"/></marker>
+  </defs>
+  <rect x="1" y="1" width="958" height="338" rx="18" fill="#0d1013" stroke="#29313a"/>
+
+  <!-- simulator -->
+  <rect x="24" y="24" width="444" height="292" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="44" y="54" class="h">SIMULATOR (TOP VIEW)</text>
+  <text x="44" y="74" class="m">scenario JSON, editors, trajectories CSV</text>
+  <g transform="translate(150 150)">
+    <path d="M0 0H130" stroke="#35d6ff" stroke-width="2.5" marker-end="url(#ac)"/><text x="138" y="5" class="c" fill="#35d6ff">+x</text>
+    <path d="M0 0V120" stroke="#ffb02e" stroke-width="2.5" marker-end="url(#aa)"/><text x="-8" y="140" class="c" fill="#ffb02e">+z</text>
+    <circle r="5" fill="#e7eaed"/>
+    <path d="M0 62A62 62 0 0 0 62 0" stroke="#b37dff" stroke-width="2" fill="none" marker-end="url(#av)"/>
+    <text x="50" y="58" class="m" style="fill:#b37dff">yaw +</text>
+    <text x="10" y="104" class="t">yaw 0°</text>
+    <text x="84" y="-12" class="t">yaw 90°</text>
+  </g>
+  <text x="300" y="232" class="m">metres on the ground</text>
+  <text x="300" y="249" class="m">yaw in degrees</text>
+  <text x="300" y="266" class="m">y is up (height)</text>
+
+  <!-- ROS -->
+  <rect x="492" y="24" width="444" height="292" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="512" y="54" class="h">ROS 2 (REP-103)</text>
+  <text x="512" y="74" class="m">every topic the bridge publishes</text>
+  <g transform="translate(600 220)">
+    <path d="M0 0H130" stroke="#35d6ff" stroke-width="2.5" marker-end="url(#ac)"/><text x="138" y="5" class="c" fill="#35d6ff">+X</text>
+    <path d="M0 0V-110" stroke="#ffb02e" stroke-width="2.5" marker-end="url(#aa)"/><text x="-12" y="-120" class="c" fill="#ffb02e">+Y</text>
+    <circle r="5" fill="#e7eaed"/>
+    <path d="M62 0A62 62 0 0 0 0 -62" stroke="#b37dff" stroke-width="2" fill="none" marker-end="url(#av)"/>
+    <text x="48" y="-48" class="m" style="fill:#b37dff">yaw +</text>
+    <text x="84" y="22" class="t">yaw 0</text>
+  </g>
+  <text x="512" y="296" class="m">Z points up, out of the page</text>
+  <g transform="translate(748 112)">
+    <rect width="172" height="104" rx="10" fill="#1a2026" stroke="#29313a"/>
+    <text x="14" y="30" class="c" fill="#e7eaed">X = x</text>
+    <text x="14" y="56" class="c" fill="#e7eaed">Y = −z</text>
+    <text x="14" y="82" class="c" fill="#e7eaed">yaw<tspan font-size="10" dy="3">ROS</tspan><tspan dy="-3"> = yaw − 90°</tspan></text>
+  </g>
+</svg>

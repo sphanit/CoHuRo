@@ -5,8 +5,12 @@
 // Browsers only allow sound after the user has clicked or pressed a key on the page. Until then speech is shown as
 // text only and the sound button in the play controls asks for a click.
 
+// localStorage key for the sound on/off setting and the volume.
 const KEY = 'sns-sound';
 
+// ch: one channel per speaker key ('robot:r1', 'human:walkers-3'), each { g: gain node, an: analyser (for the
+// loudness), end: when the last queued clip ends (audio-context time), src: clips playing or queued }.
+// wanted: something tried to play before the browser allowed sound; the sound button then asks for a click.
 export class Voice {
   constructor() {
     let saved = {};
@@ -41,6 +45,7 @@ export class Voice {
     } catch (e) { console.warn('Audio unavailable:', e); }
   }
 
+  // The channel of one speaker, created on first use: source -> gain -> analyser -> master volume -> speakers.
   _chan(key) {
     let c = this.ch.get(key);
     if (!c) {
@@ -56,6 +61,7 @@ export class Voice {
     if (!c || !c.src.size || !this.ctx) return null;
     c.an.getFloatTimeDomainData(c.buf);
     let s = 0; for (let i = 0; i < c.buf.length; i++) s += c.buf[i] * c.buf[i];
+    // RMS of the current waveform, scaled so normal speech reaches about 1.
     return Math.min(1, Math.sqrt(s / c.buf.length) * 5);
   }
   speaking(key) { return !!this.ch.get(key)?.src.size; }
@@ -73,6 +79,7 @@ export class Voice {
     } catch (e) { console.warn('Audio could not be decoded:', e); return this._fail(u); }
     const c = this._chan(key), s = this.ctx.createBufferSource();
     s.buffer = buf; s.connect(c.g);
+    // Queue after whatever this speaker is already saying; u.chunks counts the clips still to play for this line.
     const when = Math.max(this.ctx.currentTime + 0.02, c.end);
     c.end = when + buf.duration; c.src.add(s);
     if (u) { u.chunks = (u.chunks || 0) + 1; u.audio = 'playing'; }
@@ -89,6 +96,8 @@ export class Voice {
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) { this.wanted = true; this.emit(); return false; }
     const s = new SpeechSynthesisUtterance(text), v = voice || {}, seed = (v.seed >>> 0) || 0;
     if (this.voices.length) s.voice = this.voices[seed % this.voices.length];
+    // Browser voices: a lower pitch for robots and men, higher for women and children, slower for older people,
+    // with a small per-agent variation from the seed so two people never sound exactly alike.
     const p = v.kind === 'robot' ? 0.75 : v.age === 'child' ? 1.6 : v.gender === 'f' ? 1.25 : 0.85;
     s.pitch = Math.max(0.1, Math.min(2, p * (0.92 + (seed % 17) / 100)));
     s.rate = v.age === 'elder' ? 0.85 : v.age === 'child' ? 1.1 : 1;

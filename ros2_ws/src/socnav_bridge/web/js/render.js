@@ -19,6 +19,7 @@ import { worldObject } from './world.js';
 import { initMaterials, MAT, makeObstacle, makeRobot, makeChair } from './props.js';
 import { inRects } from './env.js';
 
+// Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3(), _ve = new THREE.Vector3();
 const _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3(), _r5 = new THREE.Vector3(), _r6 = new THREE.Vector3();
@@ -59,6 +60,8 @@ const CLOTH_GLSL = `
     float d = 0.35 * abs( log2( L / L0 ) ) + 0.6 * hue * min( sat, sat0 ) + 0.3 * abs( sat - sat0 );
     diffuseColor.rgb = mix( diffuseColor.rgb, min( cc.rgb * ( L / L0 ), vec3( 1.0 ) ), cc.a * ( 1.0 - smoothstep( 0.55, 1.1, d ) ) );
   }`;
+// A copy of a clothing material whose shader recolours each garment (CLOTH_GLSL), driven by the per-vertex
+// clothSlot attribute. All copies share one compiled shader program (same cache key).
 function clothMaterial(base, col) {
   const m = base.clone(), ref = base.userData.cloth.ref;
   m.onBeforeCompile = sh => {
@@ -71,11 +74,13 @@ function clothMaterial(base, col) {
   m.customProgramCacheKey = () => 'cloth';
   return m;
 }
+// sRGB byte (0-255) -> linear value (0-1). mulberry32: seeded generator for each person's outfit colours.
 const srgbToLinear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // Sitting: the hips go this far behind the middle of the seat (m), so the back is near the backrest.
 const SIT_BACK = 0.05;
+// Closest point to p on the segment a-b (3-D), and the distance to it.
 const closestOnSeg = (p, a, b) => { const ab = _s3.subVectors(b, a), t = clamp(_s4.subVectors(p, a).dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1); return new THREE.Vector3().copy(a).addScaledVector(ab, t); };
 const segDist = (p, a, b) => closestOnSeg(p, a, b).distanceTo(p);
 // Is a point (sitter's frame) over the desk or table in front of them (seat.front), within `pad` of its edge?
@@ -117,12 +122,17 @@ function makeWalker(gripY) {
   return g;
 }
 
+// Replace three.js's Lambert diffuse term with wrapped lighting for skin materials (see SKIN_WRAP).
 function skinShader(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',
     THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
       `vec3 wrapped = saturate( ( vec3( dot( geometryNormal, directLight.direction ) ) + ${SKIN_WRAP} ) / ( 1.0 + ${SKIN_WRAP} ) );
       reflectedLight.directDiffuse += wrapped * directLight.color * BRDF_Lambert( material.diffuseColor );`));
 }
+// Lighting moods. Outdoor: an HDR sky (assets/<name>.hdr) lights the scene and is the backdrop, with a sun whose
+// direction is found in the sky image; sun / hemi are light intensities, exposure the tone-mapping exposure, fog
+// the distance fog colour, lamps switches the street lamps on. Indoor: a neutral room environment, a key light and
+// point lights under the ceiling, in the colour given.
 const HDRI = { day: 'royal_esplanade', sunset: 'venice_sunset', overcast: 'pedestrian_overpass', night: 'moonless_golf' };
 const OUTDOOR = {
   day: { sun: 3.2, sunColor: 0xfff3e2, exposure: 0.85, fog: 0xc9d6e2, hemi: 0.25 },
@@ -139,6 +149,9 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
 
 // boundary segments of a union of axis-aligned rectangles (coordinate compression)
+// Returns the wall segments around the walkable area: { o: 'h' (along x) | 'v' (along z), c: its fixed coordinate,
+// a..b: its extent, side: which side is walkable }. The coordinates of all rectangle edges split the plane into
+// cells; a wall runs wherever a walkable cell borders a non-walkable one, and runs on the same line are merged.
 export function boundary(walk) {
   const xs = [...new Set(walk.flatMap(r => [r[0], r[2]]))].sort((a, b) => a - b);
   const zs = [...new Set(walk.flatMap(r => [r[1], r[3]]))].sort((a, b) => a - b);
@@ -165,6 +178,10 @@ export function boundary(walk) {
   return segs;
 }
 
+// The 3D view. Scene layout: `world` (floor, walls, furniture, city; rebuilt by setWorld), `dyn` (people and robots,
+// kept in step with the Sim by sync), `overlay` (personal space, paths, goals, regions, selection ring...).
+// main.js calls, each frame: update(sim, alpha, dt) to pose everything, then render().
+// show: which overlays are on (View menu). camMode: 'orbit' | 'top' | 'follow' | 'pov' | 'human'.
 export class Renderer {
   constructor(canvas, assets = 'assets/') {
     this.assets = assets;
@@ -196,6 +213,8 @@ export class Renderer {
     this.hemi = new THREE.HemisphereLight(0xdde8ff, 0x5a5048, 0.3); this.scene.add(this.hemi);
   }
 
+  // Post-processing chain: scene render -> GTAO (ambient occlusion in corners and under furniture) -> bloom (glowing
+  // lamps, screens and robot lights) -> tone mapping and colour output -> SMAA anti-aliasing.
   _initComposer() {
     const r = this.renderer;
     this.composer = new EffectComposer(r);
@@ -214,6 +233,7 @@ export class Renderer {
     for (const p of [this.renderPass, this.gtao, this.bloom, this.output, this.smaa]) this.composer.addPass(p);
   }
 
+  // Render quality: pixel ratio, ambient occlusion and bloom (off on 'low'), and the sun's shadow map size.
   setQuality(q) {
     this.quality = q;
     const dpr = window.devicePixelRatio || 1;
@@ -476,6 +496,8 @@ export class Renderer {
     return new THREE.AnimationClip(name, F.duration, tracks);
   }
 
+  // Load an HDR sky once: the backdrop texture, a prefiltered environment map for reflections and lighting, and the
+  // sun direction (the brightest pixel of the upper half, kept at least ~15 degrees above the horizon).
   async _hdr(name) {
     if (this.hdrCache[name]) return this.hdrCache[name];
     // Half floats: 32-bit float textures render black on GPUs without float filtering (many laptops and phones).
@@ -501,6 +523,8 @@ export class Renderer {
     this.world.clear(); this.lamps = []; this.cut = []; this.cutHide = []; this.cutaway = true;
   }
 
+  // Build the static 3D world for an environment from env.js buildEnv: floor (per walkable rectangle indoors, one
+  // plane outdoors, or the imported mesh), walls, ceiling or city, decoration, obstacles, then lighting and camera.
   async setWorld(env) {
     this._clearWorld(); this._cutState = null;
     this.env = env;
@@ -537,6 +561,9 @@ export class Renderer {
     this._frameCamera(env);
   }
 
+  // Walls along the boundary of the walkable area (indoors: full height, with skirting; outdoors: a low kerb with
+  // bollards), corner posts on convex corners, doors along corridors and the doorway's frame. Walls go in `cut` (cut
+  // down to ~1.15 m in the orbit and top views so you can see in) and doors / lintels in `cutHide` (hidden then).
   _walls(env) {
     const segs = boundary(env.walk), out = env.outdoor;
     const H = out ? 0.16 : env.ceiling, t = out ? 0.35 : 0.25;
@@ -631,6 +658,8 @@ export class Renderer {
     place('z', x1 + ring, z0 - ring, z1 + ring, 1);
   }
 
+  // A building facade texture (one of three styles) drawn on canvases: colour, roughness, and an emissive map with
+  // some windows lit, which shows at night.
   _facade(k) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
     const e = document.createElement('canvas'); e.width = 512; e.height = 512; const ge = e.getContext('2d');
@@ -654,6 +683,7 @@ export class Renderer {
     return new THREE.MeshStandardMaterial({ map, roughnessMap: T(r), roughness: 1, metalness: 0.05, emissive: 0xffffff, emissiveMap: em, emissiveIntensity: 0 });
   }
 
+  // The ceiling over each walkable rectangle with light panels (round downlights in tall halls).
   _ceiling(env) {
     const H = env.ceiling, mat = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.95, side: THREE.BackSide });
     const panel = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.4 });
@@ -670,6 +700,7 @@ export class Renderer {
     }
   }
 
+  // Place-specific decoration: the station's departure board and clock, the warehouse's yellow floor lines.
   _dressing(env) {
     if (env.dressing.board) {
       const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d');
@@ -692,6 +723,7 @@ export class Renderer {
     }
   }
 
+  // Apply the lighting mood (OUTDOOR / INDOOR above) for the environment; the sun's shadow camera covers the world.
   async _lighting(env) {
     const s = this.scene, [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const ext = Math.max(x1 - x0, z1 - z0) / 2 + 3;
@@ -737,6 +769,7 @@ export class Renderer {
     MAT.screen.emissiveIntensity = env.lighting === 'dim' || env.lighting === 'night' ? 1.2 : 0.6;
   }
 
+  // Point the orbit camera at the whole world from above and to one side.
   _frameCamera(env) {
     const [x0, z0, x1, z1] = env.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ext = Math.max(x1 - x0, z1 - z0);
     this.controls.target.set(cx, 0, cz);
@@ -745,9 +778,14 @@ export class Renderer {
   }
 
   // ---------- agents ----------
+  // Build the 3D character for a person (or, with robotSkin, a humanoid robot) from one of the loaded bodies:
+  // cloned skeleton and meshes scaled to their height, per-person clothing colours, an AnimationMixer with the idle,
+  // walk, run and speaking clips (weights blended in update), and props: phone, box, walking frame, desk chair.
+  // Returns the avatar record; `pose` keeps the animated rotations of the bones the overlay turns (see update).
   _avatar(model, h, robotSkin) {
     const hue = h.tint ?? 0.5;
     const cat = model === 'xbot' ? 'mannequin' : model;
+    // The body is picked from the category by the person's tint, so the same person always gets the same character.
     const list = this.bodies[cat], base = list ? list[Math.floor(((hue * 7.31) % 1) * list.length)] : (this.bases[model] || this.bodies.man[0]);
     const root = SkeletonUtils.clone(base.scene);
     const holder = new THREE.Group(); holder.add(root);
@@ -842,6 +880,7 @@ export class Renderer {
     this._turn(bone, _qc.setFromUnitVectors(cur, dir).slerp(_qi, 1 - w));
   }
   // Look-at, nods and shakes, and holding a phone, laid over the animated pose.
+  // Order: head (gaze, nods, phone), phone arm, stoop, box, walking frame, typing hands, seated hands, wave.
   _overlay(h, av, dt) {
     const up = _vc.set(0, 1, 0), side = _vd.set(1, 0, 0).applyQuaternion(av.holder.quaternion);  // the person's left
     const engaged = !!h.talk && h.talk.phase !== 'approach';  // in a conversation: looks up from the phone, stops typing
@@ -1035,6 +1074,8 @@ export class Renderer {
     this._aim(fa, hand, _r3.subVectors(target, _r2).normalize(), w);
   }
 
+  // Create 3D objects for new people and robots and remove those that left. Robots get a body (procedural model,
+  // humanoid avatar, or URDF model loaded in the background), a dashed path line, a goal marker and a trail.
   sync(sim) {
     const seenH = new Set(), seenR = new Set();
     for (const h of sim.humans) {
@@ -1072,12 +1113,15 @@ export class Renderer {
     this._groupOverlays(sim);
   }
 
+  // Remove every person and robot from the scene (before a new Sim is shown).
   clearAgents() {
     for (const [, av] of this.avatars) { this.dyn.remove(av.holder, ...av.extra); this.overlay.remove(av.space); av.owned.forEach(m => m.dispose()); }
     for (const [, o] of this.robotMeshes) { this.dyn.remove(o.mesh); this.overlay.remove(o.path, o.goal, o.trail); }
     this.avatars.clear(); this.robotMeshes.clear(); this.selected = null;
   }
 
+  // Shared overlay pieces: the personal-space disc (a radial gradient ring), the selection ring, and the layers for
+  // regions, groups / queues and conversation links.
   _initOverlayAssets() {
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
     const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -1118,6 +1162,7 @@ export class Renderer {
     return { gender: /woman|girl|female/.test(f) ? 'f' : /man|boy|male/.test(f) ? 'm' : null, body: f };
   }
 
+  // A robot's goal: a ring on the floor with a thin beam.
   _goalMarker() {
     const g = new THREE.Group();
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.95, depthWrite: false }));
@@ -1127,6 +1172,7 @@ export class Renderer {
     return g;
   }
 
+  // Orange rings around conversation circles and a faint strip along each queue.
   _groupOverlays(sim) {
     this.groupLayer.clear();
     const mat = new THREE.MeshBasicMaterial({ color: 0xff9f43, transparent: true, opacity: 0.55, depthWrite: false });
@@ -1138,6 +1184,7 @@ export class Renderer {
     }
   }
 
+  // Draw regions on the floor: { reg: {x, z, r} or {x, z, w, d}, optional path (waypoints), color }.
   setRegions(list) {
     this.regionGroup.clear();
     for (const { reg, color, label } of list) {
@@ -1157,6 +1204,7 @@ export class Renderer {
     }
   }
 
+  // Translucent preview of the obstacle being placed, following the pointer (moveGhost).
   setGhost(type, o) {
     if (this.ghost) { this.overlay.remove(this.ghost); this.ghost = null; }
     if (!type) return;
@@ -1167,6 +1215,8 @@ export class Renderer {
   moveGhost(x, z) { if (this.ghost) this.ghost.position.set(x, 0, z); }
 
   // ---------- per-frame ----------
+  // Pose everything for this frame. alpha (0-1) interpolates between the previous and current simulation step, so
+  // motion is smooth whatever the frame rate; dt is the simulated time since the last frame (0 while paused).
   update(sim, alpha, dt) {
     const show = this.show;
     for (const [h, av] of this.avatars) {
@@ -1181,6 +1231,8 @@ export class Renderer {
         av.A.speak?.stop(); av.A.speak = null;
         if (av.base.clips.talk) { av.A.speak = av.mixer.clipAction(av.base.clips.talk); av.A.speak.play(); av.A.speak.setEffectiveWeight(0); }
       }
+      // Blend the clips by smoothed speed: idle (or speaking) when standing, walk, run from ~1.75 m/s, fast above 3 m/s.
+      // Clip playback speed follows the walking speed so the feet don't slide.
       const sp = Math.hypot(h.vx, h.vz); av.speed += (sp - av.speed) * Math.min(1, dt * 6);
       const s = av.speed, run = clamp((s - 1.75) / 0.5, 0, 1), move = clamp((s - 0.05) / 0.25, 0, 1);
       const A = av.A;
@@ -1206,6 +1258,8 @@ export class Renderer {
       av.space.material.color.set(near < 0.45 ? 0xff4d4d : near < 1.2 ? 0xffb02e : 0x3ad1c4);
       av.space.material.opacity = near < 1.2 ? 0.95 : 0.55;
     }
+    // Robots: interpolated pose, status (for the light and the inspector), moving parts, the planned path from the
+    // current waypoint on, the goal marker, and the trail (a point every 0.2 s, the last 600 kept).
     for (const [r, obj] of this.robotMeshes) {
       const x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha, yaw = lerpAngle(r.pyaw ?? r.yaw, r.yaw, alpha);
       obj.mesh.position.set(x, 0, z); obj.mesh.rotation.y = yaw;
@@ -1259,6 +1313,7 @@ export class Renderer {
     }
     this._talkLinks(sim, alpha);
     this.groupLayer.visible = show.groups; this.regionGroup.visible = show.regions;
+    // Cutaway: lower the indoor walls in the orbit and top views, restore them in the robot and person views.
     const cut = this.cutaway && (this.camMode === 'orbit' || this.camMode === 'top') && this.env && !this.env.outdoor;
     if (cut !== this._cutState) {
       this._cutState = cut; const H = this.env?.ceiling || 3;
@@ -1273,6 +1328,8 @@ export class Renderer {
     this._camera(dt);
   }
 
+  // Switch camera mode. Only orbit is user-controlled; the others are placed every frame by _camera. The orbit
+  // position is remembered and restored when coming back to it.
   setCamera(mode) {
     this.camMode = mode;
     this.controls.enabled = mode === 'orbit';
@@ -1281,6 +1338,8 @@ export class Renderer {
     this._snap = true;
   }
 
+  // top: looks straight down at the whole world; follow: 4.2 m behind and 2.8 m above the selected robot, looking ahead;
+  // pov / human: at the robot's sensor height or the person's eye height, looking where they face.
   _camera(dt) {
     const c = this.camera, m = this.camMode, sel = this.selected;
     if (m === 'orbit') { this.controls.update(); this._savedOrbit = { p: c.position.clone(), t: this.controls.target.clone() }; return; }
@@ -1313,6 +1372,7 @@ export class Renderer {
   }
 
   // ---------- picking ----------
+  // The floor point (y = 0) under a screen position, or null when the ray misses the floor.
   ground(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -1320,12 +1380,14 @@ export class Renderer {
     const p = new THREE.Vector3();
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? { x: p.x, z: p.z } : null;
   }
+  // The robot or person nearest a floor point, within 0.9 m (robots are favoured by half their radius).
   pick(sim, x, z) {
     let best = null, bd = 0.9;
     for (const r of sim.robots) { const d = Math.hypot(r.x - x, r.z - z) - r.r * 0.5; if (d < bd) { bd = d; best = r; } }
     for (const h of sim.humans) if (h.active) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
     return best;
   }
+  // Screen position (CSS pixels) of a world point, for labels and speech bubbles; behind: it is behind the camera.
   screen(x, y, z) {
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, behind: v.z > 1 };

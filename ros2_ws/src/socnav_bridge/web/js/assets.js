@@ -13,6 +13,8 @@ export async function fetchBin(url) {
 }
 // Parse a GLB without network access. Embedded images go through <img> + blob: URLs instead of fetch().
 export async function parseGLB(buf) {
+  // GLTFLoader decodes textures with createImageBitmap when it exists; hiding it for the duration of the parse makes
+  // it fall back to <img> elements, which work with the blob: URLs of embedded images.
   const L = new GLTFLoader(), cib = self.createImageBitmap;
   try { self.createImageBitmap = undefined; return await L.parseAsync(buf, ''); }
   finally { self.createImageBitmap = cib; }

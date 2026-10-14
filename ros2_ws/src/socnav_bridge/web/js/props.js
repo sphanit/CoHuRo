@@ -4,7 +4,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { surfaceMaterial, boxUV } from './materials.js';
 import { seatSpots } from './env.js';
 
+// Shorthand for a plain PBR material.
 const M = (color, roughness = 0.6, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+// Shared materials for every prop, filled once by initMaterials (some need the textures in the assets folder).
 export const MAT = {};
 export function initMaterials(assets) {
   Object.assign(MAT, {
@@ -22,9 +24,12 @@ export function initMaterials(assets) {
   });
 }
 
+// A mesh at (x, y, z) that casts and receives shadows.
 const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
+// Seeded generator, so trees, plants and shelf contents look the same on every load.
 const rnd = (() => { let s = 99; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
 
+// A lumpy sphere (icosphere with its vertices pushed in and out by a sine pattern): foliage clumps.
 function blob(r, detail, amp) {
   const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, v = new THREE.Vector3();
   const k1 = rnd() * 10, k2 = rnd() * 10;
@@ -36,6 +41,7 @@ function blob(r, detail, amp) {
   g.computeVertexNormals(); return g;
 }
 
+// Trunk, three branches, nine foliage clumps and a grate at its foot. About 5 m tall.
 function tree() {
   const g = new THREE.Group();
   const trunk = mesh(new THREE.CylinderGeometry(0.13, 0.22, 3.2, 12), MAT.bark, 0, 1.6, 0); g.add(trunk);
@@ -48,6 +54,7 @@ function tree() {
   const grate = mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.03, 24), MAT.darkMetal, 0, 0.015, 0); g.add(grate);
   return g;
 }
+// Potted plant: a pot of radius ~r with a few foliage clumps.
 function plant(r) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.65, 0.55, 20), MAT.ceramic, 0, 0.275, 0));
@@ -55,6 +62,7 @@ function plant(r) {
   for (let i = 0; i < 5; i++) { const a = i * 1.3, c = mesh(blob(0.22 + rnd() * 0.12, 2, 0.2), MAT.leaves, Math.cos(a) * 0.12, 0.85 + rnd() * 0.45, Math.sin(a) * 0.12); g.add(c); }
   return g;
 }
+// Slatted wooden bench with a backrest on its -z side (sitters face +z) and metal legs.
 function bench(w, d) {
   const g = new THREE.Group();
   for (let i = 0; i < 4; i++) g.add(mesh(new THREE.BoxGeometry(w, 0.04, d / 4 - 0.03), MAT.wood, 0, 0.45, -d / 2 + d / 8 + i * d / 4));
@@ -78,6 +86,7 @@ function table(r) {
   return g;
 }
 export function makeChair() { return chair(0, 0, 0); }  // for someone sitting where there is no furniture
+// Office chair at (x, z), facing rot; the seat top is at SEAT_Y.chair (env.js).
 function chair(x, z, rot) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
   g.add(mesh(new THREE.BoxGeometry(0.46, 0.08, 0.46), MAT.fabric, 0, 0.46, 0));
@@ -101,6 +110,7 @@ function deskPod(w) {
   g.add(mesh(new THREE.BoxGeometry(w * 0.95, 0.35, 0.02), MAT.fabric, 0, 0.92, 0));
   return g;
 }
+// Warehouse pallet racking: blue uprights, orange beams, four levels with randomly placed boxes.
 function shelf(w, d) {
   const g = new THREE.Group(), H = 3.6, levels = [0.15, 1.3, 2.45, 3.5];
   const n = Math.max(2, Math.round(w / 2.7) + 1);
@@ -116,6 +126,7 @@ function shelf(w, d) {
   }
   return g;
 }
+// A pallet with a wrapped load.
 function crate(w, d) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(w, 0.14, d), MAT.woodDark, 0, 0.07, 0));
@@ -124,6 +135,7 @@ function crate(w, d) {
   g.add(mesh(new THREE.BoxGeometry(w * 0.96, 0.05, d * 0.96), MAT.glass, 0, 0.14 + h * 0.5, 0));
   return g;
 }
+// Ticket counter with a stone top, a glass screen and three tilted displays.
 function counter(w, d) {
   const g = new THREE.Group();
   g.add(mesh(boxUV(w, 1.05, d, 1.5), MAT.woodDark, 0, 0.525, 0));
@@ -132,6 +144,7 @@ function counter(w, d) {
   for (const x of [-w / 3, 0, w / 3]) { const s = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.03), MAT.screen, x, 1.25, -0.1); s.rotation.x = -0.3; g.add(s); }
   return g;
 }
+// Information kiosk: a pillar with a screen on each side.
 function kiosk(r) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(r, r, 0.1, 24), MAT.darkMetal, 0, 0.05, 0));
@@ -139,6 +152,7 @@ function kiosk(r) {
   for (const s of [-1, 1]) { const sc = mesh(new THREE.PlaneGeometry(0.58, 1.1), MAT.screen, 0, 1.25, s * 0.128); if (s < 0) sc.rotation.y = Math.PI; g.add(sc); }
   return g;
 }
+// Street lamp. userData.lightAt: where the renderer adds a point light at night.
 export function lamp(night) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(0.07, 0.1, 4.2, 12), MAT.darkMetal, 0, 2.1, 0));
@@ -154,12 +168,14 @@ function bin() {
   g.add(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 20), MAT.steel, 0, 0.92, 0));
   return g;
 }
+// Fabric office partition (obstacle type 'wall').
 function partition(w, d) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(w, 1.6, d), MAT.fabric, 0, 0.8, 0));
   g.add(mesh(new THREE.BoxGeometry(w + 0.02, 0.04, d + 0.02), MAT.steel, 0, 1.62, 0));
   return g;
 }
+// Two posts with a belt between them (queue barrier).
 function barrier(w) {
   const g = new THREE.Group();
   for (const x of [-w / 2, w / 2]) { g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 10), MAT.steel, x, 0.475, 0)); g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 20), MAT.steel, x, 0.015, 0)); }
@@ -167,6 +183,8 @@ function barrier(w) {
   return g;
 }
 
+// The 3D model of a normalised obstacle (env.js normObstacle), placed and rotated like its footprint. Tables and desk
+// pods get their chairs at the same spots people sit on (seatSpots). userData.obstacle lets clicks find the obstacle.
 export function makeObstacle(o, night) {
   let g;
   switch (o.type) {
@@ -195,6 +213,7 @@ export function makeObstacle(o, night) {
 }
 
 // ---------------- robots ----------------
+// The service robot's screen face: two eyes and a smile, glowing cyan.
 function faceTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d');
   g.fillStyle = '#05080c'; g.fillRect(0, 0, 256, 160);
@@ -205,6 +224,10 @@ function faceTexture() {
 }
 let FACE = null;
 
+// The procedural models of the built-in robot types (the humanoid is a character avatar instead, see render.js).
+// userData exposes the parts the renderer animates: led (status light: cyan moving, amber waiting, red someone too
+// close, green done, violet talking; it pulses with the robot's voice), wheels (spun with the distance driven),
+// flag (delivery), head (service: turns towards nearby people) and lidar (base: spins).
 export function makeRobot(type, color = 0xf3f3f1) {
   const g = new THREE.Group(), body = M(color, 0.32, 0.05), trim = M(0x2a2e33, 0.5, 0.6);
   const led = M(0x00d0ff, 0.3, 0, { emissive: 0x00d0ff, emissiveIntensity: 2.5 });

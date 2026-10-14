@@ -3,12 +3,23 @@
 //
 // Frames: the simulator uses (x, z) on the ground with yaw 0 facing +z. ROS uses REP-103: X forward, Y left, Z up.
 // Mapping: ROS X = sim x, ROS Y = -sim z, ROS yaw = sim yaw - pi/2.
+//
+// Messages are JSON objects with an `op` field.
+//   page -> bridge: hello (scenario and robots), map, state (20 Hz: robot poses, velocities, joints; people;
+//                   lidar scans at 10 Hz), humans (ids, for per-person speech topics), goals, metrics (1 Hz),
+//                   said (a line someone said), tts (synthesize a scripted line), interaction_state
+//   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), cmd_vel, goal, plan, control (play / pause /
+//                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, tts_audio / tts_error
 
 const wrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+// Round to millimetres / milliradians to keep messages small.
 const r3 = v => Math.round(v * 1000) / 1000;
+// Position conversion between simulator (x, z) and ROS (X, Y).
 export const toRos = (x, z) => [x, -z];
 export const fromRos = (X, Y) => [X, -Y];
 
+// One WebSocket connection to the bridge. state: 'off' | 'connecting' | 'connected' | 'closed' | 'error'.
+// rx / tx count messages for the ROS 2 window; listeners are told about every state change.
 export class RosLink {
   constructor(app) {
     this.app = app;               // { setGoal(id, x, z), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m) }
@@ -23,6 +34,7 @@ export class RosLink {
   onChange(fn) { this.listeners.add(fn); }
   emit() { for (const f of this.listeners) try { f(this); } catch (e) { console.error(e); } }
 
+  // Open the connection (closing any previous one). Messages from a socket that has since been replaced are ignored.
   connect(url) {
     this.disconnect(true);
     this.url = url; this.state = 'connecting'; this.error = ''; this.emit();
@@ -49,17 +61,22 @@ export class RosLink {
   send(o) { if (this.connected) { this.ws.send(JSON.stringify(o)); this.tx++; } }
 
   // ---- outgoing ----
+  // Sent once per Sim (scenario start or restart): the robots, so the bridge can create their topics, and the map.
   sendWorld(sim) {
     this.send({ op: 'hello', scenario: sim.sc.name, seed: sim.seed,
       robots: sim.robots.map(r => ({ id: r.id, type: r.type, radius: r.r, planner: r.planner, max_speed: r.vmax, base_frame: this.app.baseFrame?.(r) || 'base_link' })) });
     this.send(this.mapMsg(sim));
   }
+  // The static occupancy grid as a nav_msgs/OccupancyGrid payload (100 = occupied, 0 = free). Rows are flipped,
+  // since ROS Y = -sim z, and the origin is the grid's lower-left corner in ROS coordinates. The bytes are sent
+  // base64-encoded; String.fromCharCode is applied in 32 KB chunks to stay under the argument limit.
   mapMsg(sim) {
     const g = sim.grid, W = g.nx, H = g.nz, res = g.res, bytes = new Uint8Array(W * H);
     for (let j = 0; j < H; j++) { const jz = H - 1 - j; for (let i = 0; i < W; i++) bytes[j * W + i] = g.mask[jz * W + i] ? 100 : 0; }
     let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return { op: 'map', resolution: res, width: W, height: H, origin: [g.ox - res / 2, -g.oz - (H - 1) * res - res / 2], data: btoa(bin) };
   }
+  // A robot's pose and velocity in ROS coordinates, plus its joint positions when it is a URDF robot.
   robotState(r) {
     const [x, y] = toRos(r.x, r.z);
     const out = { id: r.id, x: r3(x), y: r3(y), th: r3(wrap(r.yaw - Math.PI / 2)), v: r3(r.v), w: r3(r.w), done: !!r.done };
@@ -85,6 +102,8 @@ export class RosLink {
   talkEvent(ev) { this.send({ op: 'interaction_state', ...ev }); }
 
   // Call once per animation frame after stepping the simulation.
+  // Rates are in simulation time, so a sped-up simulation publishes more often in wall time, like a real clock would.
+  // A new Sim (restart, other scenario) re-sends the world.
   tick(sim) {
     if (!this.connected) return;
     if (sim !== this.sim) { this.sim = sim; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.humansKey = ''; this.sendWorld(sim); }
@@ -123,6 +142,8 @@ export class RosLink {
   }
 
   // ---- incoming ----
+  // Messages from the bridge. cmd_vel stamps the command with the sim time so Sim._external can stop the robot
+  // when commands stop arriving; plan is the path Nav2 computed, shown in the page for external robots.
   handle(m) {
     const sim = this.sim, robot = id => sim && sim.robots.find(r => r.id === id);
     switch (m.op) {

@@ -1,1 +1,0 @@
-/home/phani/HRI_Sim/development version/HRI_SIm/socnav_sim/ros2_ws/src/socnav_bridge/web/js/main.js

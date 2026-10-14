@@ -4,6 +4,29 @@ SocNav Sim is a browser-based simulator for human–robot interaction during nav
 
 This guide covers every feature and explains how to add your own scenarios, worlds and robots.
 
+![The Busy plaza scenario: pedestrians, a conversation circle and two robots](ros2_ws/src/socnav_bridge/web/docs/img/hero.jpg "The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners")
+
+<p align="center">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="Open-plan office: people working seated at their desks" width="32%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot" width="32%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble" width="32%">
+</p>
+
+| | Section | What you find there |
+|---|---|---|
+| 🚀 | [Getting started](#getting-started) | The three ways to run it |
+| 🧭 | [How it fits together](#how-it-fits-together) | The page, the ROS 2 bridge and ROS |
+| 🖥️ | [The interface](#the-interface) | Menus, windows, cameras, keys |
+| 🎬 | [Running scenarios](#running-scenarios) | The built-in experiments |
+| 🚶 | [People](#people) · [Robots](#robots) | Tasks, planners and the models behind them |
+| 💬 | [Conversations and speech](#conversations-and-speech) | Robots and people talking, text to speech, ROS topics |
+| 🤖 | [URDF robots](#urdf-robots) · [Worlds](#worlds) | Your own robots and places |
+| 📄 | [Scenario files](#scenario-files) | The JSON format, field by field |
+| 📊 | [Results and metrics](#results-and-metrics) | What is measured and how to export it |
+| 🔌 | [ROS 2](#ros-2) | Nav2, topics, switching trials |
+| 🛠️ | [Extending the code](#extending-the-code) · [Tools reference](#tools-reference) | Adding planners and tasks; every script and node |
+| 🩺 | [Troubleshooting](#troubleshooting) | Common problems and fixes |
+
 ## Getting started
 
 There are three ways to run the simulator.
@@ -14,15 +37,33 @@ There are three ways to run the simulator.
 | Local, no ROS | `python3 serve.py` in the `socnav_sim` folder, then open `http://localhost:8080` | Everyday use, offline, saving scenario files, adding robots, worlds and scenarios to the library |
 | With ROS 2 | `ros2 launch socnav_bridge sim.launch.py` (or `nav2.launch.py`) | Driving robots with Nav2 or your own nodes, recording bags |
 
-Use a desktop browser with WebGL 2: Chrome, Edge or Firefox. Keep the tab visible while a simulation runs, because browsers slow down background tabs.
+```bash
+python3 serve.py                              # no ROS: opens http://localhost:8080
+ros2 launch socnav_bridge sim.launch.py       # with ROS 2: bridge, RViz and the page
+ros2 launch socnav_bridge nav2.launch.py      # with ROS 2 and Nav2 driving the robot
+```
 
-The first load downloads roughly 30 MB of characters, skies and robot meshes. After that the browser cache makes it quick.
+> [!TIP]
+> Use a desktop browser with WebGL 2: Chrome, Edge or Firefox. Keep the tab visible while a simulation runs, because browsers slow down background tabs.
+
+> [!NOTE]
+> The first load downloads roughly 30 MB of characters, skies and robot meshes. After that the browser cache makes it quick.
 
 Every script, ROS node and launch file, with its options, is described in [Tools reference](#tools-reference).
+
+## How it fits together
+
+![How the page, the ROS 2 bridge and ROS 2 fit together](ros2_ws/src/socnav_bridge/web/docs/img/architecture.svg "The simulation runs in the browser page; the bridge node turns it into ROS 2 topics")
+
+- **The simulator is a web page.** Everything happens in the browser: the people, the robots and their planners, the conversations, the metrics and the 3D view. It runs offline and needs no build step.
+- **`serve.py`** serves the page on its own, when you don't need ROS.
+- **The `socnav_bridge` node** serves the same page and connects to it over a WebSocket. It publishes the simulation on ROS 2 topics (`/clock`, `/tf`, `/map`, odometry, lidar, people) and passes `cmd_vel`, goals and speech back to the page. Nav2, RViz, `rosbag` and your own nodes see an ordinary robot.
 
 ## The interface
 
 The screen is one large 3D viewport with tools floating over it, in the style of Isaac Sim.
+
+![The interface: menu bar, play controls, the People window, the inspector and the camera switcher](ros2_ws/src/socnav_bridge/web/docs/img/ui.jpg "Menu bar and play controls at the top, the People window open, the robot r1 in the inspector (bottom right) with its proxemics gauge, and the camera switcher (bottom left)")
 
 - **Menu bar** (top): `File`, then one menu per editor (`World`, `People`, `Robots`, `Script`, `Talk`, `Results`, `ROS 2`), then `View` and `Help`. Every menu is a dropdown. Once one is open, hovering another opens it, and `←` `→` move between them, as in VS Code.
 - **Play controls** (top centre): scenario picker, restart, play/pause, single step, speed (0.25× to 8×), the speech sound button, simulation clock and status chips (`Running`, `Paused`, `Ended`, `ROS 2`).
@@ -51,12 +92,14 @@ Click a robot or a person in the viewport to select it. A yellow ring marks the 
 
 | Camera | Key | What it does |
 |---|---|---|
-| Orbit | `1` | Drag to rotate, right-drag or two fingers to pan, wheel to zoom. Indoor walls drop to half height in this view so you can see in. |
-| Top | `2` | Top-down view of the whole world |
-| Follow | `3` | Chase camera behind the selected robot |
-| POV | `4` | First-person view from the selected robot's sensor height, or from a selected person's eyes |
+| Orbit | <kbd>1</kbd> | Drag to rotate, right-drag or two fingers to pan, wheel to zoom. Indoor walls drop to half height in this view so you can see in. |
+| Top | <kbd>2</kbd> | Top-down view of the whole world |
+| Follow | <kbd>3</kbd> | Chase camera behind the selected robot |
+| POV | <kbd>4</kbd> | First-person view from the selected robot's sensor height, or from a selected person's eyes |
 
 `View → Frame the whole world` resets the orbit camera.
+
+![The POV camera: what the robot sees in the Frontal approach scenario](ros2_ws/src/socnav_bridge/web/docs/img/pov.jpg "POV camera: the robot's view in the Frontal approach scenario, a person walking towards it down a 3 m corridor")
 
 ### View menu
 
@@ -64,22 +107,24 @@ The View menu holds the camera modes, overlays and render settings.
 
 - **Overlays**: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, and name labels.
 - **Render quality**: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.
-- **Inspector panel** shows or hides the inspector. **Hide or restore windows** does the same as `E`.
+- **Inspector panel** shows or hides the inspector. **Hide or restore windows** does the same as <kbd>E</kbd>.
+
+![The overlays in the Top camera](ros2_ws/src/socnav_bridge/web/docs/img/overlays.jpg "Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal")
 
 ### Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| `Space` | Play or pause |
-| `R` | Restart the scenario (same seed) |
-| `1` `2` `3` `4` | Orbit, top, follow, POV camera |
-| `T` | Talk window |
-| `M` | Speech sound on or off |
-| `E` | Hide or restore windows |
-| `Esc` | Cancel the active tool, or close unpinned windows |
-| `Enter` / double-click | Finish drawing waypoints |
-| `Ctrl/Cmd + S` | Save the scenario file (copies the JSON on the hosted page) |
-| `F1` | Documentation |
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>R</kbd> | Restart the scenario (same seed) |
+| <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> | Orbit, top, follow, POV camera |
+| <kbd>T</kbd> | Talk window |
+| <kbd>M</kbd> | Speech sound on or off |
+| <kbd>E</kbd> | Hide or restore windows |
+| <kbd>Esc</kbd> | Cancel the active tool, or close unpinned windows |
+| <kbd>Enter</kbd> / double-click | Finish drawing waypoints |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> | Save the scenario file (copies the JSON on the hosted page) |
+| <kbd>F1</kbd> | Documentation |
 
 ## Running scenarios
 
@@ -111,13 +156,20 @@ Built-in scenarios:
 | `talk_ros` | ROS 2: conversations | Nothing scripted: conversations started, answered and voiced from ROS (or the Talk window) |
 | `sandbox` | Empty sandbox | Starting point for your own |
 
+<p align="center">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="office: people at their desks and a robot doing its rounds" width="32%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="station: travellers, families and people waiting on benches" width="32%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/warehouse.jpg" alt="warehouse: robots sharing aisles with workers" width="32%">
+</p>
+
 The **World** window holds the whole scenario setup. Its top section has the scenario's name, description, random seed, duration and end condition.
 
 - **Seed**: people's preferred speeds, spawn points and choices come from a seeded random generator, so the same seed replays exactly. Click `New` for a different run.
 - **Duration**: the trial ends after this many seconds. Leave it empty for no limit.
 - **End when done**: if every robot's task is `goto` with `then: stop`, the trial ends when they all arrive.
 
-Any edit restarts the scenario from t = 0 with the same seed. When a trial ends, its metrics are added to the Results window.
+> [!IMPORTANT]
+> Any edit restarts the scenario from t = 0 with the same seed, so a scenario and its seed always replay exactly. When a trial ends, its metrics are added to the Results window.
 
 ## People
 
@@ -190,6 +242,8 @@ Regions (`spawn`, `goal`, `area`, `exit`) are circles `{x, z, r}` or rectangles 
 
 People follow the social force model (Helbing and Molnár):
 
+![The forces on a walking person](ros2_ws/src/socnav_bridge/web/docs/img/social-force.svg "The social force model: one pull towards the path, pushes from people, robots and walls, and cohesion with the walking group")
+
 - They are drawn toward the next point of an A* path at their preferred speed.
 - They are pushed away from other people, from robots (scaled by awareness) and from walls.
 - They step aside laterally when something approaches head-on, keeping right.
@@ -216,6 +270,10 @@ Any URDF robot can be added as a body too (see [URDF robots](#urdf-robots)). Bod
 
 ### Planners
 
+Every simulation step, each robot goes through the same five steps. Only step 4, the local planner, changes with the planner you choose:
+
+![How a robot moves, every simulation step](ros2_ws/src/socnav_bridge/web/docs/img/robot-pipeline.svg "From task to motion: goal, global A* path, lookahead point, local planner, drive")
+
 | Planner | Behaviour |
 |---|---|
 | `dwa_social` | Dynamic window approach that scores trajectories against predicted people, using an asymmetric personal-space cost (larger in front of fast walkers, larger on their right, so it keeps right). It avoids conversation circles and keeps clear of walls. |
@@ -225,6 +283,11 @@ Any URDF robot can be added as a body too (see [URDF robots](#urdf-robots)). Bod
 | `external` | Driven by `/cmd_vel` from ROS 2 (Nav2 or your node). Stops if commands are older than 0.5 s of sim time. |
 
 Every planner except `naive` follows an A* global path that treats standing people, conversation circles, queues and parked robots as temporary obstacles, re-planning every 2.5 s and whenever stuck.
+
+![Proxemic zones and the social DWA planner](ros2_ws/src/socnav_bridge/web/docs/img/social-dwa.svg "Left: the proxemic zones the metrics use. Right: social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way")
+
+> [!TIP]
+> All planners share the same drive step and acceleration limits, so a batch comparison in [Results](#results-and-metrics) compares only how they decide. The planner code is in `Sim._plan()` in `web/js/sim.js`.
 
 ### Tasks
 
@@ -246,7 +309,11 @@ Every planner except `naive` follows an A* global path that treats standing peop
 
 Robots and people can stop and talk to each other: standing, or with the person staying seated. Either one can start. A person a robot asks can say yes or no. What anyone says appears in a speech bubble above them and plays through the computer's speakers. Conversations can be fully scripted (dialogues spoken with text to speech), fully driven from ROS (your dialogue system sends the text and audio), typed in the page, or any mix of these.
 
+![A robot and a visitor talking in the plaza](ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg "Conversations: info robot in a plaza. The robot answers a visitor; its line is shown above it and spoken with text to speech")
+
 ### How a conversation goes
+
+![Phases of a conversation](ros2_ws/src/socnav_bridge/web/docs/img/conversation.svg "The phases of a conversation, and the events published on /interaction/state")
 
 | Phase (event) | What happens |
 |---|---|
@@ -338,7 +405,10 @@ Without any dialogue the conversation is **free**: lines come from the Talk wind
 3. The browser's own voices.
 4. Nothing: the line is shown as text only.
 
-**Piper** gives natural neural voices and is the recommended engine. Set it up once:
+> [!TIP]
+> **Piper** gives natural neural voices and is the recommended engine. Set it up once with the commands below; without it, `sudo apt install espeak-ng` gives a robotic but working voice.
+
+Set Piper up once:
 
 ```bash
 python3 tools/tts/setup_piper.py                # 4 female, 4 male, 2 robot voices, about 850 MB with Piper itself
@@ -361,7 +431,10 @@ To choose a voice, give a robot or a person group a `voice`:
 - `variant` (espeak's `m1`–`m7`, `f1`–`f5`, `klatt`, `whisper`...) and `lang` apply to espeak.
 - `pitch` runs 0–99, with 50 being the voice's own pitch; `rate` is in words per minute.
 
-**Sound** plays through the computer's default speakers. Browsers only allow a page to play sound after you click or press a key on it. Until then the sound button in the play controls is amber and lines are shown as text only. The sound button or `M` switches speech on and off, and the Talk window has a volume slider. Switching sound off stops playback only: text to speech is still published on ROS.
+**Sound** plays through the computer's default speakers. The sound button or <kbd>M</kbd> switches speech on and off, and the Talk window has a volume slider. Switching sound off stops playback only: text to speech is still published on ROS.
+
+> [!IMPORTANT]
+> Browsers only allow a page to play sound after you click or press a key on it. Until then the sound button in the play controls is amber and lines are shown as text only.
 
 **Timing**: a scripted line lasts until its audio has played, so the conversation keeps pace with the voices. Without audio (sound off, no engine, or the browser not allowed to play sound yet), a line lasts its estimated length, about 165 words a minute of simulation time. Batch runs and headless runs always use the estimate.
 
@@ -512,7 +585,8 @@ Imported robots are kept in this browser's storage (IndexedDB) and are still the
 - **Drive wheels** are detected automatically: `continuous` joints, or `revolute` joints with "wheel" in the name, whose axis is the robot's left–right axis. Their radius comes from the wheel link's size, and they spin according to the robot's linear and angular speed.
 - **Ground placement**: the model is lifted so its lowest point touches the floor. Its root link (usually `base_footprint` or `base_link`) becomes the robot's base frame, including on ROS (`odom → base_footprint`).
 
-The simulation itself is kinematic: the URDF's joints, inertia and collision geometry don't affect motion. The footprint used for collisions and metrics is a circle around the root link that encloses the model in the ground plane. To override it, set `"radius"` on the robot in the scenario JSON.
+> [!NOTE]
+> The simulation itself is kinematic: the URDF's joints, inertia and collision geometry don't affect motion. The footprint used for collisions and metrics is a circle around the root link that encloses the model in the ground plane. To override it, set `"radius"` on the robot in the scenario JSON.
 
 ### Adding a robot to the library permanently
 
@@ -545,7 +619,8 @@ For robots that should always be available, including to colleagues using your c
 
 The bundled examples are `turtlebot3_burger` (STL meshes, Apache-2.0, from ROBOTIS) and `socnav_diffbot`, a robot made only of URDF primitives that is a good template to copy.
 
-When you run through the ROS 2 bridge, `web/` is installed into the package's share folder. Rebuild with `colcon build` after adding files, or build with `--symlink-install` so edits show up immediately.
+> [!TIP]
+> When you run through the ROS 2 bridge, `web/` is installed into the package's share folder. Rebuild with `colcon build` after adding files, or build with `--symlink-install` so edits show up immediately.
 
 ### From ROS: `/robot_description`
 
@@ -793,6 +868,8 @@ The editor uses metres on the ground plane: `x` to the right and `z` toward the 
 
 On ROS 2, everything is converted to REP-103: `X = x`, `Y = -z`, `yaw_ROS = yaw - 90°`.
 
+![Simulator and ROS 2 coordinates](ros2_ws/src/socnav_bridge/web/docs/img/frames.svg "Left: the simulator's frame, seen from above. Right: the same in ROS 2. The bridge converts every message")
+
 ## Results and metrics
 
 `Results` shows live metrics for the current run, a table of every finished trial, and batch comparisons.
@@ -819,7 +896,7 @@ While a robot is in a conversation, the person it talks with does not count for 
 
 ## ROS 2
 
-The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy). The README in the download has the complete topic table. Briefly:
+The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy); see [How it fits together](#how-it-fits-together) for the picture. The README in the download has the complete topic table. Briefly:
 
 - **Out**: `/clock`, `/tf` (`map → odom → base frame`), a latched `/map` from the world's occupancy, `odom`, a 360° `scan` (12 m), `joint_states` for URDF robots, `sim_goal` (for Nav2), people as markers, poses and JSON ground truth, and metrics.
 - **In**: `cmd_vel` (robots on the `external` planner), `goal_pose` (RViz 2D Goal Pose), `plan` (drawn in the view), `/sim/control` (`play`, `pause`, `reset`, `load <key>`, `speed <x>`, `seed <n>`), `/sim/scenario` (scenario JSON) and `/robot_description`.
@@ -828,6 +905,9 @@ The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy). The R
 - **Nav2**: `ros2 launch socnav_bridge nav2.launch.py` starts a minimal Nav2 stack plus a goal sender that hands each scenario goal to Nav2.
 
 The ROS window in the page shows the topic names for the current scenario and lets you hand any robot over to ROS.
+
+> [!IMPORTANT]
+> Only robots on the **External (ROS 2 cmd_vel)** planner follow `cmd_vel`. A robot on a built-in planner is still published (odometry, lidar), but ignores commands from ROS.
 
 ### Switching worlds or scenarios while connected
 
@@ -959,6 +1039,7 @@ Every program that comes with the simulator: what it is for, how to run it and i
 | [`tools/people/make_clips.py`](#toolspeoplemake_clipspy) | Builds the project's own standing, talking, jogging and running clips |
 | [`tools/check_animation.mjs`](#checking-animations) | Checks people's heads and bones in every scenario |
 | [`tools/build_docs.py`](#toolsbuild_docspy) | Rebuilds the in-app documentation page from this file |
+| [`tools/docs_screenshots.mjs`](#toolsdocs_screenshotsmjs) | Retakes the screenshots used in this guide and the README |
 
 ### Running the simulator
 
@@ -1173,7 +1254,26 @@ Builds the project's own standing, talking, jogging and running clips on the lib
 python3 tools/build_docs.py
 ```
 
-Rebuilds `web/docs.html`, the page under Help → Documentation, from this file (`DOCUMENTATION.md`). Run it after editing this file. Only the page's `<main>` content is replaced; its head and styles are kept. It needs python-markdown (`sudo apt install python3-markdown` or `pip install markdown`). With the ROS launch, run `colcon build` afterwards so the installed copy is updated.
+Rebuilds `web/docs.html`, the page under Help → Documentation, from this file (`DOCUMENTATION.md`). Run it after editing this file. Only the page's `<main>` content and its section list are replaced; its head and styles are kept. It needs python-markdown (`sudo apt install python3-markdown` or `pip install markdown`); with Pygments installed, code blocks are coloured too. With the ROS launch, run `colcon build` afterwards so the installed copy is updated.
+
+This file is written to read well on GitHub too. The script turns its GitHub conventions into the page's styles:
+
+| In `DOCUMENTATION.md` | On the page |
+|---|---|
+| `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]` | Coloured callout boxes |
+| `![alt](path "caption")` on its own line | A picture with its caption; the first one is the banner |
+| `<p align="center">` with several `<img>` | A gallery, captioned with the alt texts |
+| `<kbd>Space</kbd>` | A key cap |
+| Image paths `ros2_ws/src/socnav_bridge/web/docs/img/...` | Made relative to the page |
+
+#### `tools/docs_screenshots.mjs`
+
+```bash
+node tools/docs_screenshots.mjs              # every shot
+node tools/docs_screenshots.mjs hero talk    # only these
+```
+
+Opens the simulator in headless Chrome, stages each shot (scenario, simulated time, camera, open windows) and saves it as a JPEG in `web/docs/img/`. The shots are listed at the top of the file, with their cameras. Run it after visible changes to the page, then `python3 tools/build_docs.py`. It needs Node 22 or newer and Google Chrome or Chromium (`CHROME=/path/to/chrome`); rendering is software-only, so each shot takes about half a minute. The diagrams in the same folder (`*.svg`) are drawn by hand and edited directly.
 
 ## Troubleshooting
 

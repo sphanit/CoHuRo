@@ -5,46 +5,250 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SocNav Sim Documentation</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- This page is generated: tools/build_docs.py fills the main element and the section list from DOCUMENTATION.md.
+     Edit the styles and layout here; edit the text there. The colours are the simulator's own (robots cyan, people
+     teal, conversations violet, warnings amber). -->
 <style>
-:root { color-scheme: dark; --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --muted: #8c97a2; --accent: #35d6ff;
-  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; --font-data: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
-html { scroll-padding-top: 16px; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--font-ui); }
-.wrap { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; max-width: 1200px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 64px; }
-nav { position: sticky; top: 16px; align-self: start; display: grid; gap: 2px; max-height: calc(100vh - 32px); overflow-y: auto; }
-nav b { font: 600 15px var(--font-head); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
-nav b i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-nav a { color: var(--muted); text-decoration: none; font-size: 13.5px; padding: 4px 8px; border-radius: 5px; }
-nav a:hover { color: var(--fg); background: var(--field); }
-main { min-width: 0; }
-main > * { max-width: 76ch; }
-h1 { font: 600 38px/1.1 var(--font-head); margin: 0 0 12px; text-wrap: balance; }
-h2 { font: 600 26px/1.2 var(--font-head); letter-spacing: .01em; margin: 44px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); text-wrap: balance; }
-h3 { font: 600 16px var(--font-ui); margin: 28px 0 6px; }
-h4 { margin: 18px 0 4px; }
-p, li { color: #cfd5db; }
-a { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-code { font: 13px var(--font-data); color: var(--accent); }
-pre { max-width: none; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
-pre code { color: var(--fg); font-size: 12.5px; line-height: 1.55; }
-table { max-width: none; display: block; overflow-x: auto; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
-th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
-th { color: var(--muted); font-weight: 500; }
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 96px; }
+
+/* sidebar */
+nav { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 18px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
+nav .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+nav .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav a:not(.brand) { display: flex; gap: 10px; align-items: baseline; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35;
+  padding: 6px 9px; border-radius: 8px; transition: background .15s, color .15s; }
+nav a:not(.brand)::before { content: attr(data-n); font: 500 11px var(--font-data); color: #56616c; min-width: 1.6em; }
+nav a:not(.brand):hover { color: var(--fg); background: var(--field); }
+nav a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav a.on::before { color: var(--cyan); }
+
+/* text */
+main { min-width: 0; counter-reset: sec; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre { max-width: none; }
+h1 { font: 600 56px/1.02 var(--font-head); letter-spacing: .005em; margin: 6px 0 14px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+h1 + p { font-size: 19px; line-height: 1.6; color: var(--text); }
+h2 { --c: var(--cyan); counter-increment: sec; position: relative; font: 600 34px/1.12 var(--font-head); letter-spacing: .01em;
+  margin: 72px 0 14px; padding-top: 24px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::before { content: counter(sec, decimal-leading-zero); display: block; margin-bottom: 4px; font: 500 12.5px var(--font-data); letter-spacing: .14em; color: var(--c); }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 72px; height: 3px; border-radius: 3px; background: var(--c); box-shadow: 0 0 14px var(--c); }
+main > h2:nth-of-type(6n+2) { --c: var(--teal); }
+main > h2:nth-of-type(6n+3) { --c: var(--violet); }
+main > h2:nth-of-type(6n+4) { --c: var(--amber); }
+main > h2:nth-of-type(6n+5) { --c: var(--green); }
+main > h2:nth-of-type(6n+6) { --c: var(--pink); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 23px/1.25 var(--font-head); letter-spacing: .015em; margin: 44px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 30px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
 td code { white-space: nowrap; }
-@media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } nav { position: static; max-height: none; display: flex; flex-wrap: wrap; } nav b { width: 100%; } }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in DOCUMENTATION.md) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+@media (max-width: 920px) {
+  .wrap { grid-template-columns: 1fr; gap: 24px; padding: 16px 16px 72px; }
+  nav { position: static; max-height: none; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  nav .brand { grid-column: 1 / -1; }
+  h1 { font-size: 40px; }
+  h2 { font-size: 28px; margin-top: 52px; }
+  h3 { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-<nav aria-label="Contents"><b><i></i>SocNav Sim</b><a href="#getting-started">Getting started</a><a href="#the-interface">The interface</a><a href="#running-scenarios">Running scenarios</a><a href="#people">People</a><a href="#robots">Robots</a><a href="#urdf-robots">URDF robots</a><a href="#worlds">Worlds</a><a href="#scenario-files">Scenario files</a><a href="#results-and-metrics">Results and metrics</a><a href="#ros-2">ROS 2</a><a href="#extending-the-code">Extending the code</a><a href="#troubleshooting">Troubleshooting</a></nav>
-<main>
+<nav aria-label="Contents">
+<a class="brand" href="#top"><i></i>SocNav Sim<small>docs</small></a>
+<!-- sections -->
+<a href="#getting-started" data-n="01">Getting started</a>
+<a href="#how-it-fits-together" data-n="02">How it fits together</a>
+<a href="#the-interface" data-n="03">The interface</a>
+<a href="#running-scenarios" data-n="04">Running scenarios</a>
+<a href="#people" data-n="05">People</a>
+<a href="#robots" data-n="06">Robots</a>
+<a href="#conversations-and-speech" data-n="07">Conversations and speech</a>
+<a href="#urdf-robots" data-n="08">URDF robots</a>
+<a href="#worlds" data-n="09">Worlds</a>
+<a href="#scenario-files" data-n="10">Scenario files</a>
+<a href="#results-and-metrics" data-n="11">Results and metrics</a>
+<a href="#ros-2" data-n="12">ROS 2</a>
+<a href="#extending-the-code" data-n="13">Extending the code</a>
+<a href="#tools-reference" data-n="14">Tools reference</a>
+<a href="#troubleshooting" data-n="15">Troubleshooting</a>
+<!-- /sections -->
+</nav>
+<main id="top">
 <h1 id="socnav-sim-documentation">SocNav Sim documentation</h1>
 <p>SocNav Sim is a browser-based simulator for human–robot interaction during navigation. It combines animated pedestrians driven by a social force model, mobile robots with selectable planners (or your own controller through ROS 2), conversations between robots and people (standing or seated, scripted with text to speech or driven from ROS), scripted interaction scenarios, editable or imported worlds, URDF robot import, and social-navigation metrics.</p>
 <p>This guide covers every feature and explains how to add your own scenarios, worlds and robots.</p>
+<figure class="hero"><img alt="The Busy plaza scenario: pedestrians, a conversation circle and two robots" src="docs/img/hero.jpg" /><figcaption>The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners</figcaption></figure>
+<div class="gallery"><figure><img loading="lazy" src="docs/img/office.jpg" alt="Open-plan office: people working seated at their desks"><figcaption>Open-plan office: people working seated at their desks</figcaption></figure><figure><img loading="lazy" src="docs/img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot"><figcaption>Station concourse: travellers, benches and a delivery robot</figcaption></figure><figure><img loading="lazy" src="docs/img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble"><figcaption>A robot and a visitor in conversation, with a speech bubble</figcaption></figure></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Section</th>
+<th>What you find there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🚀</td>
+<td><a href="#getting-started">Getting started</a></td>
+<td>The three ways to run it</td>
+</tr>
+<tr>
+<td>🧭</td>
+<td><a href="#how-it-fits-together">How it fits together</a></td>
+<td>The page, the ROS 2 bridge and ROS</td>
+</tr>
+<tr>
+<td>🖥️</td>
+<td><a href="#the-interface">The interface</a></td>
+<td>Menus, windows, cameras, keys</td>
+</tr>
+<tr>
+<td>🎬</td>
+<td><a href="#running-scenarios">Running scenarios</a></td>
+<td>The built-in experiments</td>
+</tr>
+<tr>
+<td>🚶</td>
+<td><a href="#people">People</a> · <a href="#robots">Robots</a></td>
+<td>Tasks, planners and the models behind them</td>
+</tr>
+<tr>
+<td>💬</td>
+<td><a href="#conversations-and-speech">Conversations and speech</a></td>
+<td>Robots and people talking, text to speech, ROS topics</td>
+</tr>
+<tr>
+<td>🤖</td>
+<td><a href="#urdf-robots">URDF robots</a> · <a href="#worlds">Worlds</a></td>
+<td>Your own robots and places</td>
+</tr>
+<tr>
+<td>📄</td>
+<td><a href="#scenario-files">Scenario files</a></td>
+<td>The JSON format, field by field</td>
+</tr>
+<tr>
+<td>📊</td>
+<td><a href="#results-and-metrics">Results and metrics</a></td>
+<td>What is measured and how to export it</td>
+</tr>
+<tr>
+<td>🔌</td>
+<td><a href="#ros-2">ROS 2</a></td>
+<td>Nav2, topics, switching trials</td>
+</tr>
+<tr>
+<td>🛠️</td>
+<td><a href="#extending-the-code">Extending the code</a> · <a href="#tools-reference">Tools reference</a></td>
+<td>Adding planners and tasks; every script and node</td>
+</tr>
+<tr>
+<td>🩺</td>
+<td><a href="#troubleshooting">Troubleshooting</a></td>
+<td>Common problems and fixes</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="getting-started">Getting started</h2>
 <p>There are three ways to run the simulator.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>How</th>
@@ -69,12 +273,31 @@ td code { white-space: nowrap; }
 <td>Driving robots with Nav2 or your own nodes, recording bags</td>
 </tr>
 </tbody>
-</table>
+</table></div>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>serve.py<span class="w">                              </span><span class="c1"># no ROS: opens http://localhost:8080</span>
+ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span class="w"> </span>sim.launch.py<span class="w">       </span><span class="c1"># with ROS 2: bridge, RViz and the page</span>
+ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span class="w"> </span>nav2.launch.py<span class="w">      </span><span class="c1"># with ROS 2 and Nav2 driving the robot</span>
+</code></pre></div>
+
+<div class="callout tip">
+<p class="callout-title">Tip</p>
 <p>Use a desktop browser with WebGL 2: Chrome, Edge or Firefox. Keep the tab visible while a simulation runs, because browsers slow down background tabs.</p>
+</div>
+<div class="callout note">
+<p class="callout-title">Note</p>
 <p>The first load downloads roughly 30 MB of characters, skies and robot meshes. After that the browser cache makes it quick.</p>
+</div>
 <p>Every script, ROS node and launch file, with its options, is described in <a href="#tools-reference">Tools reference</a>.</p>
+<h2 id="how-it-fits-together">How it fits together</h2>
+<figure><img loading="lazy" alt="How the page, the ROS 2 bridge and ROS 2 fit together" src="docs/img/architecture.svg" /><figcaption>The simulation runs in the browser page; the bridge node turns it into ROS 2 topics</figcaption></figure>
+<ul>
+<li><strong>The simulator is a web page.</strong> Everything happens in the browser: the people, the robots and their planners, the conversations, the metrics and the 3D view. It runs offline and needs no build step.</li>
+<li><strong><code>serve.py</code></strong> serves the page on its own, when you don't need ROS.</li>
+<li><strong>The <code>socnav_bridge</code> node</strong> serves the same page and connects to it over a WebSocket. It publishes the simulation on ROS 2 topics (<code>/clock</code>, <code>/tf</code>, <code>/map</code>, odometry, lidar, people) and passes <code>cmd_vel</code>, goals and speech back to the page. Nav2, RViz, <code>rosbag</code> and your own nodes see an ordinary robot.</li>
+</ul>
 <h2 id="the-interface">The interface</h2>
 <p>The screen is one large 3D viewport with tools floating over it, in the style of Isaac Sim.</p>
+<figure><img loading="lazy" alt="The interface: menu bar, play controls, the People window, the inspector and the camera switcher" src="docs/img/ui.jpg" /><figcaption>Menu bar and play controls at the top, the People window open, the robot r1 in the inspector (bottom right) with its proxemics gauge, and the camera switcher (bottom left)</figcaption></figure>
 <ul>
 <li><strong>Menu bar</strong> (top): <code>File</code>, then one menu per editor (<code>World</code>, <code>People</code>, <code>Robots</code>, <code>Script</code>, <code>Talk</code>, <code>Results</code>, <code>ROS 2</code>), then <code>View</code> and <code>Help</code>. Every menu is a dropdown. Once one is open, hovering another opens it, and <code>←</code> <code>→</code> move between them, as in VS Code.</li>
 <li><strong>Play controls</strong> (top centre): scenario picker, restart, play/pause, single step, speed (0.25× to 8×), the speech sound button, simulation clock and status chips (<code>Running</code>, <code>Paused</code>, <code>Ended</code>, <code>ROS 2</code>).</li>
@@ -98,7 +321,7 @@ td code { white-space: nowrap; }
 <li>A line in violet under the name shows a conversation in progress: its phase, who with, and which line of the dialogue it is on.</li>
 </ul>
 <h3 id="cameras">Cameras</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Camera</th>
@@ -109,36 +332,38 @@ td code { white-space: nowrap; }
 <tbody>
 <tr>
 <td>Orbit</td>
-<td><code>1</code></td>
+<td><kbd>1</kbd></td>
 <td>Drag to rotate, right-drag or two fingers to pan, wheel to zoom. Indoor walls drop to half height in this view so you can see in.</td>
 </tr>
 <tr>
 <td>Top</td>
-<td><code>2</code></td>
+<td><kbd>2</kbd></td>
 <td>Top-down view of the whole world</td>
 </tr>
 <tr>
 <td>Follow</td>
-<td><code>3</code></td>
+<td><kbd>3</kbd></td>
 <td>Chase camera behind the selected robot</td>
 </tr>
 <tr>
 <td>POV</td>
-<td><code>4</code></td>
+<td><kbd>4</kbd></td>
 <td>First-person view from the selected robot's sensor height, or from a selected person's eyes</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><code>View → Frame the whole world</code> resets the orbit camera.</p>
+<figure><img loading="lazy" alt="The POV camera: what the robot sees in the Frontal approach scenario" src="docs/img/pov.jpg" /><figcaption>POV camera: the robot's view in the Frontal approach scenario, a person walking towards it down a 3 m corridor</figcaption></figure>
 <h3 id="view-menu">View menu</h3>
 <p>The View menu holds the camera modes, overlays and render settings.</p>
 <ul>
 <li><strong>Overlays</strong>: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, and name labels.</li>
 <li><strong>Render quality</strong>: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.</li>
-<li><strong>Inspector panel</strong> shows or hides the inspector. <strong>Hide or restore windows</strong> does the same as <code>E</code>.</li>
+<li><strong>Inspector panel</strong> shows or hides the inspector. <strong>Hide or restore windows</strong> does the same as <kbd>E</kbd>.</li>
 </ul>
+<figure><img loading="lazy" alt="The overlays in the Top camera" src="docs/img/overlays.jpg" /><figcaption>Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal</figcaption></figure>
 <h3 id="keyboard-shortcuts">Keyboard shortcuts</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Key</th>
@@ -147,51 +372,51 @@ td code { white-space: nowrap; }
 </thead>
 <tbody>
 <tr>
-<td><code>Space</code></td>
+<td><kbd>Space</kbd></td>
 <td>Play or pause</td>
 </tr>
 <tr>
-<td><code>R</code></td>
+<td><kbd>R</kbd></td>
 <td>Restart the scenario (same seed)</td>
 </tr>
 <tr>
-<td><code>1</code> <code>2</code> <code>3</code> <code>4</code></td>
+<td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td>
 <td>Orbit, top, follow, POV camera</td>
 </tr>
 <tr>
-<td><code>T</code></td>
+<td><kbd>T</kbd></td>
 <td>Talk window</td>
 </tr>
 <tr>
-<td><code>M</code></td>
+<td><kbd>M</kbd></td>
 <td>Speech sound on or off</td>
 </tr>
 <tr>
-<td><code>E</code></td>
+<td><kbd>E</kbd></td>
 <td>Hide or restore windows</td>
 </tr>
 <tr>
-<td><code>Esc</code></td>
+<td><kbd>Esc</kbd></td>
 <td>Cancel the active tool, or close unpinned windows</td>
 </tr>
 <tr>
-<td><code>Enter</code> / double-click</td>
+<td><kbd>Enter</kbd> / double-click</td>
 <td>Finish drawing waypoints</td>
 </tr>
 <tr>
-<td><code>Ctrl/Cmd + S</code></td>
+<td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd></td>
 <td>Save the scenario file (copies the JSON on the hosted page)</td>
 </tr>
 <tr>
-<td><code>F1</code></td>
+<td><kbd>F1</kbd></td>
 <td>Documentation</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h2 id="running-scenarios">Running scenarios</h2>
 <p>A <strong>scenario</strong> is a complete experiment: a world, groups of people with tasks, robots with planners and tasks, and an optional event script. Load one from the scenario list in the play controls. <code>Help → Scenario library</code> lists them all with a description, the number of people and robots and the duration, without loading anything.</p>
 <p>Built-in scenarios:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Key</th>
@@ -306,18 +531,23 @@ td code { white-space: nowrap; }
 <td>Starting point for your own</td>
 </tr>
 </tbody>
-</table>
+</table></div>
+<div class="gallery"><figure><img loading="lazy" src="docs/img/office.jpg" alt="office: people at their desks and a robot doing its rounds"><figcaption>office: people at their desks and a robot doing its rounds</figcaption></figure><figure><img loading="lazy" src="docs/img/station.jpg" alt="station: travellers, families and people waiting on benches"><figcaption>station: travellers, families and people waiting on benches</figcaption></figure><figure><img loading="lazy" src="docs/img/warehouse.jpg" alt="warehouse: robots sharing aisles with workers"><figcaption>warehouse: robots sharing aisles with workers</figcaption></figure></div>
+
 <p>The <strong>World</strong> window holds the whole scenario setup. Its top section has the scenario's name, description, random seed, duration and end condition.</p>
 <ul>
 <li><strong>Seed</strong>: people's preferred speeds, spawn points and choices come from a seeded random generator, so the same seed replays exactly. Click <code>New</code> for a different run.</li>
 <li><strong>Duration</strong>: the trial ends after this many seconds. Leave it empty for no limit.</li>
 <li><strong>End when done</strong>: if every robot's task is <code>goto</code> with <code>then: stop</code>, the trial ends when they all arrive.</li>
 </ul>
-<p>Any edit restarts the scenario from t = 0 with the same seed. When a trial ends, its metrics are added to the Results window.</p>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>Any edit restarts the scenario from t = 0 with the same seed, so a scenario and its seed always replay exactly. When a trial ends, its metrics are added to the Results window.</p>
+</div>
 <h2 id="people">People</h2>
 <p>The <strong>People</strong> window lists groups. A group is a number of people who share a task and settings. Add one with <code>+ Add group</code> and click where they should appear.</p>
 <h3 id="tasks">Tasks</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Task</th>
@@ -372,7 +602,7 @@ td code { white-space: nowrap; }
 <td><code>robot</code>, <code>followDist</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="settings-for-every-group">Settings for every group</h3>
 <ul>
 <li><strong>People</strong>: how many, from 0 to 120.</li>
@@ -391,9 +621,10 @@ td code { white-space: nowrap; }
 <p>Every character also gets texture work baked in Blender with Cycles on the finished figure: ambient occlusion (eye sockets and eyelids, under collars and hems, between the fingers), the hair's colour on the scalp under it, skin pores, fine creases and roughness, and detailed eyes with natural iris colours. The two hero characters (<code>man_hero</code>, <code>woman_hero</code>) add 2K textures and a subdivided body and clothes. In the browser all skin is shaded with a soft, reddish fall-off of light past the shadow line (an approximation of light scattering under the skin), and hair is drawn as a cut-out that writes depth (so its cards hide each other correctly) plus a blended pass for its soft edges.</p>
 <p>Every person also gets their own clothing colours, picked from a palette of everyday colours by their random tint (so a scenario looks the same each run): the main top, a second top (a shirt under a jacket) and the trousers or skirt each change colour, keeping the fabric's shading, weave and folds, while prints, piping, buttons and a white shirt under a jacket keep theirs. About a third keep the outfit's own colours, and a matching top and bottom (a suit) stay matched. The palettes are <code>CLOTH</code> in <code>web/js/render.js</code>.</p>
 <p>The characters are listed in <code>tools/people/people.json</code>: body sliders (gender, age, weight, muscle, height, ethnicity), skin, eyes, hair and clothes by MakeHuman asset name. An entry can also repaint its textures with <code>edit</code> (cover a printed logo, recolour pieces of clothing, tint hair or irises) and blend skins with <code>skin_mix</code>; <code>edit_pixels</code> in <code>tools/people/blender_people.py</code> describes the options. To change one or add one, edit that file and rebuild:</p>
-<pre><code class="language-bash">BLENDER=/path/to/blender tools/people/build_people.sh              # all characters
-BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w">              </span><span class="c1"># all characters</span>
+<span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w"> </span>man_suit<span class="w">     </span><span class="c1"># one</span>
+</code></pre></div>
+
 <p>This needs Blender 4.2 or newer with the MPFB extension and the MakeHuman system asset pack installed (see the comments at the top of <code>build_people.sh</code>). It writes <code>web/assets/people/*.glb</code> and <code>index.json</code>. A new entry's <code>category</code> (<code>man</code>, <code>woman</code> or <code>mannequin</code>) decides which <code>Appearance</code> setting picks it; <code>"hero": true</code> gives 2K textures and smoother meshes (about 9 MB per character instead of 3 MB).</p>
 <p>The clips come from the library's <code>UAL1_Standard.glb</code>: <code>UAL=/path/to/UAL1_Standard.glb tools/people/build_people.sh</code> cuts <code>web/assets/anim/ual.glb</code> again; <code>python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/socnav_bridge/web/assets/anim/stand_run.glb</code> rebuilds the project's own clips (its numbers, such as stride, lean and arm swing, are at the bottom of that file) (download the library from https://quaternius.itch.io/universal-animation-library).</p>
 <h3 id="adding-your-own-characters">Adding your own characters</h3>
@@ -403,12 +634,14 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <li>Put it in <code>web/assets/humans/</code> and list it in <code>web/assets/humans/index.json</code> (example below).</li>
 <li>Reload the page (with the ROS 2 launch, run <code>colcon build</code> first so the new files are installed). The character joins groups set to <code>Mixed</code> (about a third of the people are then drawn from the extra characters), and its label appears in each group's <code>Appearance</code> list.</li>
 </ol>
-<pre><code class="language-json">[{ &quot;file&quot;: &quot;nurse.glb&quot;, &quot;label&quot;: &quot;Nurses&quot; }]
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="p">[{</span><span class="w"> </span><span class="nt">&quot;file&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;nurse.glb&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Nurses&quot;</span><span class="w"> </span><span class="p">}]</span>
+</code></pre></div>
+
 <p>A file that fails to load or has no Mixamo skeleton is skipped with a message. Draco-compressed files are not supported. Which body a person gets uses a separate random stream from the simulation, so adding characters never changes trajectories or metrics.</p>
 <p>Regions (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>exit</code>) are circles <code>{x, z, r}</code> or rectangles <code>{x, z, w, d}</code>. <code>Pick</code> lets you click the centre in the viewport. Fields update live and the region is drawn while the group is open.</p>
 <h3 id="human-behaviour-model">Human behaviour model</h3>
 <p>People follow the social force model (Helbing and Molnár):</p>
+<figure><img loading="lazy" alt="The forces on a walking person" src="docs/img/social-force.svg" /><figcaption>The social force model: one pull towards the path, pushes from people, robots and walls, and cohesion with the walking group</figcaption></figure>
 <ul>
 <li>They are drawn toward the next point of an A* path at their preferred speed.</li>
 <li>They are pushed away from other people, from robots (scaled by awareness) and from walls.</li>
@@ -420,7 +653,7 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <p>The <strong>Robots</strong> window lists the robots in the scenario. Add one with <code>+ Add robot</code> and click the floor, or use <code>Add to scenario</code> on a body in <strong>Robot bodies</strong>.</p>
 <h3 id="bodies">Bodies</h3>
 <p>Built-in bodies:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Body</th>
@@ -450,10 +683,12 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <td>1.1 m/s</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Any URDF robot can be added as a body too (see <a href="#urdf-robots">URDF robots</a>). Bodies affect looks, footprint and default speed. Motion is always a differential-drive unicycle with acceleration limits.</p>
 <h3 id="planners">Planners</h3>
-<table>
+<p>Every simulation step, each robot goes through the same five steps. Only step 4, the local planner, changes with the planner you choose:</p>
+<figure><img loading="lazy" alt="How a robot moves, every simulation step" src="docs/img/robot-pipeline.svg" /><figcaption>From task to motion: goal, global A* path, lookahead point, local planner, drive</figcaption></figure>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Planner</th>
@@ -482,10 +717,15 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <td>Driven by <code>/cmd_vel</code> from ROS 2 (Nav2 or your node). Stops if commands are older than 0.5 s of sim time.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Every planner except <code>naive</code> follows an A* global path that treats standing people, conversation circles, queues and parked robots as temporary obstacles, re-planning every 2.5 s and whenever stuck.</p>
+<figure><img loading="lazy" alt="Proxemic zones and the social DWA planner" src="docs/img/social-dwa.svg" /><figcaption>Left: the proxemic zones the metrics use. Right: social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way</figcaption></figure>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>All planners share the same drive step and acceleration limits, so a batch comparison in <a href="#results-and-metrics">Results</a> compares only how they decide. The planner code is in <code>Sim._plan()</code> in <code>web/js/sim.js</code>.</p>
+</div>
 <h3 id="tasks_1">Tasks</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Task</th>
@@ -525,7 +765,7 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <td></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="tuning">Tuning</h3>
 <ul>
 <li><strong>Max speed</strong>, <strong>comfort distance</strong> (the personal-space radius used by the social planners) and <strong>social weight</strong> (how strongly people's space counts against reaching the goal quickly).</li>
@@ -533,8 +773,10 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 </ul>
 <h2 id="conversations-and-speech">Conversations and speech</h2>
 <p>Robots and people can stop and talk to each other: standing, or with the person staying seated. Either one can start. A person a robot asks can say yes or no. What anyone says appears in a speech bubble above them and plays through the computer's speakers. Conversations can be fully scripted (dialogues spoken with text to speech), fully driven from ROS (your dialogue system sends the text and audio), typed in the page, or any mix of these.</p>
+<figure><img loading="lazy" alt="A robot and a visitor talking in the plaza" src="docs/img/talk.jpg" /><figcaption>Conversations: info robot in a plaza. The robot answers a visitor; its line is shown above it and spoken with text to speech</figcaption></figure>
 <h3 id="how-a-conversation-goes">How a conversation goes</h3>
-<table>
+<figure><img loading="lazy" alt="Phases of a conversation" src="docs/img/conversation.svg" /><figcaption>The phases of a conversation, and the events published on /interaction/state</figcaption></figure>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Phase (event)</th>
@@ -567,7 +809,7 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <td>Both go back to what they were doing. For <code>cooldown</code> (30 s) the person neither starts a conversation by themselves nor is chosen by one that starts by itself.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Every phase change is also published on <code>/interaction/state</code>, with a few more events (<code>started</code>, <code>accepted</code>, <code>declined</code>, <code>error</code>). See <a href="#conversation-events">Conversation events</a>.</p>
 <p>Who walks up to whom:</p>
 <ul>
@@ -591,7 +833,7 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <p>A robot or person can be in one conversation at a time.</p>
 <h3 id="answering">Answering</h3>
 <p>How a person answers a robot that asks is the <code>respond</code> setting of their group, or of the conversation itself:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th><code>respond</code></th>
@@ -612,16 +854,17 @@ BLENDER=/path/to/blender tools/people/build_people.sh man_suit     # one
 <td>Always agrees, or always declines.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>An answer can arrive early, while the robot is still approaching; it counts once the robot asks.</p>
 <h3 id="dialogues">Dialogues</h3>
 <p>A dialogue is a list of turns, one per line:</p>
-<pre><code class="language-text">R: Hello! Can I help you find something?
+<div class="hl"><pre><span></span><code>R: Hello! Can I help you find something?
 H: Yes, where is the museum?
 R: Walk straight ahead and turn right after the fountain.
 H: [wait 15]
 R: Enjoy your visit.
-</code></pre>
+</code></pre></div>
+
 <ul>
 <li><code>R:</code> is the robot and <code>H:</code> the person. Scripted lines are spoken with text to speech.</li>
 <li><code>[wait 15]</code> waits up to 15 s for that side to say something from ROS or the Talk window, then carries on. This mixes a script with a live party, for example a scripted visitor talking to a robot whose answers come from your dialogue system.</li>
@@ -637,7 +880,7 @@ R: Enjoy your visit.
 <p>Give every group that may talk its own dialogues. A group without any falls back to the robot's dialogue, which is written for the robot's side of a conversation.</p>
 <p>Without any dialogue the conversation is <strong>free</strong>: lines come from the Talk window or ROS. It ends after <code>timeout</code> seconds (30) in which nobody says anything (<code>0</code> = never), or when you end it.</p>
 <h3 id="speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Where a line comes from</th>
@@ -666,7 +909,7 @@ R: Enjoy your visit.
 <td><code>/sim/speech</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><strong>Text to speech</strong> for scripted lines comes from, in order:</p>
 <ol>
 <li>The ROS bridge, when the page is connected to it. It uses Piper if it is set up, else <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code> (parameter <code>tts_engine</code>, default <code>auto</code>), and also publishes the audio on the speaker's <code>audio</code> topic, so your robot software hears scripted people as audio as well as text.</li>
@@ -674,29 +917,39 @@ R: Enjoy your visit.
 <li>The browser's own voices.</li>
 <li>Nothing: the line is shown as text only.</li>
 </ol>
-<p><strong>Piper</strong> gives natural neural voices and is the recommended engine. Set it up once:</p>
-<pre><code class="language-bash">python3 tools/tts/setup_piper.py                # 4 female, 4 male, 2 robot voices, about 850 MB with Piper itself
-python3 tools/tts/setup_piper.py --set small    # 1 voice of each kind, about 430 MB
-python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voice from huggingface.co/rhasspy/piper-voices
-</code></pre>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p><strong>Piper</strong> gives natural neural voices and is the recommended engine. Set it up once with the commands below; without it, <code>sudo apt install espeak-ng</code> gives a robotic but working voice.</p>
+</div>
+<p>Set Piper up once:</p>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w">                </span><span class="c1"># 4 female, 4 male, 2 robot voices, about 850 MB with Piper itself</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--set<span class="w"> </span>small<span class="w">    </span><span class="c1"># 1 voice of each kind, about 430 MB</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--add<span class="w"> </span>en_GB-alba-medium:female<span class="w">   </span><span class="c1"># one more voice from huggingface.co/rhasspy/piper-voices</span>
+</code></pre></div>
+
 <p>It installs Piper into its own virtual environment and downloads the voices into <code>~/.local/share/socnav_sim/piper</code> (or <code>$SOCNAV_PIPER_HOME</code>). Piper's Python packages (numpy 2, onnxruntime) never mix with the Python ROS uses. Then restart <code>serve.py</code> or the bridge: they say <code>Text to speech for scripted lines: piper (10 voices)</code>. Piper runs as a small helper process that keeps voices loaded, so a line takes a fraction of a second after the first one in each voice. Without the setup, <code>sudo apt install espeak-ng</code> gives a robotic but working voice.</p>
 <p>Every person sounds different. The voice follows their character: a woman's voice for women and girls, a man's for men and boys. Children speak higher and older people slower, and each person gets their own voice from the pool, with their own speed. Robots speak with the robot voices.</p>
 <p>To choose a voice, give a robot or a person group a <code>voice</code>:</p>
-<pre><code class="language-json">&quot;voice&quot;: { &quot;model&quot;: &quot;en_GB-jenny_dioco-medium&quot;, &quot;rate&quot;: 150, &quot;pitch&quot;: 55 }
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;voice&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;en_GB-jenny_dioco-medium&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rate&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">150</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pitch&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">55</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
 <ul>
 <li><code>model</code> picks a downloaded Piper voice.</li>
 <li><code>engine</code> makes this agent use another engine when it is available, for example <code>"engine": "espeak"</code> for a robot that should sound like a machine.</li>
 <li><code>variant</code> (espeak's <code>m1</code>–<code>m7</code>, <code>f1</code>–<code>f5</code>, <code>klatt</code>, <code>whisper</code>...) and <code>lang</code> apply to espeak.</li>
 <li><code>pitch</code> runs 0–99, with 50 being the voice's own pitch; <code>rate</code> is in words per minute.</li>
 </ul>
-<p><strong>Sound</strong> plays through the computer's default speakers. Browsers only allow a page to play sound after you click or press a key on it. Until then the sound button in the play controls is amber and lines are shown as text only. The sound button or <code>M</code> switches speech on and off, and the Talk window has a volume slider. Switching sound off stops playback only: text to speech is still published on ROS.</p>
+<p><strong>Sound</strong> plays through the computer's default speakers. The sound button or <kbd>M</kbd> switches speech on and off, and the Talk window has a volume slider. Switching sound off stops playback only: text to speech is still published on ROS.</p>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>Browsers only allow a page to play sound after you click or press a key on it. Until then the sound button in the play controls is amber and lines are shown as text only.</p>
+</div>
 <p><strong>Timing</strong>: a scripted line lasts until its audio has played, so the conversation keeps pace with the voices. Without audio (sound off, no engine, or the browser not allowed to play sound yet), a line lasts its estimated length, about 165 words a minute of simulation time. Batch runs and headless runs always use the estimate.</p>
 <p><strong>Bubbles</strong> sit above the speaker's name label and show who is speaking and where the line came from (<code>typed</code>, <code>ROS</code>; scripted lines have no tag). A line that arrives as audio first shows 🔊 until its text arrives.</p>
 <p><strong>Audio and text from ROS</strong> for the same robot or person are joined into one line when they arrive within 2.5 s of each other, in either order. Audio that arrives while that agent's earlier audio is still playing is queued behind it and plays without a gap, so you can stream a reply in chunks. Different speakers can talk at the same time.</p>
 <h3 id="speech-and-conversation-topics">Speech and conversation topics</h3>
 <p>Each robot and each person has two speech topics. Messages you publish there are played and shown in the simulator, and the bridge publishes there what the simulator makes them say. The bridge ignores its own messages when they come back to it.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Topic</th>
@@ -751,7 +1004,7 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 <td>Every line anyone says (out)</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <ul>
 <li><strong>Audio</strong> messages hold a whole audio file in <code>data</code>: WAV, MP3, OGG or FLAC, anything the browser can decode. Raw 16-bit little-endian PCM also works, at the bridge's <code>audio_rate</code> (16000 Hz) and <code>audio_channels</code> (1). The bridge's own audio is WAV, with <code>layout.dim[0].label</code> set to <code>audio/wav</code>.</li>
 <li><strong>Person names</strong> in topics have every character other than letters, digits and <code>_</code> replaced by <code>_</code>: <code>walkers-3</code> uses <code>/humans/walkers_3/audio_text</code>. Commands accept ids written either way. With very large crowds, <code>human_topics:=false</code> turns the per-person topics off.</li>
@@ -763,7 +1016,7 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 </ul>
 <h3 id="conversation-events">Conversation events</h3>
 <p><code>/interaction/state</code> gets one message each time a conversation changes. It is latched, so a node that starts late still receives the most recent event. Each message names its <code>event</code>:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Event</th>
@@ -818,9 +1071,9 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 <td>For example an unknown id, someone already in a conversation, or no conversation waiting for an answer. Carries <code>command</code> and <code>error</code> instead of the conversation fields.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Typical sequences:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Situation</th>
@@ -841,9 +1094,9 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 <td><code>started</code> → <code>joining</code> → <code>talking</code> → <code>ended</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Fields of every conversation event:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -908,9 +1161,9 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 <td>Simulation time it started</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Outcomes in <code>ended</code>:</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Outcome</th>
@@ -943,29 +1196,32 @@ python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voi
 <td>Ended by <code>/interaction/end</code>, the End button or a script; <code>reason</code> says which</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>An example:</p>
-<pre><code class="language-json">{&quot;t&quot;: 1042.3, &quot;event&quot;: &quot;accepted&quot;, &quot;id&quot;: &quot;c3&quot;, &quot;robot&quot;: &quot;r1&quot;, &quot;human&quot;: &quot;guest-1&quot;, &quot;initiator&quot;: &quot;robot&quot;,
- &quot;phase&quot;: &quot;asking&quot;, &quot;respond&quot;: &quot;ros&quot;, &quot;decision&quot;: true, &quot;by&quot;: &quot;ros&quot;, &quot;outcome&quot;: null, &quot;reason&quot;: null,
- &quot;source&quot;: &quot;ros&quot;, &quot;gap&quot;: 3.42, &quot;line&quot;: 1, &quot;lines&quot;: 0, &quot;t0&quot;: 35.1}
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="p">{</span><span class="nt">&quot;t&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1042.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;event&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;accepted&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;c3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;human&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;guest-1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;initiator&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robot&quot;</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">&quot;phase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;asking&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;respond&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;decision&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;by&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;outcome&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;reason&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">&quot;source&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;gap&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.42</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;line&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;lines&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;t0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">35.1</span><span class="p">}</span>
+</code></pre></div>
+
 <p>A conversation driven entirely from ROS, in the <code>talk_ros</code> scenario:</p>
-<pre><code class="language-bash">ros2 topic pub --once /interaction/start std_msgs/msg/String &quot;{data: 'r1 guest-1'}&quot;
-ros2 topic pub --once /interaction/response std_msgs/msg/String &quot;{data: 'guest-1 accept'}&quot;
-ros2 topic pub --once /audio_text std_msgs/msg/String &quot;{data: 'Hello! How can I help you?'}&quot;
-ros2 topic pub --once /humans/guest_1/audio_text std_msgs/msg/String &quot;{data: 'Where is the exit?'}&quot;
-ros2 topic echo /interaction/state
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/interaction/start<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;r1 guest-1&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/interaction/response<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;guest-1 accept&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/audio_text<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;Hello! How can I help you?&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/guest_1/audio_text<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;Where is the exit?&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>/interaction/state
+</code></pre></div>
+
 <p>Sending a WAV file as the robot's voice:</p>
-<pre><code class="language-python">import array, sys, time, rclpy
-from std_msgs.msg import UInt8MultiArray
-rclpy.init()
-node = rclpy.create_node('say_wav')
-pub = node.create_publisher(UInt8MultiArray, '/audio', 10)
-time.sleep(1.0)  # let the bridge discover the publisher
-pub.publish(UInt8MultiArray(data=array.array('B', open(sys.argv[1], 'rb').read())))
-time.sleep(0.5)
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">array</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">time</span><span class="o">,</span><span class="w"> </span><span class="nn">rclpy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">std_msgs.msg</span><span class="w"> </span><span class="kn">import</span> <span class="n">UInt8MultiArray</span>
+<span class="n">rclpy</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+<span class="n">node</span> <span class="o">=</span> <span class="n">rclpy</span><span class="o">.</span><span class="n">create_node</span><span class="p">(</span><span class="s1">&#39;say_wav&#39;</span><span class="p">)</span>
+<span class="n">pub</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">UInt8MultiArray</span><span class="p">,</span> <span class="s1">&#39;/audio&#39;</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)</span>  <span class="c1"># let the bridge discover the publisher</span>
+<span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">UInt8MultiArray</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">array</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="s1">&#39;B&#39;</span><span class="p">,</span> <span class="nb">open</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s1">&#39;rb&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">())))</span>
+<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.5</span><span class="p">)</span>
+</code></pre></div>
+
 <h3 id="conversation-settings-in-the-editors">Conversation settings in the editors</h3>
 <p>Each group card in <strong>People</strong> and each robot card in <strong>Robots</strong> has a <code>Conversations</code> section: how the people answer robots and their chance to accept, the chance to start a conversation and within what range, the dialogue (one turn per line), and what people say when they decline. The <strong>Script</strong> window adds the <code>Start a conversation</code> and <code>Say a line (spoken)</code> actions.</p>
 <h2 id="urdf-robots">URDF robots</h2>
@@ -992,25 +1248,29 @@ time.sleep(0.5)
 <li><strong>Drive wheels</strong> are detected automatically: <code>continuous</code> joints, or <code>revolute</code> joints with "wheel" in the name, whose axis is the robot's left–right axis. Their radius comes from the wheel link's size, and they spin according to the robot's linear and angular speed.</li>
 <li><strong>Ground placement</strong>: the model is lifted so its lowest point touches the floor. Its root link (usually <code>base_footprint</code> or <code>base_link</code>) becomes the robot's base frame, including on ROS (<code>odom → base_footprint</code>).</li>
 </ul>
+<div class="callout note">
+<p class="callout-title">Note</p>
 <p>The simulation itself is kinematic: the URDF's joints, inertia and collision geometry don't affect motion. The footprint used for collisions and metrics is a circle around the root link that encloses the model in the ground plane. To override it, set <code>"radius"</code> on the robot in the scenario JSON.</p>
+</div>
 <h3 id="adding-a-robot-to-the-library-permanently">Adding a robot to the library permanently</h3>
 <p>For robots that should always be available, including to colleagues using your copy:</p>
 <ol>
 <li>Copy the description into <code>web/robots/&lt;name&gt;/</code>, for example <code>web/robots/my_bot/my_bot.urdf</code> and <code>web/robots/my_bot/meshes/...</code>.</li>
 <li>Add an entry to <code>web/robots/index.json</code>:</li>
 </ol>
-<pre><code class="language-json">[
-  {
-    &quot;name&quot;: &quot;my_bot&quot;,
-    &quot;label&quot;: &quot;My Bot&quot;,
-    &quot;urdf&quot;: &quot;robots/my_bot/my_bot.urdf&quot;,
-    &quot;packages&quot;: { &quot;my_bot_description&quot;: &quot;robots/my_bot&quot; },
-    &quot;max_speed&quot;: 0.6,
-    &quot;radius&quot;: 0.3
-  }
-]
-</code></pre>
-<table>
+<div class="hl"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;my_bot&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;My Bot&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;urdf&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robots/my_bot/my_bot.urdf&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;packages&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;my_bot_description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robots/my_bot&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">&quot;max_speed&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.6</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;radius&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.3</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1043,20 +1303,24 @@ time.sleep(0.5)
 <td>Optional footprint override. If set, the model isn't loaded until a scenario uses it, which makes start-up faster.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>The bundled examples are <code>turtlebot3_burger</code> (STL meshes, Apache-2.0, from ROBOTIS) and <code>socnav_diffbot</code>, a robot made only of URDF primitives that is a good template to copy.</p>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
 <p>When you run through the ROS 2 bridge, <code>web/</code> is installed into the package's share folder. Rebuild with <code>colcon build</code> after adding files, or build with <code>--symlink-install</code> so edits show up immediately.</p>
+</div>
 <h3 id="from-ros-robot_description">From ROS: <code>/robot_description</code></h3>
 <p>When the page is connected to the ROS 2 bridge, any URDF published on <code>/robot_description</code> is sent to the page and registered as a body named <code>ros_&lt;robot name&gt;</code>. This is the topic <code>robot_state_publisher</code> publishes on.</p>
 <p>The bridge serves <code>package://</code> meshes from your ROS installation at <code>/pkg/&lt;package&gt;/...</code>, and <code>file://</code> meshes at <code>/file/...</code> (mesh and texture files only). So a robot from any installed description package works without copying files:</p>
-<pre><code class="language-bash">ros2 launch socnav_bridge sim.launch.py
-ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_description:=&quot;$(xacro $(ros2 pkg prefix turtlebot3_description)/share/turtlebot3_description/urdf/turtlebot3_waffle.urdf)&quot;
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span class="w"> </span>sim.launch.py
+ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<span class="w"> </span>robot_state_publisher<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>robot_description:<span class="o">=</span><span class="s2">&quot;</span><span class="k">$(</span>xacro<span class="w"> </span><span class="k">$(</span>ros2<span class="w"> </span>pkg<span class="w"> </span>prefix<span class="w"> </span>turtlebot3_description<span class="k">)</span>/share/turtlebot3_description/urdf/turtlebot3_waffle.urdf<span class="k">)</span><span class="s2">&quot;</span>
+</code></pre></div>
+
 <p>Then use <code>Robots → Add to scenario</code> on the new body. The bridge publishes <code>joint_states</code> for the wheel joints, so <code>robot_state_publisher</code> produces the robot's full TF tree and RViz shows the model.</p>
 <h2 id="worlds">Worlds</h2>
 <p>Below the scenario settings, the <strong>World</strong> window chooses where the scenario takes place.</p>
 <h3 id="built-in-places">Built-in places</h3>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Place</th>
@@ -1101,12 +1365,12 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Indoor or outdoor sets</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><code>Floor</code> overrides the floor material: stone paving, concrete, polished tiles, vinyl, carpet tiles or oak boards. <code>Furniture</code> turns the preset's furniture on or off.</p>
 <h3 id="obstacles">Obstacles</h3>
 <p>Pick a type from the palette in the World window and click the floor to place it. <code>Rotation</code> applies to new placements, and <code>Remove by clicking</code> deletes the nearest obstacle.</p>
 <p>The first edit converts the preset's furniture into an explicit list in the scenario (<code>env.obstacles</code>), so every item can then be moved or deleted.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Type</th>
@@ -1165,22 +1429,23 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>2.0 × 0.15 queue barrier</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>In JSON: <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>. Circles take an optional <code>r</code>; boxes take optional <code>w</code> and <code>d</code>.</p>
 <h3 id="custom-layouts">Custom layouts</h3>
 <p>Choose <code>Custom layout / mesh</code> and describe the walkable area as a union of rectangles. Overlapping or touching rectangles join into one space, so L, T and U shapes, rooms with corridors and so on are easy to build.</p>
-<pre><code class="language-json">&quot;env&quot;: {
-  &quot;preset&quot;: &quot;custom&quot;,
-  &quot;walk&quot;: [[-9, -6, 9, 6], [9, -1.5, 15, 1.5]],
-  &quot;walls&quot;: true,
-  &quot;outdoor&quot;: false,
-  &quot;ceiling&quot;: 3.2,
-  &quot;floor&quot;: &quot;vinyl&quot;,
-  &quot;lighting&quot;: &quot;bright&quot;,
-  &quot;obstacles&quot;: [ { &quot;type&quot;: &quot;desk&quot;, &quot;x&quot;: -5, &quot;z&quot;: -3 } ]
-}
-</code></pre>
-<table>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-9</span><span class="p">,</span><span class="w"> </span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mf">-1.5</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">1.5</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;walls&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;outdoor&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;ceiling&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.2</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;floor&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;vinyl&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;lighting&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bright&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;desk&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-3</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1209,7 +1474,7 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>As for the built-in places</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="importing-a-world-mesh">Importing a world mesh</h3>
 <p><code>File → Import world mesh…</code>, or <code>World → Import mesh…</code>, takes a 3D model of a real place: a building scan, a CAD export or a game-engine level.</p>
 <ul>
@@ -1222,11 +1487,12 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <p>Imported meshes are kept in this browser and referenced as <code>import:&lt;file name&gt;</code> in the scenario. For a permanent world, put the file in <code>web/worlds/</code> and reference it by path (<code>"url": "worlds/my_lab.glb"</code>).</p>
 <h3 id="adding-a-world-to-the-library">Adding a world to the library</h3>
 <p>Add the world to <code>web/worlds/index.json</code>. It then appears in the World window's <code>Place</code> list, marked ★:</p>
-<pre><code class="language-json">[
-  { &quot;key&quot;: &quot;my_lab&quot;, &quot;label&quot;: &quot;My lab&quot;, &quot;env&quot;: { &quot;preset&quot;: &quot;custom&quot;, &quot;model&quot;: { &quot;url&quot;: &quot;worlds/my_lab.glb&quot;, &quot;scale&quot;: 1 }, &quot;lighting&quot;: &quot;bright&quot; } },
-  { &quot;key&quot;: &quot;corridor_wide&quot;, &quot;label&quot;: &quot;Wide corridor&quot;, &quot;env&quot;: { &quot;preset&quot;: &quot;corridor&quot;, &quot;layout&quot;: &quot;T&quot;, &quot;width&quot;: 4 } }
-]
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;my_lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;My lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;worlds/my_lab.glb&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scale&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;lighting&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bright&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_wide&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Wide corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;layout&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;T&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;width&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
 <p>The <code>env</code> can be any environment: a preset with options, a custom layout or a mesh.</p>
 <h2 id="scenario-files">Scenario files</h2>
 <p>A scenario is one JSON object. <code>Script → Scenario JSON</code> shows the current one: edit it, paste it or load a file, then <code>Apply</code>.</p>
@@ -1239,21 +1505,22 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 </ol>
 <p>The key is the file name unless the JSON has a <code>"key"</code>.</p>
 <h3 id="reference">Reference</h3>
-<pre><code class="language-json">{
-  &quot;name&quot;: &quot;Elevator lobby&quot;,
-  &quot;description&quot;: &quot;Shown in the library.&quot;,
-  &quot;seed&quot;: 4,
-  &quot;duration&quot;: 90,
-  &quot;endWhenDone&quot;: true,
-  &quot;env&quot;: { &quot;preset&quot;: &quot;custom&quot;, &quot;walk&quot;: [[-6, -4, 6, 4]] },
-  &quot;humans&quot;: [ { &quot;id&quot;: &quot;waiting&quot;, &quot;task&quot;: &quot;chat&quot;, &quot;count&quot;: 3, &quot;at&quot;: { &quot;x&quot;: 2, &quot;z&quot;: 0 } } ],
-  &quot;robots&quot;: [ { &quot;id&quot;: &quot;r1&quot;, &quot;type&quot;: &quot;service&quot;, &quot;planner&quot;: &quot;dwa_social&quot;, &quot;task&quot;: &quot;goto&quot;,
-                &quot;start&quot;: { &quot;x&quot;: -5, &quot;z&quot;: 0, &quot;yaw&quot;: 90 }, &quot;goal&quot;: { &quot;x&quot;: 5, &quot;z&quot;: 0 } } ],
-  &quot;events&quot;: [ { &quot;t&quot;: 10, &quot;do&quot;: &quot;setGoal&quot;, &quot;group&quot;: &quot;waiting&quot;, &quot;goal&quot;: { &quot;x&quot;: -5, &quot;z&quot;: 3, &quot;r&quot;: 1 } } ]
-}
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Elevator lobby&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Shown in the library.&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;seed&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;duration&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;endWhenDone&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-4</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">]]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">&quot;humans&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;waiting&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;chat&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;count&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;at&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;robots&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;service&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;planner&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;dwa_social&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;goto&quot;</span><span class="p">,</span>
+<span class="w">                </span><span class="nt">&quot;start&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;yaw&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;goal&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;t&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;setGoal&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;waiting&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;goal&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;r&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
 <p><strong>Top level</strong></p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1306,9 +1573,9 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Below</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><strong><code>humans[]</code></strong></p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1439,9 +1706,9 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Text-to-speech voice: <code>{variant, pitch, rate, lang}</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><strong><code>robots[]</code></strong></p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1560,9 +1827,9 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Text-to-speech voice: <code>{variant, pitch, rate, lang}</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><strong><code>interaction</code></strong> (on <code>humans[]</code>, <code>robots[]</code>, or an <code>interact</code> event, which overrides both): see <a href="#conversations-and-speech">Conversations and speech</a>.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -1645,9 +1912,9 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Give up when they cannot get close enough</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p><strong><code>events[]</code></strong>: scripted interactions. Each event fires once, either at a time (<code>"t": 12</code>) or when a condition becomes true (<code>"when": {...}</code>):</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Trigger</th>
@@ -1672,8 +1939,8 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td><code>{ "when": { "robot": "r1", "reached": 1 }, ... }</code></td>
 </tr>
 </tbody>
-</table>
-<table>
+</table></div>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Action (<code>do</code>)</th>
@@ -1728,20 +1995,22 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Say a line, spoken with text to speech</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Example: when the robot gets within 1.5 m of anyone, everyone in <code>talkers</code> turns into walkers and a note explains why:</p>
-<pre><code class="language-json">&quot;events&quot;: [
-  { &quot;when&quot;: { &quot;robot&quot;: &quot;r1&quot;, &quot;humanWithin&quot;: 1.5 }, &quot;do&quot;: &quot;setTask&quot;, &quot;group&quot;: &quot;talkers&quot;, &quot;task&quot;: &quot;wander&quot; },
-  { &quot;when&quot;: { &quot;robot&quot;: &quot;r1&quot;, &quot;humanWithin&quot;: 1.5 }, &quot;do&quot;: &quot;note&quot;, &quot;text&quot;: &quot;The group breaks up as the robot approaches.&quot; }
-]
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;setTask&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;talkers&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;wander&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;note&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The group breaks up as the robot approaches.&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
 <p>The Script window has a form for adding events without writing JSON, and lists existing events with delete buttons.</p>
 <h3 id="coordinates">Coordinates</h3>
 <p>The editor uses metres on the ground plane: <code>x</code> to the right and <code>z</code> toward the viewer in the default view. Yaw is in degrees, with 0 facing +z and 90 facing +x.</p>
 <p>On ROS 2, everything is converted to REP-103: <code>X = x</code>, <code>Y = -z</code>, <code>yaw_ROS = yaw - 90°</code>.</p>
+<figure><img loading="lazy" alt="Simulator and ROS 2 coordinates" src="docs/img/frames.svg" /><figcaption>Left: the simulator's frame, seen from above. Right: the same in ROS 2. The bridge converts every message</figcaption></figure>
 <h2 id="results-and-metrics">Results and metrics</h2>
 <p><code>Results</code> shows live metrics for the current run, a table of every finished trial, and batch comparisons.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Metric</th>
@@ -1794,12 +2063,12 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Conversations that got as far as talking. The JSON and CSV also have <code>talk_s</code> (time spent in conversations, from asking to the end), <code>asked</code> (conversations the robot started) and <code>declined</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>While a robot is in a conversation, the person it talks with does not count for min gap or the proxemic zones, and standing still to talk does not count as frozen. A trial does not end while a conversation is going on.</p>
 <p><strong>Batch comparison</strong> runs the current scenario without rendering, once per seed and planner, and reports mean ± standard deviation. Scenarios without a duration run for 60 s.</p>
 <p><strong>Exports</strong>: <code>Copy trajectories (CSV)</code> gives <code>t, kind, id, x, z, yaw, speed</code> at 10 Hz for every robot and person, in editor coordinates. <code>Copy metrics (JSON)</code> and <code>Copy trials (CSV)</code> give the tables.</p>
 <h2 id="ros-2">ROS 2</h2>
-<p>The <code>socnav_bridge</code> package connects the page to ROS 2 (Humble and Jazzy). The README in the download has the complete topic table. Briefly:</p>
+<p>The <code>socnav_bridge</code> package connects the page to ROS 2 (Humble and Jazzy); see <a href="#how-it-fits-together">How it fits together</a> for the picture. The README in the download has the complete topic table. Briefly:</p>
 <ul>
 <li><strong>Out</strong>: <code>/clock</code>, <code>/tf</code> (<code>map → odom → base frame</code>), a latched <code>/map</code> from the world's occupancy, <code>odom</code>, a 360° <code>scan</code> (12 m), <code>joint_states</code> for URDF robots, <code>sim_goal</code> (for Nav2), people as markers, poses and JSON ground truth, and metrics.</li>
 <li><strong>In</strong>: <code>cmd_vel</code> (robots on the <code>external</code> planner), <code>goal_pose</code> (RViz 2D Goal Pose), <code>plan</code> (drawn in the view), <code>/sim/control</code> (<code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>), <code>/sim/scenario</code> (scenario JSON) and <code>/robot_description</code>.</li>
@@ -1808,6 +2077,10 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <li><strong>Nav2</strong>: <code>ros2 launch socnav_bridge nav2.launch.py</code> starts a minimal Nav2 stack plus a goal sender that hands each scenario goal to Nav2.</li>
 </ul>
 <p>The ROS window in the page shows the topic names for the current scenario and lets you hand any robot over to ROS.</p>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>Only robots on the <strong>External (ROS 2 cmd_vel)</strong> planner follow <code>cmd_vel</code>. A robot on a built-in planner is still published (odometry, lidar), but ignores commands from ROS.</p>
+</div>
 <h3 id="switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</h3>
 <p>You can change the world, load another scenario or restart at any time; ROS follows along:</p>
 <ul>
@@ -1825,7 +2098,7 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 </ul>
 <h2 id="extending-the-code">Extending the code</h2>
 <p>The simulator is plain JavaScript modules with no build step. Edit a file, reload the page.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>File</th>
@@ -1898,14 +2171,14 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <td>Installs Piper in its own virtual environment and downloads voices</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="adding-a-planner">Adding a planner</h3>
 <ol>
 <li>Register its name in <code>PLANNERS</code> in <code>js/sim.js</code>:</li>
 </ol>
 <p><code>js
    export const PLANNERS = { ..., my_planner: 'My planner' };</code></p>
-<ol>
+<ol start="2">
 <li>Handle it at the top of <code>Sim._plan(r, t, vcap, dt)</code>. It receives the robot <code>r</code>, a look-ahead point <code>t = [x, z]</code> on the global path and the speed cap <code>vcap</code>, and returns <code>[v, w]</code> (m/s, rad/s, counter-clockwise positive):</li>
 </ol>
 <p><code>js
@@ -1920,7 +2193,7 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
      return [v, clamp(2 * err, -r.wmax, r.wmax)];
    }</code></p>
 <p>Useful helpers: <code>this.grid.clear(x, z)</code> (distance to the nearest static obstacle), <code>this.grid.path(...)</code>, <code>this.scan(r)</code> (simulated lidar), <code>this.chats</code> and <code>this.queues</code>.</p>
-<ol>
+<ol start="3">
 <li>It now appears in the Robots window and in batch comparisons.</li>
 </ol>
 <p>To use a policy written in Python (for example a learned one), don't add a planner. Set the robot to <code>external</code> and drive it over ROS 2; <code>reactive_controller.py</code> in the bridge package is a template.</p>
@@ -1934,21 +2207,23 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_descrip
 <p>For a model drawn in code, add a footprint and speed to <code>ROBOT_TYPES</code> in <code>sim.js</code> and a branch in <code>makeRobot()</code> in <code>props.js</code>. For a model that exists as URDF, use the robot library instead (see <a href="#urdf-robots">URDF robots</a>).</p>
 <h3 id="running-the-simulation-headless">Running the simulation headless</h3>
 <p><code>sim.js</code> has no browser dependencies, so experiments can run in Node:</p>
-<pre><code class="language-js">import { runHeadless } from './js/sim.js';
-import { SCENARIOS } from './js/scenarios.js';
-const sc = SCENARIOS.find(s =&gt; s.key === 'crossing');
-for (let seed = 1; seed &lt;= 20; seed++) console.log(runHeadless(sc, seed));
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">runHeadless</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">&#39;./js/sim.js&#39;</span><span class="p">;</span>
+<span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">SCENARIOS</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">&#39;./js/scenarios.js&#39;</span><span class="p">;</span>
+<span class="kd">const</span><span class="w"> </span><span class="nx">sc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">SCENARIOS</span><span class="p">.</span><span class="nx">find</span><span class="p">(</span><span class="nx">s</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">s</span><span class="p">.</span><span class="nx">key</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="s1">&#39;crossing&#39;</span><span class="p">);</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kd">let</span><span class="w"> </span><span class="nx">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1</span><span class="p">;</span><span class="w"> </span><span class="nx">seed</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">20</span><span class="p">;</span><span class="w"> </span><span class="nx">seed</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">runHeadless</span><span class="p">(</span><span class="nx">sc</span><span class="p">,</span><span class="w"> </span><span class="nx">seed</span><span class="p">));</span>
+</code></pre></div>
+
 <p>Conversations run headless too: scripted lines then last their estimated length. <code>sim.talk.start({ robot: 'r1', human: 'nearest' })</code> starts one from code, <code>sim.talkEvents</code> and <code>sim.transcript</code> record what happened.</p>
 <h3 id="checking-animations">Checking animations</h3>
 <p><code>tools/check_animation.mjs</code> loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. Run it after changing <code>render.js</code>, characters or animations:</p>
-<pre><code class="language-bash">node tools/check_animation.mjs            # all scenarios, about 5 minutes
-node tools/check_animation.mjs doorway    # one scenario
-</code></pre>
+<div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/check_animation.mjs<span class="w">            </span><span class="c1"># all scenarios, about 5 minutes</span>
+node<span class="w"> </span>tools/check_animation.mjs<span class="w"> </span>doorway<span class="w">    </span><span class="c1"># one scenario</span>
+</code></pre></div>
+
 <p>It needs Node 22 or newer and Google Chrome or Chromium (set <code>CHROME=/path/to/chrome</code> if it isn't found), and exits with status 1 when a check fails.</p>
 <h2 id="tools-reference">Tools reference</h2>
 <p>Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the <code>socnav_sim</code> folder, except the ROS nodes, which run with <code>ros2 run socnav_bridge &lt;name&gt;</code> after <code>colcon build</code> and <code>source install/setup.bash</code>.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Tool</th>
@@ -2020,20 +2295,26 @@ node tools/check_animation.mjs doorway    # one scenario
 <td><a href="#toolsbuild_docspy"><code>tools/build_docs.py</code></a></td>
 <td>Rebuilds the in-app documentation page from this file</td>
 </tr>
+<tr>
+<td><a href="#toolsdocs_screenshotsmjs"><code>tools/docs_screenshots.mjs</code></a></td>
+<td>Retakes the screenshots used in this guide and the README</td>
+</tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="running-the-simulator">Running the simulator</h3>
 <h4 id="servepy"><code>serve.py</code></h4>
 <p>Serves the simulator page on this computer, with no ROS needed, and opens it in the browser. Scripted dialogue is spoken with a text-to-speech engine on this machine if it has one (Piper or espeak-ng), else with the browser's voices.</p>
-<pre><code class="language-bash">python3 serve.py          # http://localhost:8080
-python3 serve.py 8081     # another port
-</code></pre>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>serve.py<span class="w">          </span><span class="c1"># http://localhost:8080</span>
+python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8081</span><span class="w">     </span><span class="c1"># another port</span>
+</code></pre></div>
+
 <p>It needs Python 3.7 or newer and nothing else. It listens only on this computer (127.0.0.1 and ::1). Besides the page, it answers <code>GET /tts</code> (which engine there is) and <code>POST /tts</code> (<code>{"text", "voice"}</code> → WAV) for the page.</p>
 <h4 id="simlaunchpy"><code>sim.launch.py</code></h4>
-<pre><code class="language-bash">ros2 launch socnav_bridge sim.launch.py [argument:=value ...]
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span class="w"> </span>sim.launch.py<span class="w"> </span><span class="o">[</span>argument:<span class="o">=</span>value<span class="w"> </span>...<span class="o">]</span>
+</code></pre></div>
+
 <p>Starts the bridge, RViz and, after 2 s, the simulator page in the default browser. Optionally it also starts the example controller.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Argument</th>
@@ -2108,12 +2389,13 @@ python3 serve.py 8081     # another port
 <td><code>audio</code> and <code>audio_text</code> topics for every person</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h4 id="nav2launchpy"><code>nav2.launch.py</code></h4>
-<pre><code class="language-bash">ros2 launch socnav_bridge nav2.launch.py [argument:=value ...]
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span class="w"> </span>nav2.launch.py<span class="w"> </span><span class="o">[</span>argument:<span class="o">=</span>value<span class="w"> </span>...<span class="o">]</span>
+</code></pre></div>
+
 <p>Everything <code>sim.launch.py</code> starts, plus Nav2's controller, planner, behavior server, BT navigator and lifecycle manager (all with sim time), and <code>goal_sender</code>.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Argument</th>
@@ -2133,13 +2415,14 @@ python3 serve.py 8081     # another port
 <td>Passed on to <code>sim.launch.py</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="ros-2-nodes">ROS 2 nodes</h3>
 <h4 id="bridge-node"><code>bridge</code> node</h4>
-<pre><code class="language-bash">ros2 run socnav_bridge bridge --ros-args -p ws_port:=9095 -p http_port:=8080
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>socnav_bridge<span class="w"> </span>bridge<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>ws_port:<span class="o">=</span><span class="m">9095</span><span class="w"> </span>-p<span class="w"> </span>http_port:<span class="o">=</span><span class="m">8080</span>
+</code></pre></div>
+
 <p>Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in <a href="#ros-2">ROS 2</a> and <a href="#speech-and-conversation-topics">Speech and conversation topics</a>. <code>sim.launch.py</code> starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Parameter</th>
@@ -2214,12 +2497,13 @@ python3 serve.py 8081     # another port
 <td>Speech topics for every person</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h4 id="goal_sender-node"><code>goal_sender</code> node</h4>
-<pre><code class="language-bash">ros2 run socnav_bridge goal_sender --ros-args -p use_sim_time:=true
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>socnav_bridge<span class="w"> </span>goal_sender<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span>
+</code></pre></div>
+
 <p>Forwards the scenario goal to Nav2. It reads <code>sim_goal</code>, which the bridge publishes at every trial start and goal change, and sends it to Nav2 as a <code>NavigateToPose</code> action. Before each goal it clears both costmaps. When a new trial starts it cancels the previous trial's goal, and it retries goals Nav2 rejects while it is still starting up. <code>nav2.launch.py</code> starts it for you. See <a href="#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a>.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Parameter</th>
@@ -2244,13 +2528,14 @@ python3 serve.py 8081     # another port
 <td>Seconds of sim time to wait after a new trial before sending the goal</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h4 id="reactive_controller-node"><code>reactive_controller</code> node</h4>
-<pre><code class="language-bash">ros2 run socnav_bridge reactive_controller --ros-args -p use_sim_time:=true
-ros2 run socnav_bridge reactive_controller --ros-args -r __ns:=/r2 -p use_sim_time:=true   # for robot r2
-</code></pre>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>socnav_bridge<span class="w"> </span>reactive_controller<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span>
+ros2<span class="w"> </span>run<span class="w"> </span>socnav_bridge<span class="w"> </span>reactive_controller<span class="w"> </span>--ros-args<span class="w"> </span>-r<span class="w"> </span>__ns:<span class="o">=</span>/r2<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span><span class="w">   </span><span class="c1"># for robot r2</span>
+</code></pre></div>
+
 <p>A deliberately simple controller that drives a robot without Nav2, meant as a template for your own policy (replace <code>command()</code>). It reads <code>odom</code>, <code>scan</code>, <code>sim_goal</code> and <code>goal_pose</code>, and publishes <code>cmd_vel</code>. It steers toward the goal, is pushed away from lidar returns closer than <code>clearance</code>, and slows down when something is in front. The robot must use the <code>external</code> planner. <code>sim.launch.py controller:=reactive</code> starts it for the root robot.</p>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Parameter</th>
@@ -2270,16 +2555,17 @@ ros2 run socnav_bridge reactive_controller --ros-args -r __ns:=/r2 -p use_sim_ti
 <td>Distance (m) below which lidar returns push the robot away</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="text-to-speech">Text to speech</h3>
 <h4 id="toolsttssetup_piperpy"><code>tools/tts/setup_piper.py</code></h4>
 <p>Installs Piper neural text to speech and downloads its voices. The bridge and <code>serve.py</code> use Piper automatically once this has run; restart them afterwards. See <a href="#speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</a>.</p>
-<pre><code class="language-bash">python3 tools/tts/setup_piper.py                                  # standard set: 4 female, 4 male, 2 robot voices
-python3 tools/tts/setup_piper.py --set small                      # 1 voice of each kind
-python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voice (repeatable)
-python3 tools/tts/setup_piper.py --home /data/piper               # install somewhere else
-</code></pre>
-<table>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w">                                  </span><span class="c1"># standard set: 4 female, 4 male, 2 robot voices</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--set<span class="w"> </span>small<span class="w">                      </span><span class="c1"># 1 voice of each kind</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--add<span class="w"> </span>en_GB-alba-medium:female<span class="w">   </span><span class="c1"># one more voice (repeatable)</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--home<span class="w"> </span>/data/piper<span class="w">               </span><span class="c1"># install somewhere else</span>
+</code></pre></div>
+
+<div class="table"><table>
 <thead>
 <tr>
 <th>Option</th>
@@ -2300,15 +2586,16 @@ python3 tools/tts/setup_piper.py --home /data/piper               # install some
 <td>Where to install. Default <code>$SOCNAV_PIPER_HOME</code>, else <code>~/.local/share/socnav_sim/piper</code>. Set <code>SOCNAV_PIPER_HOME</code> for the bridge and <code>serve.py</code> too if you change it.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Piper gets its own virtual environment (<code>venv/</code>), so its packages never mix with the Python ROS uses. Voices go to <code>voices/</code>, and <code>voices.json</code> records which are female, male and robot. Each download is checked for size and checksum, and the script ends by running <code>tts.py --check</code>. Running it again only fetches what is missing.</p>
 <h4 id="socnav_bridgettspy"><code>socnav_bridge/tts.py</code></h4>
 <p>The text-to-speech module the bridge and <code>serve.py</code> share. It also runs on its own, to test an engine:</p>
-<pre><code class="language-bash">python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py --check                 # one line per kind of voice
-python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py --engine piper --check  # check one engine
-python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py &quot;Hello there&quot; &gt; hello.wav
-</code></pre>
-<table>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>ros2_ws/src/socnav_bridge/socnav_bridge/tts.py<span class="w"> </span>--check<span class="w">                 </span><span class="c1"># one line per kind of voice</span>
+python3<span class="w"> </span>ros2_ws/src/socnav_bridge/socnav_bridge/tts.py<span class="w"> </span>--engine<span class="w"> </span>piper<span class="w"> </span>--check<span class="w">  </span><span class="c1"># check one engine</span>
+python3<span class="w"> </span>ros2_ws/src/socnav_bridge/socnav_bridge/tts.py<span class="w"> </span><span class="s2">&quot;Hello there&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>hello.wav
+</code></pre></div>
+
+<div class="table"><table>
 <thead>
 <tr>
 <th>Option</th>
@@ -2329,16 +2616,17 @@ python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py &quot;Hello there&quot; &
 <td>Speak a test line as a robot, a woman, a man, a child and an older man, and print the engine, voice and length of each. The exit status is 1 if any fails.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h4 id="socnav_bridgepiper_workerpy"><code>socnav_bridge/piper_worker.py</code></h4>
 <p>Runs inside Piper's own virtual environment and keeps up to 16 voices loaded, so lines after the first are quick. <code>tts.py</code> starts it on first use (the bridge and <code>serve.py</code> start it at launch) and talks to it in JSON lines. You never run it yourself.</p>
 <h3 id="characters-and-animations">Characters and animations</h3>
 <p>These rebuild what is already in <code>web/assets/</code>. You only need them to change or add characters or clips. See <a href="#the-characters">The characters</a> for what they produce.</p>
 <h4 id="toolspeoplebuild_peoplesh"><code>tools/people/build_people.sh</code></h4>
-<pre><code class="language-bash">BLENDER=/path/to/blender tools/people/build_people.sh                  # every character
-BLENDER=/path/to/blender tools/people/build_people.sh man_suit woman_hero   # only these
-UAL=/path/to/UAL1_Standard.glb BLENDER=/path/to/blender tools/people/build_people.sh   # also re-cut the library's clips
-</code></pre>
+<div class="hl"><pre><span></span><code><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w">                  </span><span class="c1"># every character</span>
+<span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w"> </span>man_suit<span class="w"> </span>woman_hero<span class="w">   </span><span class="c1"># only these</span>
+<span class="nv">UAL</span><span class="o">=</span>/path/to/UAL1_Standard.glb<span class="w"> </span><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w">   </span><span class="c1"># also re-cut the library&#39;s clips</span>
+</code></pre></div>
+
 <p>Runs the whole pipeline:</p>
 <ol>
 <li>With <code>UAL</code> set, <code>trim_ual.py</code> cuts the skeleton (<code>tools/people/ual_skeleton.glb</code>) and the walk and sit clips (<code>web/assets/anim/ual.glb</code>) out of the library.</li>
@@ -2347,7 +2635,7 @@ UAL=/path/to/UAL1_Standard.glb BLENDER=/path/to/blender tools/people/build_peopl
 <li><code>fit_skeleton.py</code> fits each character onto the skeleton and writes <code>web/assets/people/&lt;key&gt;.glb</code>.</li>
 <li>It writes <code>web/assets/people/index.json</code>.</li>
 </ol>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Variable</th>
@@ -2364,32 +2652,74 @@ UAL=/path/to/UAL1_Standard.glb BLENDER=/path/to/blender tools/people/build_peopl
 <td>Optional. The Universal Animation Library's <code>Unreal-Godot/UAL1_Standard.glb</code> (<a href="https://quaternius.itch.io/universal-animation-library">download</a>).</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>It also needs Python 3 with numpy. Arguments are character keys from <code>people.json</code>; with none, every character is rebuilt.</p>
 <h4 id="toolspeopleblender_peoplepy"><code>tools/people/blender_people.py</code></h4>
-<pre><code class="language-bash">blender --background --python tools/people/blender_people.py -- &lt;people.json&gt; &lt;out_dir&gt; [key ...]
-</code></pre>
+<div class="hl"><pre><span></span><code>blender<span class="w"> </span>--background<span class="w"> </span>--python<span class="w"> </span>tools/people/blender_people.py<span class="w"> </span>--<span class="w"> </span>&lt;people.json&gt;<span class="w"> </span>&lt;out_dir&gt;<span class="w"> </span><span class="o">[</span>key<span class="w"> </span>...<span class="o">]</span>
+</code></pre></div>
+
 <p>Generates the characters with MPFB, which is MakeHuman for Blender. It runs the body sliders, then adds skin, eyes, hair, clothes and shoes from MakeHuman's CC0 assets. It rigs each character with MPFB's game-engine skeleton, replaces the materials with PBR ones, bakes detail textures with Cycles, and exports <code>&lt;out_dir&gt;/&lt;key&gt;.glb</code>. <code>build_people.sh</code> runs it; on its own its output is not yet on the animation skeleton. The options a <code>people.json</code> entry can use (<code>edit</code>, <code>skin_mix</code>, <code>hero</code>) are described at <code>edit_pixels</code> in this file.</p>
 <h4 id="toolspeoplefit_skeletonpy"><code>tools/people/fit_skeleton.py</code></h4>
-<pre><code class="language-bash">python3 tools/people/fit_skeleton.py &lt;character.glb&gt; tools/people/ual_skeleton.glb &lt;out.glb&gt;
-</code></pre>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/fit_skeleton.py<span class="w"> </span>&lt;character.glb&gt;<span class="w"> </span>tools/people/ual_skeleton.glb<span class="w"> </span>&lt;out.glb&gt;
+</code></pre></div>
+
 <p>Moves a character exported by <code>blender_people.py</code> onto the animation library's skeleton, so the library's clips play on it. It poses the limbs into the library's T-pose, stands the character on the floor, and rebuilds the skeleton with the library's rest rotations and the character's own bone lengths. Meshes, materials and textures are kept.</p>
 <h4 id="toolspeopletrim_ualpy"><code>tools/people/trim_ual.py</code></h4>
-<pre><code class="language-bash">python3 tools/people/trim_ual.py UAL1_Standard.glb out.glb Clip[=name][:speed],...
-python3 tools/people/trim_ual.py UAL1_Standard.glb ual.glb Walk_Loop=walk:0.975,Sitting_Idle_Loop=sit
-</code></pre>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/trim_ual.py<span class="w"> </span>UAL1_Standard.glb<span class="w"> </span>out.glb<span class="w"> </span>Clip<span class="o">[=</span>name<span class="o">][</span>:speed<span class="o">]</span>,...
+python3<span class="w"> </span>tools/people/trim_ual.py<span class="w"> </span>UAL1_Standard.glb<span class="w"> </span>ual.glb<span class="w"> </span><span class="nv">Walk_Loop</span><span class="o">=</span>walk:0.975,Sitting_Idle_Loop<span class="o">=</span>sit
+</code></pre></div>
+
 <p>Copies the skeleton and the named clips out of the Universal Animation Library into a small GLB without the mesh. Each entry is the library's clip name, optionally renamed (<code>=name</code>) and given its ground speed in m/s (<code>:speed</code>, stored in the clip's extras so the page plays it at the right pace). Constant channels are reduced to one key.</p>
 <h4 id="toolspeoplemake_clipspy"><code>tools/people/make_clips.py</code></h4>
-<pre><code class="language-bash">python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/socnav_bridge/web/assets/anim/stand_run.glb
-</code></pre>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/make_clips.py<span class="w"> </span>tools/people/ual_skeleton.glb<span class="w"> </span>ros2_ws/src/socnav_bridge/web/assets/anim/stand_run.glb
+</code></pre></div>
+
 <p>Builds the project's own standing, talking, jogging and running clips on the library's skeleton. These are keyed like an animator would, not captured: the feet follow paths on the floor and are reached by inverse kinematics, the hips, spine, head and arms are keyed as angles, and every clip loops exactly. The numbers (stride, lean, arm swing and so on) are at the bottom of the file.</p>
 <h3 id="documentation">Documentation</h3>
 <h4 id="toolsbuild_docspy"><code>tools/build_docs.py</code></h4>
-<pre><code class="language-bash">python3 tools/build_docs.py
-</code></pre>
-<p>Rebuilds <code>web/docs.html</code>, the page under Help → Documentation, from this file (<code>DOCUMENTATION.md</code>). Run it after editing this file. Only the page's <code>&lt;main&gt;</code> content is replaced; its head and styles are kept. It needs python-markdown (<code>sudo apt install python3-markdown</code> or <code>pip install markdown</code>). With the ROS launch, run <code>colcon build</code> afterwards so the installed copy is updated.</p>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/build_docs.py
+</code></pre></div>
+
+<p>Rebuilds <code>web/docs.html</code>, the page under Help → Documentation, from this file (<code>DOCUMENTATION.md</code>). Run it after editing this file. Only the page's <code>&lt;main&gt;</code> content and its section list are replaced; its head and styles are kept. It needs python-markdown (<code>sudo apt install python3-markdown</code> or <code>pip install markdown</code>); with Pygments installed, code blocks are coloured too. With the ROS launch, run <code>colcon build</code> afterwards so the installed copy is updated.</p>
+<p>This file is written to read well on GitHub too. The script turns its GitHub conventions into the page's styles:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>In <code>DOCUMENTATION.md</code></th>
+<th>On the page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!IMPORTANT]</code>, <code>&gt; [!WARNING]</code>, <code>&gt; [!CAUTION]</code></td>
+<td>Coloured callout boxes</td>
+</tr>
+<tr>
+<td><code>![alt](path "caption")</code> on its own line</td>
+<td>A picture with its caption; the first one is the banner</td>
+</tr>
+<tr>
+<td><code>&lt;p align="center"&gt;</code> with several <code>&lt;img&gt;</code></td>
+<td>A gallery, captioned with the alt texts</td>
+</tr>
+<tr>
+<td><code>&lt;kbd&gt;Space&lt;/kbd&gt;</code></td>
+<td>A key cap</td>
+</tr>
+<tr>
+<td>Image paths <code>ros2_ws/src/socnav_bridge/web/docs/img/...</code></td>
+<td>Made relative to the page</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="toolsdocs_screenshotsmjs"><code>tools/docs_screenshots.mjs</code></h4>
+<div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/docs_screenshots.mjs<span class="w">              </span><span class="c1"># every shot</span>
+node<span class="w"> </span>tools/docs_screenshots.mjs<span class="w"> </span>hero<span class="w"> </span>talk<span class="w">    </span><span class="c1"># only these</span>
+</code></pre></div>
+
+<p>Opens the simulator in headless Chrome, stages each shot (scenario, simulated time, camera, open windows) and saves it as a JPEG in <code>web/docs/img/</code>. The shots are listed at the top of the file, with their cameras. Run it after visible changes to the page, then <code>python3 tools/build_docs.py</code>. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>); rendering is software-only, so each shot takes about half a minute. The diagrams in the same folder (<code>*.svg</code>) are drawn by hand and edited directly.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
-<table>
+<div class="table"><table>
 <thead>
 <tr>
 <th>Problem</th>
@@ -2458,10 +2788,24 @@ python3 tools/people/trim_ual.py UAL1_Standard.glb ual.glb Walk_Loop=walk:0.975,
 <td>Ids are converted to ROS names (<code>walkers-3</code> → <code>walkers_3</code>). The bridge has them only while that person is in the scenario, and not with <code>human_topics:=false</code>.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Credits: three.js (MIT); urdf-loader by Garrett Johnson (Apache-2.0); TurtleBot3 description by ROBOTIS (Apache-2.0); characters made from MakeHuman assets (CC0); animations from the Universal Animation Library by Quaternius (CC0); HDR skies and the wood floor from Poly Haven (CC0). Details and links are in <code>THIRD_PARTY_NOTICES.md</code>.</p>
 
 </main>
 </div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script>
+// Highlight the section being read in the sidebar.
+(() => {
+  const links = new Map([...document.querySelectorAll('nav a[href^="#"]:not(.brand)')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = heads[0];
+    for (const h of heads) if (h.getBoundingClientRect().top < innerHeight * 0.3) cur = h;
+    links.forEach((a, id) => a.classList.toggle('on', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+})();
+</script>
 </body>
 </html>

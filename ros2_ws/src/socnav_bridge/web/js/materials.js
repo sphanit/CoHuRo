@@ -1,10 +1,13 @@
 // Procedural PBR materials (canvas-generated albedo / normal / roughness maps) so the scene ships without large texture packs.
 import * as THREE from 'three';
 
+// Small seeded generator (Park-Miller) so every texture comes out the same on every load.
 let seed = 1;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+// An n x n canvas to draw a texture into.
 function makeCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
+// Wrap a canvas as a repeating texture. Colour maps are sRGB; data maps (normal, roughness) are linear.
 function tex(canvas, srgb, aniso = 8) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
@@ -12,6 +15,8 @@ function tex(canvas, srgb, aniso = 8) {
   return t;
 }
 // value noise
+// Smooth value noise: random values on a cells x cells lattice, smoothstep-interpolated to n x n pixels. The lattice
+// wraps around, so the texture tiles seamlessly.
 function noiseField(n, cells, s) {
   seed = s; const g = []; for (let i = 0; i < (cells + 1) * (cells + 1); i++) g.push(rnd());
   const f = new Float32Array(n * n);
@@ -23,11 +28,13 @@ function noiseField(n, cells, s) {
   }
   return f;
 }
+// Fractal noise: value noise at several frequencies (octaves), summed with decreasing amplitudes.
 function fbm(n, s, oct = [4, 8, 16, 32, 64], amp = [0.5, 0.25, 0.13, 0.07, 0.05]) {
   const out = new Float32Array(n * n);
   oct.forEach((c, k) => { const f = noiseField(n, c, s + k * 31); for (let i = 0; i < out.length; i++) out[i] += f[i] * amp[k]; });
   return out;
 }
+// Normal map from a height field by central differences; strength exaggerates the relief.
 function normalFromHeight(h, n, strength) {
   const c = makeCanvas(n), g = c.getContext('2d'), img = g.createImageData(n, n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -37,6 +44,7 @@ function normalFromHeight(h, n, strength) {
   }
   g.putImageData(img, 0, 0); return tex(c, false);
 }
+// Colour (RGB bytes) and roughness (0-1) arrays -> [colour texture, roughness texture].
 function fromArrays(n, color, rough) {
   const c = makeCanvas(n), g = c.getContext('2d'), img = g.createImageData(n, n);
   const r = makeCanvas(n), gr = r.getContext('2d'), ir = gr.createImageData(n, n);
@@ -49,6 +57,7 @@ function fromArrays(n, color, rough) {
 }
 
 // Each floor generator returns { map, normalMap, roughnessMap, size (metres covered by one tile of texture) }
+// Staggered paving stones with darker joints, bevelled edges and per-stone tone and warmth.
 function paving() {
   const n = 1024, size = 2.4, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const nz = fbm(n, 11), speck = noiseField(n, 256, 5);
@@ -68,6 +77,7 @@ function paving() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 6), size };
 }
+// Concrete with faint stains; joints adds the cut lines between slabs.
 function concrete(tint = [1, 1, 1], joints = 4) {
   const n = 1024, size = 4, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const a = fbm(n, 3), b = noiseField(n, 512, 9), stain = fbm(n, 21, [2, 4, 8], [0.6, 0.3, 0.1]);
@@ -80,6 +90,7 @@ function concrete(tint = [1, 1, 1], joints = 4) {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 2.5), size };
 }
+// Large marble-like floor tiles (3 x 3 per texture) with grout lines and veins.
 function tiles() {
   const n = 1024, size = 1.8, k = 3, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const marble = fbm(n, 41, [3, 6, 12, 24, 48], [0.5, 0.25, 0.15, 0.07, 0.03]); seed = 5;
@@ -96,6 +107,7 @@ function tiles() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 1.5), size };
 }
+// Speckled vinyl flooring for corridors.
 function vinyl() {
   const n = 512, size = 2, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const sp = noiseField(n, 256, 3), cl = fbm(n, 8);
@@ -108,6 +120,7 @@ function vinyl() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 1), size };
 }
+// Carpet tiles laid in alternating directions.
 function carpet() {
   const n = 512, size = 1.0, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const f = noiseField(n, 256, 13), g = fbm(n, 2), half = n / 2;
@@ -121,6 +134,7 @@ function carpet() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 3), size };
 }
+// Painted plaster for interior walls.
 function plaster(tint) {
   const n = 512, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n);
   const f = fbm(n, 17), s = noiseField(n, 128, 4);
@@ -132,6 +146,7 @@ function plaster(tint) {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 2), size: 3 };
 }
+// Corrugated metal cladding (warehouse walls).
 function corrugated() {
   const n = 256, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n), f = fbm(n, 19);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -143,6 +158,7 @@ function corrugated() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 4), size: 2 };
 }
+// Tree bark with vertical ridges.
 function bark() {
   const n = 256, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n), f = fbm(n, 23, [8, 16, 32, 64], [0.4, 0.3, 0.2, 0.1]);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -154,6 +170,7 @@ function bark() {
   const [map, roughnessMap] = fromArrays(n, col, rough);
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 5), size: 1 };
 }
+// Leaves for trees, plants and planters.
 function foliage() {
   const n = 256, col = new Uint8ClampedArray(n * n * 3), rough = new Float32Array(n * n), h = new Float32Array(n * n), f = noiseField(n, 64, 29), g = fbm(n, 31);
   for (let i = 0; i < n * n; i++) {
@@ -165,7 +182,10 @@ function foliage() {
   return { map, roughnessMap, normalMap: normalFromHeight(h, n, 6), size: 1 };
 }
 
+// Each surface is generated once (generating a 1024 px texture takes a moment) and shared by every material.
 const cache = {};
+// The texture set of a named surface. The floor names match ENV_PRESETS[...].floor in env.js. `assets` is the
+// URL prefix of the assets folder (only the wood floor uses image files).
 export function surface(name, assets) {
   if (cache[name]) return cache[name];
   let s;

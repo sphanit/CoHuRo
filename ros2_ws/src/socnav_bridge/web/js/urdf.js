@@ -14,6 +14,10 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { fetchBin, parseGLB, fixNormals } from './assets.js';
 
+// Model record: { name, label, xml, source: 'manifest' | 'import' | 'ros', workingPath (base for relative mesh paths),
+// packages (package name -> URL, or a function), files (imported files by lower-case path), meta: { radius, height,
+// wheels, rootLink } once built, override (radius from the manifest), warnings, missing (mesh files not found) }.
+// templates: the built 3D model of each record, shared by every robot of that model through instantiate().
 export const MODELS = new Map();          // name -> model record
 const templates = new Map();              // name -> Promise<{ object, meta }>
 const MESH_EXT = /\.(stl|dae|obj|glb|gltf|png|jpe?g|tga|bmp|webp)$/i;
@@ -27,6 +31,8 @@ export function preprocessXacro(xml) {
   if (/<xacro:(macro|include|if|unless|call)\b/.test(xml) || /<xacro:\w+\s[^>]*\/>/.test(xml.replace(/<xacro:(arg|property)\b[^>]*>/g, '')))
     warnings.push('This file uses xacro macros, includes or conditionals. Expand it first with: xacro model.urdf.xacro > model.urdf');
   const props = { pi: String(Math.PI) };
+  // ${...} expressions: property names and pi are substituted, then the result must contain only numbers and
+  // arithmetic before it is evaluated, so no other code can run.
   const evalExpr = e => {
     e = e.trim();
     if (e in props) return props[e];
@@ -34,6 +40,7 @@ export function preprocessXacro(xml) {
     if (/__/.test(js) || !/^[\d\s+\-*/().eE]+$/.test(js)) { warnings.push(`Could not evaluate \${${e}}`); return ''; }
     try { return String(Function(`return (${js})`)()); } catch { warnings.push(`Could not evaluate \${${e}}`); return ''; }
   };
+  // Substitute $(arg name) and ${expression} in a string.
   const sub = s => s.replace(/\$\(arg\s+([^)\s]+)\)/g, (_, n) => props['arg:' + n] ?? '').replace(/\$\{([^}]+)\}/g, (_, e) => evalExpr(e));
   for (const m of xml.matchAll(/<xacro:arg\s+name="([^"]+)"\s+default="([^"]*)"\s*\/>/g)) props['arg:' + m[1]] = m[2];
   for (const m of xml.matchAll(/<xacro:property\s+name="([^"]+)"\s+value="([^"]*)"\s*\/>/g)) props[m[1]] = sub(m[2]);
@@ -42,6 +49,7 @@ export function preprocessXacro(xml) {
   return { xml, warnings: [...new Set(warnings)] };
 }
 
+// The <robot name="..."> of a URDF; slug turns it into a safe key (lower case, letters, digits, _ and -).
 const robotName = xml => (xml.match(/<robot\b[^>]*\bname\s*=\s*"([^"]+)"/) || [])[1] || 'robot';
 const slug = s => s.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'robot';
 
@@ -53,6 +61,7 @@ export function rootLinkOf(xml) {
   return links.find(l => !kids.has(l)) || links[0] || 'base_link';
 }
 
+// Add or replace a model record. Its built template is dropped, so the next instantiate() rebuilds it.
 export function registerModel(rec) {
   rec.name = slug(rec.name);
   rec.rootLink = rootLinkOf(rec.xml);
@@ -114,6 +123,8 @@ export async function registerFromRos(xml, httpBase) {
   return rec;
 }
 
+// Find an imported file for a mesh path from the URDF (package://pkg/meshes/x.stl, file://..., relative). Files are
+// matched by the longest path suffix, so it works whichever folder level the user picked.
 function findFile(rec, path) {
   if (!rec.files) return null;
   let p = path.replace(/^package:\/\//, '').replace(/^file:\/\//, '').replace(/^mem:\/\//, '').replace(/\\/g, '/').toLowerCase();
@@ -126,12 +137,14 @@ function findFile(rec, path) {
 }
 
 // ---------------------------------------------------------------- loading
+// The bytes of a mesh: an imported file, a file from the ROS bridge (file:// paths), or a URL next to the page.
 async function bytes(rec, url) {
   if (rec.files) { const f = findFile(rec, url); if (!f) throw new Error('Missing file ' + url); return await f.arrayBuffer(); }
   if (url.startsWith('file://') && rec.fileBase) url = rec.fileBase + url.slice(7);
   return await fetchBin(url);
 }
 
+// The built 3D model of a registered robot, built once and cached (a Promise, so parallel callers share one build).
 function template(name) {
   if (templates.has(name)) return templates.get(name);
   const rec = MODELS.get(name);
@@ -141,14 +154,21 @@ function template(name) {
   return p;
 }
 
+// Parse the URDF with urdf-loader, loading meshes through parseMesh, then:
+//   - convert other material types to MeshStandardMaterial so robots are lit like the rest of the scene
+//   - rotate from URDF axes into the simulator's frame and put the lowest point on the floor
+//   - derive meta: footprint radius (farthest extent from the origin + 2 cm), height and drive wheels
 async function build(rec) {
   const manager = new THREE.LoadingManager(), blobUrls = [];
+  // Imported robots: resolve every URL the loaders ask for (meshes, textures) to a blob: URL of the picked file.
   if (rec.files) manager.setURLModifier(url => {
     if (/^(blob|data):/.test(url)) return url;
     const f = findFile(rec, url); if (!f) return url;
     const u = URL.createObjectURL(f); blobUrls.push(u); return u;
   });
   const loader = new URDFLoader(manager), pending = [];
+  // Where package://<pkg>/ points: imported files, the bridge's /pkg/<pkg> route, the manifest's `packages`, or by
+  // default the folder above the URDF's folder (the usual <pkg>/urdf/robot.urdf layout).
   loader.packages = rec.files ? (pkg => 'mem://' + pkg) : (typeof rec.packages === 'function' ? rec.packages
     : pkg => (rec.packages && rec.packages[pkg]) || (rec.workingPath + '..').replace(/\/$/, ''));
   loader.loadMeshCb = (path, mgr, material, done) => {
@@ -177,6 +197,7 @@ async function build(rec) {
   });
 
   const inner = new THREE.Group();
+  // Basis change: URDF x (forward) -> sim +z, URDF y (left) -> sim +x, URDF z (up) -> sim +y.
   inner.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)));
   inner.add(robot);
   const object = new THREE.Group(); object.add(inner);
@@ -205,6 +226,7 @@ async function build(rec) {
   return { object, meta };
 }
 
+// Load one mesh by file type (STL, Collada, OBJ, glTF / GLB), with the URDF's material when it gives one.
 async function parseMesh(rec, path, material, manager) {
   const ext = (path.match(/\.(\w+)(\?.*)?$/) || [])[1]?.toLowerCase();
   const buf = await bytes(rec, path);
@@ -236,14 +258,18 @@ export async function instantiate(name) {
 // Advance wheel angles for body speed v (m/s) and yaw rate w (rad/s, CCW+).
 export function spinWheels(inst, v, w, dt) {
   for (const wh of inst.wheels) {
+    // Differential drive: a wheel at lateral offset y rolls at v - w * y; dividing by its radius gives its spin.
     wh.angle += wh.sign * (v - w * wh.y) * dt / wh.radius;
     wh.joint.setJointValue(wh.angle);
   }
 }
 
+// Size and wheels of a model once built (null before).
 export const modelMeta = name => MODELS.get(name)?.meta || null;
 
 // ---------------------------------------------------------------- IndexedDB cache for imported robots
+// Imported robots (URDF text, mesh files and meta) are kept in IndexedDB, so scenarios using them still work after
+// a reload in the same browser.
 const DB = 'socnav-urdf', STORE = 'models';
 function db() {
   return new Promise((res, rej) => {
@@ -266,6 +292,7 @@ export async function loadImported() {
     return all.map(e => registerModel({ name: e.name, xml: e.xml, source: 'import', files: new Map(e.files.map(f => [f.path, f.blob])), workingPath: 'mem://', meta: e.meta }));
   } catch { return []; }
 }
+// Remove an imported robot from this browser.
 export async function forgetImported(name) {
   MODELS.delete(name); templates.delete(name);
   try { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(name); } catch {}

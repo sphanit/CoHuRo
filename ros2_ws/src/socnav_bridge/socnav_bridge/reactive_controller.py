@@ -20,12 +20,15 @@ from sensor_msgs.msg import LaserScan
 
 
 def yaw_of(q):
+    """Rotation about Z (radians) of quaternion q."""
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
 class ReactiveController(Node):
     def __init__(self):
         super().__init__('reactive_controller')
+        # Parameters: max_speed (m/s) and clearance (m: lidar returns closer than this push the robot away).
+        # Topics are relative, so a namespace (-r __ns:=/r2) points the controller at another robot.
         self.max_v = self.declare_parameter('max_speed', 0.7).value
         self.clearance = self.declare_parameter('clearance', 1.2).value
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -37,6 +40,7 @@ class ReactiveController(Node):
         self.pose = None
         self.scan = None
         self.goal = None
+        # Commands at 20 Hz, comfortably inside the 0.5 s after which the simulator stops a robot without fresh commands.
         self.create_timer(0.05, self._tick)
 
     def _odom(self, m):
@@ -75,11 +79,14 @@ class ReactiveController(Node):
                     k = (self.clearance - r) / self.clearance
                     rx -= math.cos(a) * k * k
                     ry -= math.sin(a) * k * k
+        # The repulsion is summed over every close return; dividing by ~1 per 10 degrees of beams makes the weight
+        # independent of the scan's resolution. The robot then heads along attraction + 2 x repulsion.
         n = max(1, len(s.ranges) // 36) if s is not None else 1
         dx, dy = ax + 2.0 * rx / n, ay + 2.0 * ry / n
         heading = math.atan2(dy, dx)
         w = max(-1.2, min(1.2, 1.8 * heading))
         v = self.max_v * max(0.0, math.cos(heading)) * min(1.0, dist / 1.5)
+        # Slow to a stop when something is within 0.9 m straight ahead (+-20 degrees), fully stopped at 0.45 m.
         if front < 0.9:
             v *= max(0.0, (front - 0.45) / 0.45)
         return v, w
@@ -102,6 +109,7 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        # Leave the robot stopped when the controller exits.
         node.pub.publish(Twist())
         node.destroy_node()
         rclpy.try_shutdown()

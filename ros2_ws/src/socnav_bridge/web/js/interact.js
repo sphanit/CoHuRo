@@ -11,9 +11,23 @@ const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const hyp = Math.hypot;
 
+// How a person answers a robot that asks them (the `respond` setting of a human group).
 export const RESPONSES = { random: 'Randomly (accept chance)', ros: 'Wait for an answer (ROS or Talk window)', accept: 'Always accept', decline: 'Always decline' };
+// Conversation phases (key -> label shown in the inspector and the Talk window).
 export const PHASES = { approach: 'Robot approaching', asking: 'Asking', declining: 'Declining', joining: 'Coming together', talking: 'Talking', ended: 'Ended' };
 // callDist: a robot asks from this far (gap between bodies, m); talkGap: gap they talk at; timeouts in seconds
+// Every setting can be overridden per conversation, per human group (humans[].interaction) or per robot
+// (robots[].interaction), in that order of priority:
+//   callDist         a robot asks from at most this gap (m); further away it first approaches (phase 'approach')
+//   talkGap          gap between the bodies while talking (m)
+//   responseTimeout  how long to wait for an answer from ROS / the Talk window before counting it as a no (s)
+//   approachTimeout  give up if the robot has not come within callDist after this long (s)
+//   joinTimeout      give up if they have not come together after this long (s)
+//   timeout          a conversation without a dialogue ends after this long without anyone speaking (s)
+//   cooldown         after a conversation, a person cannot be asked again for this long (s)
+//   turnGap          pause between two lines of a dialogue (s)
+//   accept           chance that a person with respond = 'random' says yes
+//   range            gap within which spontaneous conversations can start (see _spontaneous)
 export const TALK_DEFAULTS = { callDist: 4, talkGap: 0.8, responseTimeout: 20, approachTimeout: 60, joinTimeout: 45, timeout: 30, cooldown: 30, turnGap: 0.4, accept: 0.75, range: 3 };
 
 // Id as it appears in ROS names (walkers-3 -> walkers_3), lower case, for matching ids given either way.
@@ -25,6 +39,7 @@ export function estimateSpeech(text) {
   return clamp(0.6 + 0.36 * words + 0.2 * stops, 1.2, 25);
 }
 
+// Speaker prefixes accepted in dialogue text ("R:", "Robot:", "H:", "Person:" ...).
 const WHO = { r: 'robot', robot: 'robot', h: 'human', human: 'human', p: 'human', person: 'human' };
 // A dialogue: [{ who: 'robot' | 'human', text, pause }] or [{ who, await: s }] (wait up to s for that side to say
 // something from ROS or the Talk window). Also accepts lines as text, "R: Hello" / "H: Hi" / "R: [wait 15]", as an
@@ -62,8 +77,11 @@ export function dialogueText(d) {
 }
 // Several alternative dialogues: an array of arrays, or of multi-line strings.
 const alternatives = d => Array.isArray(d) && d.length > 1 && d.every(x => Array.isArray(x) || (typeof x === 'string' && x.includes('\n')));
+// The element of list (anything with x, z) closest to ref.
 const nearest = (list, ref) => { let best = null, bd = Infinity; for (const o of list) { const d = hyp(o.x - ref.x, o.z - ref.z); if (d < bd) { bd = d; best = o; } } return best; };
 
+// All conversations of one Sim (sim.talk). list: the ones going on, history: the last 100 that ended, met: pairs
+// that already had their chance of a spontaneous conversation during the current encounter.
 export class Interactions {
   // rng decides (accept or not, who starts on their own); fx is for looks only (nods), so it never changes decisions
   constructor(sim, rng, fx) {
@@ -102,6 +120,11 @@ export class Interactions {
     const script = spec.dialogue ?? (initiator === 'robot' ? ri.dialogue ?? gi.dialogue : gi.dialogue ?? ri.dialogue);
     // scripted and spontaneous conversations replay with the seed; ones started by hand or from ROS can't anyway
     const random = spec.source === 'gui' || spec.source === 'ros' ? Math.random : this.rng;
+    // The conversation record. Besides the settings above: phase / tp = current phase and when it began,
+    // line = index of the next dialogue line, cur = the utterance being said (wait for it to finish), nextAt = time of
+    // the next line, decision = the person's answer once given (null before), answer / by = an answer received from
+    // outside and who gave it, mover = who walks to whom ('robot' | 'human' | 'ros'), spot = where the mover is heading,
+    // waitFor / heard / waitUntil = a dialogue turn that waits for someone to speak from ROS or the page.
     const I = {
       id: 'c' + (++this.n), robot: R, human: H, source: spec.source || 'script', initiator,
       respond, accept: clamp(opt('accept'), 0, 1),
@@ -113,6 +136,7 @@ export class Interactions {
       mover: null, navT: 0, spot: null, lastSpeech: S.t, spoke: 0, waitFor: null, heard: false, far: 0, opened: false,
     };
     R.talk = I; H.talk = I;
+    // Remember the robot's own navigation, so it can carry on with its task when the conversation ends.
     if (R.planner !== 'external') R.talkNav = { goal: R.goal, path: R.path, pi: R.pi, done: R.done, blk: R.blk };
     this.list.push(I);
     this._emit(I, 'started');
@@ -197,6 +221,12 @@ export class Interactions {
     this._spontaneous(dt);
   }
 
+  // Advance one conversation by a step: check phase transitions, timeouts and the dialogue.
+  //   approach  -> asking when the robot is within callDist (or failed after approachTimeout)
+  //   asking    -> the robot's opening line, then the answer: from outside, or decided after a short "thinking" pause
+  //   declining -> the person shakes their head and says the decline line, then the conversation ends
+  //   joining   -> talking once within talkGap (+0.3 m); a person who started waves while the robot comes over
+  //   talking   -> the dialogue runs; the conversation is aborted if they end up more than 2.5 m too far apart
   _stepOne(I, dt) {
     const S = this.sim, t = S.t, R = I.robot, H = I.human;
     if (!H.active || !S.humans.includes(H) || !S.robots.includes(R)) { this.finish(I, 'aborted', 'a participant left'); return; }
@@ -269,6 +299,7 @@ export class Interactions {
   }
   _speak(I, L) { return this.sim.say(L.who === 'robot' ? I.robot : I.human, L.text, { source: 'script' }); }
 
+  // Apply the person's answer. Yes: they come together. No: the declining phase, with the decline line if any.
   _decide(I, yes, by) {
     I.decision = !!yes; I.answer = null; I.by = by;
     this._emit(I, yes ? 'accepted' : 'declined');
@@ -287,12 +318,15 @@ export class Interactions {
     this._phase(I, 'joining');
   }
 
+  // Enter phase p and report it (on /interaction/state and in the Talk window). Reaching 'talking' counts a talk.
   _phase(I, p) {
     I.phase = p; I.tp = this.sim.t;
     if (p === 'talking') { I.lastSpeech = this.sim.t; I.nextAt = this.sim.t + 0.3; I.robot.m.talks++; }
     this._emit(I, p);
   }
 
+  // End a conversation. outcome: 'completed', 'declined', 'timeout', 'failed', 'aborted' or 'ended' (by hand / ROS).
+  // Both participants are released back to their tasks; the person gets a cooldown before they can be asked again.
   finish(I, outcome, reason = '') {
     if (I.phase === 'ended') return;
     const S = this.sim, R = I.robot, H = I.human;
@@ -396,6 +430,7 @@ export class Interactions {
     const k = d / (hyp(h.x - r.x, h.z - r.z) || 1);
     return S.grid.nearestFree(r.x + (h.x - r.x) * k, r.z + (h.z - r.z) * k, h.r + 0.05);
   }
+  // True if a disc at (x, z) would touch any person or robot other than the ones in skip.
   _crowded(x, z, rad, ...skip) {
     for (const o of this.sim.humans) if (o.active && !skip.includes(o) && hyp(o.x - x, o.z - z) < o.r + rad + 0.1) return true;
     for (const o of this.sim.robots) if (!skip.includes(o) && hyp(o.x - x, o.z - z) < o.r + rad + 0.1) return true;
@@ -445,15 +480,19 @@ export class Interactions {
     r.last = r.left.pop();
     return list[r.last];
   }
+  // A single line from a string, or one of several in rotation from an array.
   _line(x, random) { return Array.isArray(x) ? (x.length ? String(this._rotate(x, random)) : null) : x ? String(x) : null; }
 
   // ---------- helpers ----------
+  // Distance between the robot's and the person's bodies (centre distance minus both radii).
   _gap(I) { return hyp(I.robot.x - I.human.x, I.robot.z - I.human.z) - I.robot.r - I.human.r; }
   _matches(I, x) { const k = rosId(x); return I.id === String(x) || rosId(I.robot.id) === k || rosId(I.human.id) === k; }
   _find(target, pred) {
     const c = this.list.filter(pred);
     return target == null || target === '' ? c[0] || null : c.find(I => this._matches(I, target)) || null;
   }
+  // Who agent a is talking with, or null. During the approach the person has not noticed the robot yet, so the two
+  // are not partners yet (the robot still avoids them and the person still walks on).
   partnerOf(a) { const I = a.talk; return !I || I.phase === 'approach' ? null : a === I.human ? I.robot : I.human; }
   // A conversation as plain data (for ROS and the page).
   info(I) {
@@ -461,6 +500,8 @@ export class Interactions {
       decision: I.decision, by: I.by, outcome: I.outcome ?? null, reason: I.reason || null, source: I.source,
       gap: +this._gap(I).toFixed(2), line: I.line, lines: I.dialogue?.length ?? 0, t0: +I.t0.toFixed(2) };
   }
+  // Record an event (started, a phase, accepted / declined, ended) with the conversation state; the page and the
+  // ROS bridge drain sim.talkEvents.
   _emit(I, event) {
     const ev = this.sim.talkEvents;
     ev.push({ t: +this.sim.t.toFixed(2), event, ...this.info(I) });

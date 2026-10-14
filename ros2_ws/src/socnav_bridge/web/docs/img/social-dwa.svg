@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="t d">
+  <title id="t">Proxemic zones and the social DWA planner</title>
+  <desc id="d">Left: Hall's proxemic zones around a person, measured body to body: intimate under 0.45 m and personal under 1.2 m; the metrics count time spent in each. Right: the social DWA planner rolls out candidate arcs; arcs that would hit someone are rejected, arcs through a person's personal space cost more, and the cheapest arc that still makes progress to the target is driven.</desc>
+  <defs>
+    <style>
+      .h { font: 600 16px 'Barlow Condensed','Arial Narrow','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing: .05em; fill: #e7eaed; }
+      .t { font: 500 13.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .c { font: 500 12px 'JetBrains Mono',Menlo,Consolas,monospace; }
+    </style>
+    <radialGradient id="ps" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#3ad1c4" stop-opacity=".55"/><stop offset=".6" stop-color="#3ad1c4" stop-opacity=".22"/><stop offset="1" stop-color="#3ad1c4" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="aw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e7eaed"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3ee07a"/></marker>
+  </defs>
+  <rect x="1" y="1" width="958" height="398" rx="18" fill="#0d1013" stroke="#29313a"/>
+
+  <!-- left: Hall's zones -->
+  <rect x="24" y="24" width="444" height="352" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="44" y="54" class="h">PROXEMIC ZONES (METRICS)</text>
+  <circle cx="200" cy="222" r="140" fill="#3ad1c4" fill-opacity=".06" stroke="#3ad1c4" stroke-opacity=".35" stroke-dasharray="4 5"/>
+  <circle cx="200" cy="222" r="130" fill="#ffb02e" fill-opacity=".10" stroke="#ffb02e" stroke-width="1.6"/>
+  <circle cx="200" cy="222" r="63" fill="#ff5a5a" fill-opacity=".16" stroke="#ff5a5a" stroke-width="1.6"/>
+  <circle cx="200" cy="222" r="22" fill="#3ad1c4" fill-opacity=".35" stroke="#3ad1c4" stroke-width="2"/>
+  <path d="M200 222L200 196" stroke="#e7eaed" stroke-width="2" marker-end="url(#aw)"/>
+  <path d="M222 222H263" stroke="#ff5a5a" stroke-width="1.4"/><text x="226" y="216" class="c" fill="#ff5a5a">0.45</text>
+  <path d="M222 236H330" stroke="#ffb02e" stroke-width="1.4"/><text x="268" y="252" class="c" fill="#ffb02e">1.2 m</text>
+  <g transform="translate(350 96)">
+    <rect width="12" height="12" rx="3" fill="#ff5a5a"/><text x="20" y="11" class="t">Intimate</text><text x="20" y="28" class="m">gap &lt; 0.45 m</text>
+    <rect y="46" width="12" height="12" rx="3" fill="#ffb02e"/><text x="20" y="57" class="t">Personal</text><text x="20" y="74" class="m">gap &lt; 1.2 m</text>
+    <rect y="92" width="12" height="12" rx="3" fill="#3ad1c4" fill-opacity=".6"/><text x="20" y="103" class="t">Social</text><text x="20" y="120" class="m">beyond</text>
+  </g>
+  <text x="350" y="262" class="m">Gaps are body to</text>
+  <text x="350" y="279" class="m">body. Results</text>
+  <text x="350" y="296" class="m">report the time</text>
+  <text x="350" y="313" class="m">a robot spends</text>
+  <text x="350" y="330" class="m">in each zone and</text>
+  <text x="350" y="347" class="m">the smallest gap.</text>
+
+  <!-- right: social DWA -->
+  <rect x="492" y="24" width="444" height="352" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="512" y="54" class="h">SOCIAL DWA (dwa_social)</text>
+  <!-- target -->
+  <circle cx="636" cy="118" r="7" fill="none" stroke="#35d6ff" stroke-width="2"/><circle cx="636" cy="118" r="2.5" fill="#35d6ff"/>
+  <text x="650" y="122" class="m">target on the A* path</text>
+  <!-- person with personal space ellipse ahead of them -->
+  <ellipse cx="740" cy="196" rx="74" ry="46" fill="url(#ps)" transform="rotate(118 740 196)"/>
+  <circle cx="754" cy="170" r="13" fill="#3ad1c4" fill-opacity=".35" stroke="#3ad1c4" stroke-width="2"/>
+  <path d="M754 170L733 209" stroke="#e7eaed" stroke-width="2" marker-end="url(#aw)"/>
+  <text x="776" y="164" class="m">walking person:</text>
+  <text x="776" y="181" class="m">their space reaches</text>
+  <text x="776" y="198" class="m">further ahead</text>
+  <!-- rollouts from the robot -->
+  <g fill="none" stroke-width="2">
+    <path d="M610 330Q610 250 528 196" stroke="#8c97a2" stroke-opacity=".55"/>
+    <path d="M610 330Q610 240 560 178" stroke="#8c97a2" stroke-opacity=".55"/>
+    <path d="M610 330Q612 232 596 168" stroke="#8c97a2" stroke-opacity=".55"/>
+    <path d="M610 330Q618 232 668 176" stroke="#ffb02e" stroke-opacity=".9" stroke-dasharray="6 4"/>
+    <path d="M610 330Q620 240 712 196" stroke="#ff5a5a" stroke-dasharray="3 4"/>
+    <path d="M610 330Q620 256 742 232" stroke="#ff5a5a" stroke-dasharray="3 4"/>
+    <path d="M610 330Q612 236 630 168" stroke="#3ee07a" stroke-width="4" marker-end="url(#ag)"/>
+  </g>
+  <rect x="595" y="318" width="30" height="30" rx="8" fill="#35d6ff" fill-opacity=".2" stroke="#35d6ff" stroke-width="2"/>
+  <text x="540" y="352" class="m">robot</text>
+  <!-- legend -->
+  <g transform="translate(700 272)">
+    <path d="M0 6H22" stroke="#3ee07a" stroke-width="4"/><text x="30" y="10" class="m">chosen: lowest cost</text>
+    <path d="M0 26H22" stroke="#ffb02e" stroke-width="2" stroke-dasharray="6 4"/><text x="30" y="30" class="m">through personal space</text>
+    <path d="M0 46H22" stroke="#ff5a5a" stroke-width="2" stroke-dasharray="3 4"/><text x="30" y="50" class="m">would hit someone</text>
+    <path d="M0 66H22" stroke="#8c97a2" stroke-width="2" stroke-opacity=".7"/><text x="30" y="70" class="m">allowed, worse progress</text>
+  </g>
+  <text x="512" y="76" class="m">77 (v, ω) pairs, each rolled out 2.4 s ahead</text>
+</svg>

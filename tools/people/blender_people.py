@@ -209,17 +209,20 @@ def asset(kind, name):
 
 
 def clear():
+    """Empty the Blender file, so each character starts from nothing."""
     for coll in (bpy.data.objects, bpy.data.meshes, bpy.data.armatures, bpy.data.materials, bpy.data.images, bpy.data.node_groups):
         for item in list(coll):
             coll.remove(item)
 
 
 def base_image(m):
+    """The image texture plugged into a material's base colour, or None."""
     links = m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].links
     return links[0].from_node.image if links else None
 
 
 def save(img, px):
+    """Write float RGBA pixels into a Blender image and save it to its file."""
     img.pixels.foreach_set(np.ascontiguousarray(px, np.float32).ravel())
     try:
         img.save(quality=92)
@@ -419,6 +422,7 @@ def detail_maps(body, kinds, mats):
 
 def build(spec):
     clear()
+    """Build one character from its people.json entry (body shape macros, skin, hair, clothes) and export it as GLB."""
     macro = {'gender': 0.5, 'age': 0.5, 'muscle': 0.5, 'weight': 0.5, 'proportions': 0.5, 'height': 0.5, 'cupsize': 0.5,
              'firmness': 0.5, 'race': {'asian': 0.33, 'caucasian': 0.33, 'african': 0.33}}
     for k, v in spec.get('macro', {}).items():

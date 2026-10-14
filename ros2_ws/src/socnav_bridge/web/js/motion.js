@@ -9,8 +9,10 @@
 // result onto every body. Hip height is solved each frame so the lowest point of either foot stays on the floor.
 import * as THREE from 'three';
 
+// Height of the canonical skeleton (m). The renderer scales clips to each character's height.
 export const HEIGHT = 1.75;
 const L = (x, y, z) => [x, y, z], mirror = p => [-p[0], p[1], p[2]];
+// T-pose positions of the left-side joints (x = +left, y = up, z = forward); the right side is mirrored in x.
 const LEFT = {
   Shoulder: L(0.04, 1.44, 0), Arm: L(0.17, 1.44, 0), ForeArm: L(0.45, 1.44, 0), Hand: L(0.70, 1.44, 0), HandMiddle1: L(0.80, 1.44, 0),
   UpLeg: L(0.09, 0.93, 0), Leg: L(0.09, 0.52, 0), Foot: L(0.09, 0.09, 0), ToeBase: L(0.09, 0.02, 0.13),
@@ -20,6 +22,7 @@ export const CANON = {
   Hips: L(0, 0.98, 0), Spine: L(0, 1.08, 0), Spine1: L(0, 1.20, 0), Spine2: L(0, 1.33, 0), Neck: L(0, 1.50, 0), Head: L(0, 1.60, 0), HeadTop_End: L(0, 1.75, 0),
   ...Object.fromEntries(Object.entries(LEFT).flatMap(([k, p]) => [['Left' + k, p], ['Right' + k, mirror(p)]])),
 };
+// Parent of each joint in the canonical skeleton (Hips is the root).
 export const PARENT = { Spine: 'Hips', Spine1: 'Spine', Spine2: 'Spine1', Neck: 'Spine2', Head: 'Neck', HeadTop_End: 'Head' };
 for (const s of ['Left', 'Right']) Object.assign(PARENT, {
   [s + 'Shoulder']: 'Spine2', [s + 'Arm']: s + 'Shoulder', [s + 'ForeArm']: s + 'Arm', [s + 'Hand']: s + 'ForeArm', [s + 'HandMiddle1']: s + 'Hand',
@@ -30,16 +33,20 @@ const ORDER = Object.keys(CANON);  // parents come before children
 // ---- small helpers (angles in degrees)
 const D = Math.PI / 180, TAU = Math.PI * 2;
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+// Rotations about the X, Y and Z axes by a degrees.
 const rx = a => new THREE.Quaternion().setFromAxisAngle(X, a * D);
 const ry = a => new THREE.Quaternion().setFromAxisAngle(Y, a * D);
 const rz = a => new THREE.Quaternion().setFromAxisAngle(Z, a * D);
 const mul = (...qs) => qs.reduce((a, b) => a.multiply(b), new THREE.Quaternion());  // mul(A, B) applies B first, then A
+// Wrap a phase into [0, 1).
 const wrap01 = p => p - Math.floor(p);
 const bump = (p, c, w) => { const d = wrap01(p - c + 0.5) - 0.5; return Math.exp(-d * d / (2 * w * w)); };  // periodic bump at phase c
 
 // Sign conventions on the T-pose: thigh forward = rx(-a), knee bend = rx(+a), toes up = rx(-a), lean forward = rx(+a),
 // left side forward = ry(-a), left side up = rz(+a). Arms: lower = rz(-s*a), swing forward = rx(-a), elbow bend = ry(-s*a)
 // with s = +1 for the left side and -1 for the right.
+// Set both legs from a gait function f(phase) -> { hip, knee, ankle, abd } in degrees. The right leg runs half a
+// cycle behind the left.
 function legs(R, phaseL, f) {
   for (const [s, side] of [[1, 'Left'], [-1, 'Right']]) {
     const g = f(wrap01(phaseL + (s < 0 ? 0.5 : 0)));
@@ -48,6 +55,7 @@ function legs(R, phaseL, f) {
     R[side + 'Foot'] = rx(-g.ankle);
   }
 }
+// Set both arms from f(side) -> { clavicle, lower, swing, elbow, wrist } in degrees; side is +1 left, -1 right.
 function arms(R, f) {
   for (const [s, side] of [[1, 'Left'], [-1, 'Right']]) {
     const g = f(s);
@@ -60,6 +68,7 @@ function arms(R, f) {
 
 // Each clip: duration (s), loop, and pose(p) for phase p in [0, 1): local rotations R and a hips offset (metres).
 export const CLIPS = {
+  // Standing: slow weight shift, breathing in the spine, small head movements, arms hanging relaxed.
   idle: {
     duration: 6, loop: true,
     pose(p) {
@@ -72,6 +81,8 @@ export const CLIPS = {
       return { R, hips: [0.012 * Math.sin(w), 0, 0] };
     },
   },
+  // Walking: hip flexion follows a cosine; the knee bends a little at heel strike (q ~ 0.12) and a lot in swing
+  // (q ~ 0.72); the ankle rolls through the stance and pushes off. Arms swing opposite to the legs.
   walk: {
     duration: 1.1, loop: true,
     pose(p) {
@@ -89,6 +100,7 @@ export const CLIPS = {
       return { R, hips: [0.018 * Math.sin(w), 0, 0] };
     },
   },
+  // Running: larger strides, deeper knee bends, forward lean, bent elbows, and a short flight phase.
   run: {
     duration: 0.7, loop: true,
     pose(p) {
@@ -131,6 +143,8 @@ function soleLow(W, P) {
 
 const cache = new Map();
 // Sampled clip: frames of { W: {bone: world rotation delta}, P: {bone: position}, hips: offset from the T-pose hips (m) }.
+// The hips height of each frame is solved so the lowest point of either sole touches the floor (y = 0).
+// Results are cached per clip and frame rate.
 export function frames(name, fps = 30) {
   const key = name + fps; if (cache.has(key)) return cache.get(key);
   const c = CLIPS[name], n = Math.max(2, Math.round(c.duration * fps) + 1), out = { duration: c.duration, times: [], frames: [] };
@@ -156,6 +170,7 @@ export function strideSpeed(name) {
 
 // Head gestures, laid over whatever clip is playing: total head pitch (down +) and yaw (to the left +) in radians at
 // time t (s). agree: three nods every 2 s; shake: three shakes every 2 s, fading in and out.
+// render.js blends these in and out (over about a third of a second) and adds them to the head's pitch and yaw.
 export function gesture(name, t) {
   const p = (t / 2) % 1;
   if (name === 'agree') return { pitch: 20 * D * (0.5 - 0.5 * Math.cos(TAU * 3 * p)), yaw: 0 };

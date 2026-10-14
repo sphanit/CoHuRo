@@ -74,6 +74,7 @@ try:
 except ImportError:  # run as a plain script from this folder
     import tts
 
+# Fixed GUID from RFC 6455: the handshake answer is base64(sha1(client key + WS_GUID)).
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 
 
@@ -127,6 +128,8 @@ class WSConnection:
         return WSConnection(reader, writer), None
 
     async def _send_frame(self, opcode, payload):
+        """Send one unfragmented frame (FIN set). The payload length takes 1, 3 or 9 bytes depending on its size.
+        Server-to-client frames are never masked."""
         n = len(payload)
         head = bytes([0x80 | opcode])
         if n < 126:
@@ -149,6 +152,8 @@ class WSConnection:
         buf, kind = bytearray(), None
         while True:
             try:
+                # Frame header: b0 = FIN bit + opcode, b1 = MASK bit + payload length (126 / 127: a 16 / 64-bit length follows).
+                # Client frames are always masked with a 4-byte key, which is XORed over the payload.
                 b0, b1 = await self.reader.readexactly(2)
                 n = b1 & 0x7F
                 if n == 126:
@@ -176,6 +181,7 @@ class WSConnection:
                 continue
             if op == 0xA:  # pong
                 continue
+            # 0x1 text / 0x2 binary start a message; 0x0 continues a fragmented one; FIN (b0 & 0x80) ends it.
             if op in (0x1, 0x2):
                 buf, kind = bytearray(data), op
             elif op == 0x0:
@@ -190,16 +196,19 @@ class WSConnection:
         except Exception:
             pass
 
+# "Latched" topics: late subscribers still get the last message (map, static TF, goals, status, conversation state).
 LATCHED = QoSProfile(depth=1, history=HistoryPolicy.KEEP_LAST,
                      durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 
 
 def stamp(t):
+    """Seconds (float) -> builtin_interfaces/Time."""
     s = int(math.floor(t))
     return Time(sec=s, nanosec=min(999999999, int(round((t - s) * 1e9))))
 
 
 def set_yaw(q, th):
+    """Set quaternion q to a rotation of th radians about Z."""
     q.x = 0.0
     q.y = 0.0
     q.z = math.sin(th / 2.0)
@@ -207,9 +216,11 @@ def set_yaw(q, th):
 
 
 def yaw_of(q):
+    """Rotation about Z (radians) of quaternion q."""
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
+# The only file types the web server hands out under /file/<absolute path> (meshes and textures of URDF robots).
 MESH_FILE = re.compile(r'\.(stl|dae|obj|glb|gltf|png|jpe?g|tga|bmp|webp)$', re.I)
 
 
@@ -224,6 +235,7 @@ def resolve_package(pkg, rel):
     return p if p.startswith(root + os.sep) else None
 
 
+# The simulator page: the installed share/socnav_bridge/web, or the web/ folder next to this source file.
 def default_web_root():
     try:
         from ament_index_python.packages import get_package_share_directory
@@ -295,6 +307,8 @@ class RobotIO:
 
     def __init__(self, node, rid, root, base='base_link'):
         self.rid = rid
+        # The root robot uses plain topics and frames (/cmd_vel, odom, base_link) so Nav2 and RViz work with their defaults;
+        # the others are namespaced by id (/r2/cmd_vel, r2/odom, r2/base_link).
         self.base_name = base
         self.ns = '' if root else '/' + rid
         self.odom_frame = 'odom' if root else f'{rid}/odom'
@@ -315,6 +329,7 @@ class RobotIO:
         self.last_goal = None
 
     def _on_cmd(self, msg):
+        # Only forward speed and turn rate are used: the simulated robots are differential drive.
         tw = msg.twist if hasattr(msg, 'twist') else msg
         self.node.to_browser({'op': 'cmd_vel', 'robot': self.rid, 'v': tw.linear.x, 'w': tw.angular.z})
 
@@ -324,6 +339,7 @@ class RobotIO:
                               'th': yaw_of(p.orientation)})
 
     def _on_plan(self, msg):
+        # Long plans are thinned to about 200 points to keep messages to the page small.
         pts = [(p.pose.position.x, p.pose.position.y) for p in msg.poses]
         if len(pts) > 200:
             k = len(pts) / 200.0
@@ -340,6 +356,13 @@ class RobotIO:
 
 class SocNavBridge(Node):
     def __init__(self):
+        # Parameters (all also listed under "bridge node" in DOCUMENTATION.md):
+        #   host, ws_port, http_port  where to listen; http_port 0 disables the web server
+        #   web_root                  folder with index.html (default: the installed web/ folder)
+        #   root_robot                which robot gets the un-namespaced topics ('auto' = the first in the scenario)
+        #   cmd_vel_stamped           subscribe to geometry_msgs/TwistStamped instead of Twist (for controllers that publish stamped commands)
+        #   publish_map_odom          publish an identity map -> odom static transform per robot (no localisation needed)
+        #   map_frame                 name of the map frame
         super().__init__('socnav_bridge')
         dp = self.declare_parameter
         self.host = dp('host', '').value  # '' = every interface, IPv4 and IPv6
@@ -386,6 +409,9 @@ class SocNavBridge(Node):
 
         self.robots = {}
         self.root = None
+        # robots (above): id -> RobotIO, root: id of the robot on the root namespace. ws_clients: connected pages, source:
+        # the page that drives ROS (the last one that said hello), loop: the asyncio loop of the WebSocket thread, lock:
+        # guards robots and people, which both the ROS executor thread and the WebSocket thread use.
         self.ws_clients = set()
         self.source = None
         self.loop = None
@@ -395,11 +421,13 @@ class SocNavBridge(Node):
         self.scenario = ''
         self.pending_scans = None  # (stamp, scans) waiting for the next state message, see _state
 
+        # The WebSocket server and the web server run in their own threads; rclpy.spin runs the ROS callbacks.
         threading.Thread(target=self._ws_thread, daemon=True).start()
         if self.http_port > 0:
             threading.Thread(target=self._http_thread, daemon=True).start()
 
     # ------------------------------------------------------------------ servers
+    # The WebSocket server: an asyncio loop in its own thread, one _accept task per page.
     def _ws_thread(self):
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
@@ -418,6 +446,9 @@ class SocNavBridge(Node):
         except Exception as e:  # pragma: no cover
             self.get_logger().error(f'WebSocket server stopped: {e}')
 
+    # The web server for the simulator page, plus a few routes of its own: /ros.json (tells the page which WebSocket port
+    # to connect to), /tts (text to speech), /pkg/<package>/... and /file/... (URDF meshes for robots from ROS).
+    # Responses are never cached, so a rebuilt page is always picked up.
     def _http_thread(self):
         root, ws_port, node = self.web_root, self.ws_port, self
         if not os.path.isfile(os.path.join(root, 'index.html')):
@@ -496,6 +527,7 @@ class SocNavBridge(Node):
     def _hostname(self):
         return 'localhost' if self.host in ('0.0.0.0', '', '::') else self.host
 
+    # One connected page: handshake, then hand every JSON message to _on_browser until it disconnects.
     async def _accept(self, reader, writer):
         peer = writer.get_extra_info('peername')
         ws, why = await WSConnection.handshake(reader, writer)
@@ -522,6 +554,8 @@ class SocNavBridge(Node):
                 self.source = None
             self.get_logger().info('Simulator page disconnected')
 
+    # Send a message to every connected page. Called from ROS callbacks (another thread), so the send is scheduled on the
+    # WebSocket thread's loop.
     def to_browser(self, obj):
         if self.loop is None or not self.ws_clients:
             return
@@ -537,6 +571,7 @@ class SocNavBridge(Node):
                 self.ws_clients.discard(ws)
 
     # ------------------------------------------------------------- from browser
+    # Messages from the page (see ros.js for the list).
     def _on_browser(self, ws, m):
         op = m.get('op')
         if op == 'hello':
@@ -606,6 +641,7 @@ class SocNavBridge(Node):
                 if hid not in self.people:
                     self.people[hid] = SpeechIO(self, 'human', hid, ns)
 
+    # The speech topics of a robot or person, or None.
     def _speech_io(self, kind, aid):
         with self.lock:
             return self.robots[aid].speech if kind == 'robot' and aid in self.robots else self.people.get(aid) if kind == 'human' else None
@@ -643,6 +679,8 @@ class SocNavBridge(Node):
         except Exception:
             pass
 
+    # A page started a scenario (or restarted it): create or remove each robot's topics, reset the clock offset, send the
+    # map -> odom static transforms and the status.
     def _hello(self, m):
         ids = [r['id'] for r in m.get('robots', [])]
         bases = {r['id']: r.get('base_frame') or 'base_link' for r in m.get('robots', [])}
@@ -681,12 +719,14 @@ class SocNavBridge(Node):
         self.pub_status.publish(String(data=json.dumps({'scenario': self.scenario, 'seed': m.get('seed'), 'time_offset': self.t_offset, 'robots': self._ack()['robots']})))
         self.get_logger().info(f'Scenario "{self.scenario}": robots {", ".join(ids) or "(none)"}; root robot {root}')
 
+    # What the page needs to know about the bridge: its text-to-speech engine and each robot's topics and frames.
     def _ack(self):
         return {'op': 'hello_ack', 'tts': self.tts_name, 'human_topics': self.human_topics,
                 'robots': {rid: {'ns': io.ns, 'frames': {'odom': io.odom_frame, 'base': io.base_frame}}
                            for rid, io in self.robots.items()}}
 
     def _map(self, m):
+        # The page sends the grid with its rows already in ROS order and its origin in map coordinates (see ros.js mapMsg).
         g = OccupancyGrid()
         g.header.frame_id = self.map_frame
         g.header.stamp = stamp(max(0.0, self.last_t))
@@ -700,6 +740,8 @@ class SocNavBridge(Node):
         self.pub_map.publish(g)
 
     def _state(self, m):
+        # Simulation state (20 Hz of sim time): /clock, then per robot odometry, odom -> base TF and joint states, then the
+        # previous message's scans, then the people.
         t = float(m['t']) + self.t_offset
         st = stamp(t)
         if t != self.last_t:
@@ -721,6 +763,7 @@ class SocNavBridge(Node):
             set_yaw(o.pose.pose.orientation, float(r['th']))
             o.twist.twist.linear.x = float(r['v'])
             o.twist.twist.angular.z = float(r['w'])
+            # Small diagonal covariances: the simulated odometry is exact.
             for i in (0, 7, 14, 21, 28, 35):
                 o.pose.covariance[i] = 1e-4
                 o.twist.covariance[i] = 1e-4
@@ -763,6 +806,7 @@ class SocNavBridge(Node):
             ls = LaserScan()
             ls.header.stamp = st
             ls.header.frame_id = io.base_frame
+            # Ranges run counter-clockwise from -pi (behind the robot), the order Sim.scan produces them in.
             ls.angle_increment = 2.0 * math.pi / n
             ls.angle_min = -math.pi
             ls.angle_max = -math.pi + ls.angle_increment * (n - 1)
@@ -772,6 +816,8 @@ class SocNavBridge(Node):
             ls.ranges = array.array('f', [float('inf') if v is None else float(v) for v in ranges])
             io.scan.publish(ls)
 
+    # People for ROS: RViz markers (a cylinder, the id, and a velocity arrow when walking), a PoseArray, and a JSON list.
+    # Every message first deletes all markers, so people who left disappear.
     def _humans(self, humans, st):
         ma = MarkerArray()
         clear = Marker()
@@ -839,6 +885,7 @@ class SocNavBridge(Node):
         self.pub_poses.publish(pa)
         self.pub_humans.publish(String(data=json.dumps({'t': self.last_t, 'humans': out})))
 
+    # Goals of robots driven from ROS, published once per new goal on <ns>/sim_goal for goal_sender to forward to Nav2.
     def _goals(self, m):
         with self.lock:
             robots = dict(self.robots)
@@ -859,12 +906,14 @@ class SocNavBridge(Node):
             io.goal.publish(ps)
 
     # ---------------------------------------------------------------- from ROS
+    # /sim/control "command [value]" is passed to the page as is (play, pause, reset, speed <x>, load <key>, seed <n>).
     def _on_control(self, msg):
         parts = msg.data.strip().split(None, 1)
         if not parts:
             return
         self.to_browser({'op': 'control', 'cmd': parts[0], 'value': parts[1] if len(parts) > 1 else None})
 
+    # A URDF on /robot_description: kept (for pages that connect later) and sent to the page as a robot body.
     def _on_description(self, msg):
         self.description = msg.data
         self.get_logger().info('Received /robot_description; sending it to the simulator as a robot body')

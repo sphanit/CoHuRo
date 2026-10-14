@@ -7,6 +7,7 @@ Speeds are the library's own, from its root-motion version (UAL1_Standard_RM.glb
 Constant channels are reduced to a single key."""
 import json, struct, sys
 import numpy as np
+# Arguments: input GLB, output GLB, and the comma-separated clip list (spec: clip name -> (new name, speed)).
 src, dst = sys.argv[1], sys.argv[2]
 spec = {}
 for e in sys.argv[3].split(','):
@@ -14,12 +15,14 @@ for e in sys.argv[3].split(','):
     name, _, new = e.partition('=')
     spec[name] = (new or name, float(speed) if speed else 0.0)
 keep = list(spec)
+# GLB layout: 12-byte header, then a JSON chunk (length, type, data) and a binary chunk (length, type, data).
 d = open(src, 'rb').read()
 n = struct.unpack('<I', d[12:16])[0]
 j = json.loads(d[20:20+n])
 bo = 20 + n
 bn = struct.unpack('<I', d[bo:bo+4])[0]
 BIN = d[bo+8:bo+8+bn]
+# read(ai): the float data of accessor ai as an (count, components) array, honouring the buffer view's stride.
 NC = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}
 def read(ai):
     a = j['accessors'][ai]; v = j['bufferViews'][a['bufferView']]
@@ -28,6 +31,7 @@ def read(ai):
     off = v.get('byteOffset', 0) + a.get('byteOffset', 0)
     raw = np.frombuffer(BIN, dtype=np.uint8, count=st * (a['count'] - 1) + 4 * k, offset=off)
     return np.lib.stride_tricks.as_strided(np.frombuffer(raw.tobytes(), np.float32), (a['count'], k), (st, 4)).copy()
+# add(arr, type): append float data to the output buffer and return the index of a new accessor for it.
 out_bin = bytearray(); views = []; accs = []
 def add(arr, typ):
     arr = np.ascontiguousarray(arr, np.float32)
@@ -46,6 +50,7 @@ for nd in nodes:
     nd.pop('skin', None)
     if 'children' in nd: nd['children'] = [remap[c] for c in nd['children'] if c in remap]
     if 'scale' in nd and all(abs(s - 1) < 1e-6 for s in nd['scale']): del nd['scale']
+# Copy the chosen clips: every channel on a kept node, with its keys re-packed (constant channels as one key).
 anims = []
 for a in j['animations']:
     if a['name'] not in keep: continue
@@ -63,6 +68,7 @@ missing = set(keep) - {a['extras']['source'][4:] for a in anims}
 if missing: sys.exit(f'missing clips: {missing}')
 scene = {'nodes': [remap[i] for i in j['scenes'][j.get('scene', 0)]['nodes'] if i in remap]}
 while len(out_bin) % 4: out_bin.append(0)
+# Write the GLB: header (magic 'glTF', version 2, total length), JSON chunk padded with spaces, binary chunk.
 g = {'asset': {'version': '2.0', 'generator': 'socnav_sim trim_ual.py',
                'copyright': 'Universal Animation Library by Quaternius, CC0 1.0 (https://quaternius.com)'},
      'scene': 0, 'scenes': [scene], 'nodes': nodes, 'animations': anims,

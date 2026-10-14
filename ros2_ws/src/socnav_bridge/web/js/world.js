@@ -9,12 +9,17 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { fetchBin, parseGLB, fixNormals } from './assets.js';
 import { WORLD_MESHES } from './env.js';
 
+// RES: occupancy cell size (m). BAND: only geometry between these heights above the floor blocks people and robots,
+// so floors, rugs and ceilings or lamps overhead do not.
 const RES = 0.1, BAND = [0.1, 1.8];
 const cache = new Map();          // key -> Promise<{ object, occ, bounds }>
+// Files imported in this browser, by name; restored from IndexedDB at start-up (loadImportedWorlds).
 export const IMPORTED = new Map(); // name -> File/Blob
 
+// Cache key: the same file with a different scale, placement or orientation is a different world.
 const keyOf = m => JSON.stringify([m.url, m.scale ?? 1, m.position || [0, 0, 0], m.rotation || 0, !!m.zUp, m.ground !== false]);
 
+// The raw bytes of a world file: an imported file from this browser, or a file served next to the page.
 async function readBytes(url) {
   if (url.startsWith('import:')) {
     const f = IMPORTED.get(url.slice(7));
@@ -24,6 +29,7 @@ async function readBytes(url) {
   return await fetchBin(url);
 }
 
+// Parse by file extension: STL and OBJ (given a plain grey material when they have none), else GLB / glTF.
 async function parse(url, buf) {
   const ext = (url.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || (url.slice(7).match(/\.(\w+)$/) || [])[1]?.toLowerCase();
   const grey = new THREE.MeshStandardMaterial({ color: 0xcfcac2, roughness: 0.8 });
@@ -37,6 +43,8 @@ export function ensureWorldMesh(model) {
   const key = keyOf(model);
   if (!cache.has(key)) cache.set(key, (async () => {
     const raw = fixNormals(await parse(model.url, await readBytes(model.url)));
+    // Two nested groups: the inner one converts Z-up files (CAD, ROS meshes) to three.js's Y-up, the outer one applies
+    // the scenario's scale, rotation and position.
     const inner = new THREE.Group(); inner.add(raw);
     if (model.zUp) inner.rotation.x = -Math.PI / 2;
     const object = new THREE.Group(); object.add(inner);
@@ -46,6 +54,7 @@ export function ensureWorldMesh(model) {
     object.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
     object.updateMatrixWorld(true);
     let box = new THREE.Box3().setFromObject(object);
+    // Drop the model so its lowest point is on y = 0.
     if (model.ground !== false && !box.isEmpty()) { object.position.y -= box.min.y; object.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(object); }
     // Put the walkable floor surface (not the bottom of the floor slab) at y = 0: cast rays down on a grid and
     // take the median of the lowest hits, so overlays and people stand on the floor instead of inside it.
@@ -69,6 +78,9 @@ export function ensureWorldMesh(model) {
   return cache.get(key).then(rec => { WORLD_MESHES.set(model.url, { occ: rec.occ, bounds: rec.bounds }); return rec; });
 }
 
+// Occupancy grid of a world mesh: a cell is blocked when any triangle that reaches into the body-height band passes
+// over it. Each triangle's edges are drawn (thin walls) and its projection filled (table tops, solid blocks).
+// The grid gets a 0.5 m margin around the mesh. Result: { ox, oz (origin), res, nx, nz, data (1 = blocked) }.
 function rasterize(object, box) {
   const ox = box.min.x - 0.5, oz = box.min.z - 0.5;
   const nx = Math.ceil((box.max.x - box.min.x + 1) / RES), nz = Math.ceil((box.max.z - box.min.z + 1) / RES);
@@ -100,6 +112,7 @@ function rasterize(object, box) {
   return { ox, oz, res: RES, nx, nz, data };
 }
 
+// A fresh copy of the 3D model for the scene (the cached original is never added to a scene).
 export function worldObject(model) { return ensureWorldMesh(model).then(r => r.object.clone(true)); }
 
 // Imported meshes are kept in this browser (IndexedDB) so scenarios that use them still open after a reload.
@@ -107,12 +120,14 @@ function idb() {
   return new Promise((res, rej) => { let q; try { q = indexedDB.open('socnav-worlds', 1); } catch (e) { rej(e); return; }
     q.onupgradeneeded = () => q.result.createObjectStore('files'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 }
+// Keep a world file picked in the page (World -> Import mesh) and return the url scenarios use for it.
 export async function importWorldFile(file) {
   const name = file.name.replace(/\s+/g, '_');
   IMPORTED.set(name, file);
   try { const d = await idb(); d.transaction('files', 'readwrite').objectStore('files').put(file, name); } catch {}
   return 'import:' + name;
 }
+// Restore every world file imported in this browser. Returns their names.
 export async function loadImportedWorlds() {
   try {
     const d = await idb(), st = d.transaction('files').objectStore('files');

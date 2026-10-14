@@ -1,5 +1,14 @@
 // Scenario library. Each scenario is plain JSON: environment, human groups, robots and a timed / triggered event script.
 // Yaw is in degrees; 0 faces +z, 90 faces +x.
+//
+// Fields of a scenario (full reference: "Scenario files" in DOCUMENTATION.md):
+//   key, name, description   id in the scenario list (also the URL hash, e.g. index.html#doorway), title, summary
+//   seed, duration           random seed; trial length in seconds (leave it out for no time limit)
+//   env                      the place: { preset, lighting, layout, width, ..., obstacles } (see env.js buildEnv)
+//   humans                   groups of people: { id, task, count, spawn, goal, speed: [min, max], awareness, ... }
+//   robots                   { id, type, planner, task, start: { x, z, yaw }, goal, maxSpeed, comfort, ... }
+//   events                   script: { t | when, do, ... } (see Sim._events and Sim._apply in sim.js)
+// Positions are { x, z } in metres; regions add r (circle) or w and d (rectangle).
 export const SCENARIOS = [
   {
     key: 'plaza', name: 'Busy plaza',

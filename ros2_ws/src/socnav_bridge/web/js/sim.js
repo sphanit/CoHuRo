@@ -1,21 +1,36 @@
 // Social navigation simulation core. No rendering, no DOM: runs in a browser or in Node.
 // Humans: social force model (Helbing & Molnar) with tasks, groups, queues and robot awareness.
 // Robots: unicycle kinematics, A* global path + selectable local planner.
+//
+// Conventions used throughout this file:
+//   - The world is the horizontal x/z plane of three.js, in metres. y is up and is never simulated.
+//   - Yaw is in radians inside the simulation (degrees only in scenario JSON). yaw = 0 faces +z and yaw = pi/2
+//     faces +x, so a heading vector is (sin yaw, cos yaw) and the bearing of a vector (dx, dz) is atan2(dx, dz).
+//   - Humans and robots are plain objects (kind: 'human' | 'robot') with position (x, z), radius r and a velocity.
+//   - One call to Sim.step(dt) advances everything by dt seconds (DT = 1/30 s by default) in this order:
+//     scripted events -> conversations -> humans -> robots -> metrics -> trajectory recording -> end checks.
+//   - All randomness comes from seeded generators (makeRng), so a scenario + seed always replays identically.
 import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y } from './env.js';
 import { Interactions, estimateSpeech, rosId } from './interact.js';
 export { parseDialogue, dialogueText, estimateSpeech, rosId, RESPONSES, PHASES, TALK_DEFAULTS } from './interact.js';
 
+// Default simulation step (s). The page runs this many steps per frame as the speed setting asks.
 export const DT = 1 / 30;
 const TAU = Math.PI * 2;
+// Wrap an angle into [-pi, pi).
 export const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const hyp = Math.hypot;
 
+// Seeded pseudo-random generator (mulberry32). Returns a function giving floats in [0, 1).
+// Math.random is never used for anything that affects trajectories, so runs are reproducible from the seed.
 export function makeRng(seed) {
   let a = (seed >>> 0) || 1;
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
+// Built-in robot bodies: r = footprint radius (m) used for collisions and planning, vmax = default top speed (m/s).
+// The 3D look of each type is built in render.js.
 export const ROBOT_TYPES = {
   delivery: { label: 'Delivery rover', r: 0.38, vmax: 1.0 },
   service:  { label: 'Service robot',  r: 0.32, vmax: 1.0 },
@@ -31,6 +46,7 @@ export function registerRobotType(key, def) { ROBOT_TYPES[key] = def; }
 export const HUMAN_MODELS = ['woman', 'man', 'xbot', 'child', 'elder'];
 const BUILT_IN_MODELS = HUMAN_MODELS.length;
 export function registerHumanModel(key) { if (!HUMAN_MODELS.includes(key)) HUMAN_MODELS.push(key); }
+// Choose the character model for one member of group g, using the appearance random stream ra.
 function pickModel(g, ra) {
   if (g.model !== 'mixed') return HUMAN_MODELS.includes(g.model) ? g.model : 'man';
   const extra = HUMAN_MODELS.slice(BUILT_IN_MODELS);
@@ -38,8 +54,17 @@ function pickModel(g, ra) {
   if (ra() < 0.12) return 'elder';
   return ra() < 0.5 ? 'man' : ra() < 0.8 ? 'woman' : 'xbot';
 }
+// Body definition of a robot type; unknown types (e.g. a URDF robot that failed to load) get a small default body.
 const typeDef = (t, spec) => ROBOT_TYPES[t] || { label: t, r: spec?.radius ?? 0.3, vmax: 0.8 };
 
+// Local planners a robot can use (key -> label shown in the Robots window). Every planner except 'external'
+// follows the A* path from Grid.path(); they differ in how they turn that path into a (v, w) command:
+//   dwa_social    Sim._plan, "social DWA" part: samples (v, w) pairs and scores rollouts, with a proxemics cost
+//   social_force  Sim._plan: attraction to the path, repulsion from people, robots and walls
+//   stop_wait     Sim._plan: pure pursuit, but stops while anyone is close in front
+//   naive         Sim._pursuit: pure pursuit only; people are not even avoided by the global path
+//   external      Sim._external: velocity commands from ROS 2 /cmd_vel; nothing is planned here
+// To add one, see "Adding a planner" in DOCUMENTATION.md.
 export const PLANNERS = {
   dwa_social:   'Social DWA (proxemics-aware)',
   social_force: 'Social force',
@@ -47,6 +72,8 @@ export const PLANNERS = {
   naive:        'Naive path following',
   external:     'External (ROS 2 cmd_vel)',
 };
+// What a group of people does (key -> label). Placement is in Sim.addGroup, behaviour in Sim._humanTask,
+// _humanQueueTask and the 'hold' state of _stepHumans.
 export const HUMAN_TASKS = {
   wander: 'Wander between random goals',
   goto: 'Walk to a goal',
@@ -58,12 +85,15 @@ export const HUMAN_TASKS = {
   sit: 'Sit at desks, tables and benches',
   followRobot: 'Follow a robot (being guided)',
 };
+// What a robot does (key -> label). Goals are chosen in Sim._robotPickGoal; follow and guide are in _stepRobots.
 export const ROBOT_TASKS = {
   goto: 'Go to goal', patrol: 'Patrol waypoints', random: 'Roam random goals',
   follow: 'Follow a person', guide: 'Guide a person to goal', idle: 'Stay idle',
 };
 
 // ---------- scenario normalisation ----------
+// Return a deep copy of a scenario with every field the simulator reads filled in, and unknown tasks, planners
+// and robot types replaced by defaults. The input is never modified, so editors can keep their own copy.
 export function normalizeScenario(s) {
   s = JSON.parse(JSON.stringify(s || {}));
   s.name ??= 'Untitled scenario';
@@ -97,7 +127,15 @@ export function normalizeScenario(s) {
 }
 
 // ---------- spatial grid: signed distance field + A* ----------
+// The static world (walkable rectangles minus obstacles, plus an imported mesh's occupancy) is rasterised once per
+// scenario. From it we keep a signed distance field: distance (m) to the nearest blocked cell, negative inside
+// obstacles. Everything that asks "how far is the nearest wall" (human wall forces, robot collision checks,
+// DWA rollouts, the lidar ray marcher, path clearance) samples it in O(1).
+// RES is the fine grid resolution (m per cell).
 const RES = 0.1;
+// 1-D exact squared Euclidean distance transform (Felzenszwalb & Huttenlocher, "Distance Transforms of Sampled
+// Functions"). f: input costs (0 at sites, 1e20 elsewhere), n: length, d: output. v and z are scratch arrays
+// holding the lower envelope of parabolas (v = parabola vertices, z = boundaries between them).
 function edt1d(f, n, d, v, z) {
   let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
   for (let q = 1; q < n; q++) {
@@ -111,6 +149,7 @@ function edt1d(f, n, d, v, z) {
 function edt2d(mask, nx, nz, target) { // squared distance to nearest cell where mask==target
   const out = new Float64Array(nx * nz), n = Math.max(nx, nz);
   const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  // The 2-D transform is separable: one 1-D pass down every column, then one along every row of the result.
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < nz; j++) f[j] = mask[j * nx + i] === target ? 0 : 1e20;
     edt1d(f, nz, d, v, z);
@@ -124,6 +163,8 @@ function edt2d(mask, nx, nz, target) { // squared distance to nearest cell where
   return out;
 }
 
+// Binary min-heap used as the A* open list. Keys (cell indices) and priorities (f = g + h) are kept in two parallel
+// arrays to avoid allocating an object per entry. Duplicate keys are allowed; A* skips stale ones via `closed`.
 class Heap {
   constructor() { this.k = []; this.p = []; }
   push(key, pr) {
@@ -148,15 +189,21 @@ class Heap {
   get size() { return this.k.length; }
 }
 
+// Occupancy and signed distance field of the static world, and the A* global planner on top of it.
+// Two resolutions: the fine 0.1 m grid (mask, sd) for distances, and a coarse 0.2 m grid (pclr) for A*,
+// which has 4x fewer cells and is fast enough to replan every couple of seconds for every agent.
 export class Grid {
   constructor(env) {
+    // A 1.2 m margin around the world bounds keeps distance queries near the edge well defined.
     const [x0, z0, x1, z1] = env.bounds, m = 1.2;
     this.ox = x0 - m; this.oz = z0 - m;
     const nx = this.nx = Math.ceil((x1 - x0 + 2 * m) / RES) + 1;
     const nz = this.nz = Math.ceil((z1 - z0 + 2 * m) / RES) + 1;
     const mask = new Uint8Array(nx * nz); // 1 = blocked
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++)
+      // Start from the walkable area: anything outside every env.walk rectangle is blocked.
       mask[j * nx + i] = inRects(env.walk, this.ox + i * RES, this.oz + j * RES) ? 0 : 1;
+    // Stamp each obstacle, testing only the cells inside its bounding square.
     for (const o of env.obstacles) {
       const ext = o.shape === 'circle' ? o.r : hyp(o.w, o.d) / 2;
       const i0 = Math.max(0, Math.floor((o.x - ext - this.ox) / RES)), i1 = Math.min(nx - 1, Math.ceil((o.x + ext - this.ox) / RES));
@@ -172,33 +219,44 @@ export class Grid {
       }
     }
     this.mask = mask; this.res = RES;
+    // Signed distance: outside obstacles, the distance to the nearest blocked cell; inside, minus the distance to
+    // the nearest free cell. The half-cell offset puts the zero crossing on the boundary between cells.
     const dOut = edt2d(mask, nx, nz, 1), dIn = edt2d(mask, nx, nz, 0);
     const sd = this.sd = new Float32Array(nx * nz);
     for (let c = 0; c < nx * nz; c++) sd[c] = mask[c] ? -(Math.sqrt(dIn[c]) * RES - RES / 2) : Math.sqrt(dOut[c]) * RES - RES / 2;
     // coarse planning grid
+    // pclr[c] = clearance (m) at the centre of coarse cell c; A* reads it to forbid and penalise cells near walls.
     this.pr = 0.2; this.px = Math.ceil(nx / 2); this.pz = Math.ceil(nz / 2);
     this.pclr = new Float32Array(this.px * this.pz);
     for (let j = 0; j < this.pz; j++) for (let i = 0; i < this.px; i++)
       this.pclr[j * this.px + i] = this.clear(this.ox + i * this.pr, this.oz + j * this.pr);
   }
+  // Distance (m) from point (x, z) to the nearest static obstacle, bilinearly interpolated; negative inside one.
+  // Points outside the grid return -1, so they count as blocked.
   clear(x, z) { // bilinear signed clearance in metres
     let fx = (x - this.ox) / RES, fz = (z - this.oz) / RES;
     if (fx < 0 || fz < 0 || fx >= this.nx - 1 || fz >= this.nz - 1) return -1;
     const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, n = this.nx, s = this.sd, c = j * n + i;
     return (s[c] * (1 - tx) + s[c + 1] * tx) * (1 - tz) + (s[c + n] * (1 - tx) + s[c + n + 1] * tx) * tz;
   }
+  // Unit vector pointing away from the nearest obstacle (central-difference gradient of the distance field).
+  // Used to push people and robots out of walls.
   grad(x, z) {
     const h = RES;
     const gx = this.clear(x + h, z) - this.clear(x - h, z), gz = this.clear(x, z + h) - this.clear(x, z - h);
     const l = hyp(gx, gz) || 1;
     return [gx / l, gz / l];
   }
+  // Line of sight for a disc of radius rad moving from a to b: true if every sample along the segment (every 0.1 m)
+  // has at least rad of clearance and the segment stays outside every dynamic blocker [x, z, radius] in blk.
   los(ax, az, bx, bz, rad, blk) {
     const d = hyp(bx - ax, bz - az), n = Math.ceil(d / 0.1);
     for (let k = 1; k <= n; k++) { const t = k / n; if (this.clear(ax + (bx - ax) * t, az + (bz - az) * t) < rad) return false; }
     if (blk) for (const b of blk) if (segDist(ax, az, bx, bz, b[0], b[1]) < b[2]) return false;
     return true;
   }
+  // The closest point to (x, z), within 4 m and on a 0.2 m lattice, where a disc of radius rad fits.
+  // Used to snap spawn points and goals that were placed inside furniture or too close to a wall.
   nearestFree(x, z, rad) {
     if (this.clear(x, z) >= rad) return [x, z];
     let best = null, bd = 1e9;
@@ -208,17 +266,26 @@ export class Grid {
     }
     return best || [x, z];
   }
+  // Global path for a disc of radius rad from (ax, az) to (bx, bz): A* on the coarse grid, then string pulling.
+  // blk: optional dynamic blockers [x, z, radius] (standing people, conversation circles, queues, parked robots;
+  // see Sim._blockers) treated as obstacles. Returns waypoints [[x, z], ...] ending at the goal; the start point
+  // itself is not included.
   path(ax, az, bx, bz, rad, blk = null) {
     [ax, az] = this.nearestFree(ax, az, rad); [bx, bz] = this.nearestFree(bx, bz, rad);
     // blockers that contain the start or goal are ignored (we must be able to leave / arrive)
     if (blk) blk = blk.filter(b => hyp(ax - b[0], az - b[1]) > b[2] && hyp(bx - b[0], bz - b[1]) > b[2]);
     if (blk && !blk.length) blk = null;
+    // Fast path: a straight, clear line needs no search.
     if (this.los(ax, az, bx, bz, rad, blk)) return [[bx, bz]];
     const W = this.px, H = this.pz, pr = this.pr;
+    // ci / cj: world coordinate -> coarse cell column / row. s and g: start and goal cell indices.
+    // gs: cost so far (g), from: parent cell for path reconstruction, closed: already expanded.
+    // rr: cells with less clearance than this are impassable (a little under the radius, to fit through doors).
     const ci = x => clamp(Math.round((x - this.ox) / pr), 0, W - 1), cj = z => clamp(Math.round((z - this.oz) / pr), 0, H - 1);
     const s = cj(az) * W + ci(ax), g = cj(bz) * W + ci(bx);
     const gs = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), closed = new Uint8Array(W * H);
     const heap = new Heap(), gi = g % W, gj = (g / W) | 0, rr = rad * 0.9;
+    // Rasterise the dynamic blockers into a mask of their own, so the static grid stays untouched between calls.
     let dyn = null;
     if (blk) {
       dyn = new Uint8Array(W * H);
@@ -228,10 +295,13 @@ export class Grid {
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (hyp(this.ox + i * pr - cx, this.oz + j * pr - cz) < cr) dyn[j * W + i] = 1;
       }
     }
+    // Heuristic: octile distance to the goal (exact on an obstacle-free 8-connected grid, so it is admissible).
     const h = c => { const dx = Math.abs(c % W - gi), dz = Math.abs(((c / W) | 0) - gj); return (dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz)) * pr; };
     gs[s] = 0; heap.push(s, h(s));
+    // 8-connected neighbourhood: [di, dj, step length in cells].
     const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
     let found = false, iter = 0;
+    // Search, capped at 200k expansions so an unreachable goal can never stall a frame.
     while (heap.size && iter++ < 200000) {
       const c = heap.pop(); if (closed[c]) continue; closed[c] = 1;
       if (c === g) { found = true; break; }
@@ -239,15 +309,22 @@ export class Grid {
       for (const [di, dj, w] of nb) {
         const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
         const n = nj * W + ni; if (closed[n]) continue;
+        // Impassable: too close to a wall, or inside a dynamic blocker (the goal cell itself is always allowed).
+        // The step cost below grows by up to 1.5x as clearance drops under 1.1 m, so paths keep to the middle of corridors.
         const clr = this.pclr[n]; if ((clr < rr || dyn && dyn[n]) && n !== g) continue;
         const cost = gs[c] + w * pr * (1 + 1.5 * Math.max(0, 1.1 - clr));
         if (cost < gs[n]) { gs[n] = cost; from[n] = c; heap.push(n, cost + h(n)); }
       }
     }
+    // No path: retry without the dynamic blockers (people may be boxing us in); failing that, head straight for
+    // the goal and let the local planner do what it can.
     if (!found) return blk ? this.path(ax, az, bx, bz, rad) : [[bx, bz]];
+    // Walk the parent links back from the goal; the last cell is replaced by the exact goal position.
     const cells = []; for (let c = g; c !== -1; c = from[c]) cells.push([this.ox + (c % W) * pr, this.oz + ((c / W) | 0) * pr]);
     cells.reverse(); cells[cells.length - 1] = [bx, bz];
     // string pulling
+    // From the current point, jump to the farthest cell still in line of sight. This removes the grid's staircase
+    // and keeps only the corner points, so agents walk straight lines between them.
     const out = []; let cx = ax, cz = az, k = 0;
     while (k < cells.length - 1) {
       let far = k;
@@ -259,6 +336,7 @@ export class Grid {
   }
 }
 
+// Distance from point p to the segment a-b.
 function segDist(ax, az, bx, bz, px, pz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
   const t = l2 ? clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1) : 0;
@@ -266,6 +344,9 @@ function segDist(ax, az, bx, bz, px, pz) {
 }
 
 // ---------- region helpers ----------
+// Random free point for a disc of radius rad inside a region. A region is a rectangle {x, z, w, d}, a circle
+// {x, z, r}, or null for anywhere in the world. The point must be clear of walls and of other agents; after
+// `tries` failed draws it falls back to the free point nearest the region centre.
 function sampleRegion(sim, reg, rad = 0.3, tries = 300) {
   const rng = sim.rng, [bx0, bz0, bx1, bz1] = sim.env.bounds;
   for (let t = 0; t < tries; t++) {
@@ -278,19 +359,30 @@ function sampleRegion(sim, reg, rad = 0.3, tries = 300) {
   return reg ? sim.grid.nearestFree(reg.x, reg.z, rad) : [0, 0];
 }
 const rand = (rng, a, b) => a + rng() * (b - a);
+// Seats are identified by their rounded position, so two people never get the same chair.
 const seatKey = st => `${st.x.toFixed(2)},${st.z.toFixed(2)}`;
 
 // ---------- the simulator ----------
+// One running scenario. The page (main.js) creates a new Sim on every restart or edit and calls step() from its
+// animation loop; render.js draws humans and robots from it each frame; ros.js reads and drives robots for the
+// ROS bridge. opts.seed overrides the scenario seed; opts.record = false skips trajectory recording.
 export class Sim {
   constructor(scenario, opts = {}) {
     this.sc = normalizeScenario(scenario);
     this.seed = opts.seed ?? this.sc.seed;
+    // rng drives everything that affects motion. rngLook only picks appearance (model, height, tint), so changing
+    // the characters never changes trajectories or metrics.
     this.rng = makeRng(this.seed);
     this.rngLook = makeRng((this.seed * 2654435761) >>> 0 ^ 0x5bd1e995); // appearance only, separate stream
     this.env = buildEnv(this.sc.env);
     this.grid = new Grid(this.env);
+    // t: simulation time (s). groups: one per human group spec, with its members and walking subgroups.
+    // chats: conversation circles (F-formations) of 'chat' groups. queues: 'queue' groups. notes: messages from
+    // scripted events, shown by the page. wantPause / ended: requests to the page's play loop. keepRunning: set by
+    // the page while ROS is connected, so the world carries on past the end of the trial.
     this.t = 0; this.humans = []; this.robots = []; this.groups = []; this.chats = []; this.queues = []; this.seatsTaken = new Set();
     this.notes = []; this.ended = false; this.wantPause = false; this.keepRunning = false;
+    // traj: rows [t, kind, id, x, z, yaw, speed] sampled at 10 Hz, exported by trajectoryCSV().
     this.traj = []; this._trajT = -1; this.record = opts.record !== false;
     this.events = this.sc.events.map(e => ({ ...e, fired: false }));
     // Speech and conversations. Their random streams are separate, so trajectories stay as they were until someone talks.
@@ -301,6 +393,7 @@ export class Sim {
     for (const g of this.sc.humans) this.addGroup(g);
   }
 
+  // True if a disc of radius rad at (x, z) would overlap a person or come within 0.3 m of a robot.
   _occupied(x, z, rad) {
     for (const h of this.humans) if (hyp(h.x - x, h.z - z) < h.r + rad + 0.1) return true;
     for (const r of this.robots) if (hyp(r.x - x, r.z - z) < r.r + rad + 0.3) return true;
@@ -308,6 +401,12 @@ export class Sim {
   }
 
   // ----- humans -----
+  // Create the people of one group spec and place them according to the group's task:
+  //   sit   -> on free seats of the furniture in the area (or on a chair of their own)
+  //   chat  -> evenly around conversation circles of groupSize people, facing the centre
+  //   queue -> on the queue's slots, one behind the other
+  //   other -> at random points in `spawn`, in walking subgroups of groupSize people side by side
+  // Returns the group record { spec, members, subgroups }.
   addGroup(g) {
     g = normalizeScenario({ humans: [g] }).humans[0];
     if (this.groups.find(o => o.id === g.id)) g.id += '_' + this.groups.length;
@@ -315,6 +414,10 @@ export class Sim {
     this.groups.push(G);
     const rng = this.rng, n = g.count, ra = this.rngLook;
     const mk = (i, x, z, rank = i % 3) => {  // rank: place in a walking group or circle (families: the first is the adult)
+      // The person record. Main fields: r = body radius, v0 = preferred walking speed, awareness = how much they
+      // notice and avoid robots (0-1), distracted = on their phone, goal / path / pi = current target, A* waypoints
+      // and index of the next one, state = 'move' | 'hold' (stay at slot) | 'queue' | 'leave', desired = the speed
+      // the task asks for this step (0 = stand still). height and tint only change the look.
       const h = {
         kind: 'human', id: `${g.id}-${i + 1}`, gid: g.id, idx: i, x, z, vx: 0, vz: 0, yaw: rand(rng, -Math.PI, Math.PI),
         r: 0.24 + rng() * 0.04, v0: rand(rng, g.speed[0], g.speed[1]), awareness: g.awareness,
@@ -347,6 +450,7 @@ export class Sim {
     }
 
     if (g.task === 'chat') {
+      // F-formations: nc circles of up to `size` people. The circle radius ro grows with the number of people.
       const size = Math.max(2, g.groupSize | 0), nc = Math.ceil(n / size);
       let made = 0;
       for (let c = 0; c < nc; c++) {
@@ -365,6 +469,8 @@ export class Sim {
       return G;
     }
     if (g.task === 'queue') {
+      // The queue head stands at `at`; the line extends in direction `dir`, everyone facing the head.
+      // Q.timer counts down the service of the person at the head (see _queueTick).
       const at = g.at || g.spawn || { x: 0, z: 0 }, dir = (g.dir ?? 0) * Math.PI / 180;
       const Q = { gid: g.id, x: at.x, z: at.z, dir, spacing: g.spacing ?? 0.8, service: g.serviceTime ?? 6, timer: g.serviceTime ?? 6, order: [], exit: g.exit || null };
       this.queues.push(Q);
@@ -377,6 +483,7 @@ export class Sim {
     }
 
     // moving or standing tasks, optionally in walking subgroups
+    // Spawn in walking subgroups: members stand side by side, 0.75 m apart, and later follow the first (the leader).
     const size = g.task === 'stand' || g.task === 'followRobot' ? 1 : Math.max(1, g.groupSize | 0);
     for (let i = 0; i < n; i += size) {
       const k = Math.min(size, n - i), sg = { members: [] };
@@ -387,10 +494,12 @@ export class Sim {
         const h = mk(i + m, x, z, m);
         h.sg = sg; h.leader = m === 0; h.off = off; sg.members.push(h);
       }
+      // A walking group moves at the pace of its slowest member.
       const vmin = Math.min(...sg.members.map(h => h.v0));
       sg.members.forEach(h => { h.v0 = vmin; });
       G.subgroups.push(sg);
     }
+    // Per-task initial state. For goto/flow with an `interval`, each subgroup's start time is staggered.
     G.members.forEach((h, i) => {
       h.home = [h.x, h.z];
       if (g.task === 'flow' || g.task === 'goto') h.start = g.startTime + (g.interval ? (h.sg.members[0].idx / Math.max(1, size)) * g.interval : 0);
@@ -414,8 +523,10 @@ export class Sim {
     return seats;
   }
 
+  // Free the seat a person was using.
   _standUp(h) { if (h.seat) { this.seatsTaken.delete(seatKey(h.seat)); delete h.seat; } }
 
+  // Remove a group and everything that belongs to it (its people, circles and queue).
   removeGroup(id) {
     const G = this.groups.find(g => g.spec.id === id); if (!G) return;
     G.members.forEach(h => this._standUp(h));
@@ -426,6 +537,9 @@ export class Sim {
   }
 
   // Lateral sidestep when something is ahead on our course: step away from it, keeping right on a dead-centre approach.
+  // h: the walker, (hx, hz): their unit heading, (ox, oz): unit vector towards the other body, d: centre distance,
+  // rr: sum of radii, k: strength. The push grows as the other gets closer and more directly ahead; it is added to
+  // h.ex / h.ez, which _stepHumans adds to the walker's other forces. (`side` is unused; `sgn` is the side chosen.)
   _evade(h, hx, hz, ox, oz, d, rr, k) {
     const ahead = hx * ox + hz * oz; if (ahead < 0.55) return;
     const lat = ox * hz - oz * hx; // >0: obstacle on our right
@@ -436,17 +550,22 @@ export class Sim {
     h.ex = (h.ex || 0) + hz * sgn * f; h.ez = (h.ez || 0) - hx * sgn * f;
   }
 
+  // Position of the k-th place in queue Q (0 = head).
   _queueSlot(Q, k) { return [Q.x + Math.sin(Q.dir) * Q.spacing * k, Q.z + Math.cos(Q.dir) * Q.spacing * k]; }
 
+  // Give a person a new goal and plan an A* path to it. goalVer lets walking-group followers notice the change.
   _setGoal(h, x, z) {
     [x, z] = this.grid.nearestFree(x, z, h.r + 0.05);
     h.goal = [x, z]; h.path = this.grid.path(h.x, h.z, x, z, h.r + 0.05); h.pi = 0; h.goalVer++; h.arrived = false;
   }
 
+  // Per-step task logic of a moving person: picks goals and sets h.desired, the speed they want to walk at.
+  // The actual motion comes from the social forces in _stepHumans.
   _humanTask(h, dt) {
     const g = h.G.spec, rng = this.rng;
     if (this.t < h.start) { h.desired = 0; return; }
     // followers in a walking subgroup mirror their leader
+    // Followers aim for the leader's goal shifted sideways by their place in the row, and stop when the leader stops.
     if (h.sg && !h.leader && h.sg.members[0].active && ['wander', 'goto', 'flow', 'patrol'].includes(g.task)) {
       const L = h.sg.members[0];
       if (L.goal && L.goalVer !== h.lver) {
@@ -460,12 +579,15 @@ export class Sim {
     }
     const near = () => h.goal ? hyp(h.goal[0] - h.x, h.goal[1] - h.z) : 0;
     switch (g.task) {
+      // Walk to a random point (in `area` if given), pause there for a random time in `pause`, repeat.
       case 'wander': {
         if (!h.goal) { this._setGoal(h, ...sampleRegion(this, g.area || null, 0.3)); }
         if (h.wait > 0) { h.wait -= dt; h.desired = 0; if (h.wait <= 0) this._setGoal(h, ...sampleRegion(this, g.area || null, 0.3)); return; }
         if (near() < 0.5) { const p = g.pause || [0, 4]; h.wait = rand(rng, p[0], p[1]); h.desired = 0; if (h.wait <= 0) this._setGoal(h, ...sampleRegion(this, g.area || null, 0.3)); return; }
         h.desired = h.v0; return;
       }
+      // Walk to `goal`. On arrival: flow and then:'loop' teleport the subgroup back to `spawn`; 'return' alternates
+      // between home and goal; 'despawn' removes the person; 'stand' (default) stays.
       case 'goto': case 'flow': {
         if (!h.goal && !h.arrivedFinal) this._setGoal(h, ...sampleRegion(this, g.goal || null, 0.3));
         if (h.arrivedFinal) { h.desired = 0; return; }
@@ -483,12 +605,14 @@ export class Sim {
         }
         h.desired = h.v0; return;
       }
+      // Walk the waypoint loop, starting at a random waypoint (set in addGroup).
       case 'patrol': {
         const wp = g.waypoints || [];
         if (!wp.length) { h.desired = 0; return; }
         if (!h.goal || near() < 0.6) { const p = wp[h.wpi % wp.length]; h.wpi++; this._setGoal(h, p[0], p[1]); }
         h.desired = h.v0; return;
       }
+      // Keep followDist behind the robot (being guided): aim behind it, slow down when close, catch up when far.
       case 'followRobot': {
         const R = this.robots.find(r => r.id === g.robot) || this.robots[0];
         if (!R) { h.desired = 0; return; }
@@ -502,6 +626,8 @@ export class Sim {
     }
   }
 
+  // Serve the queue: once the head has reached the front, count down a randomised service time, then send them to
+  // the exit. Everyone else is re-targeted to the slot matching their place in line.
   _queueTick(Q, dt) {
     const head = Q.order[0];
     if (head && head.state === 'queue' && hyp(head.x - Q.x, head.z - Q.z) < 0.5) {
@@ -519,6 +645,8 @@ export class Sim {
     });
   }
 
+  // A person in or leaving a queue. Leaving: walk to the exit, then rejoin at the back of the line.
+  // Queuing: shuffle to the slot at a speed that fades out on arrival, facing the head of the queue.
   _humanQueueTask(h) {
     if (h.state === 'leave') {
       if (hyp(h.goal[0] - h.x, h.goal[1] - h.z) < 0.6) { h.state = 'queue'; h.queue.order.push(h); h.goal = null; }
@@ -529,6 +657,7 @@ export class Sim {
     h.faceYaw = wrap(h.queue.dir + Math.PI);
   }
 
+  // People in a conversation circle nod ('agree') or shake their head every few seconds; render.js animates it.
   _gestures(h, dt) {
     if (!h.chat) return;
     h.gestT -= dt;
@@ -539,6 +668,18 @@ export class Sim {
     }
   }
 
+  // Advance every person by dt, in four passes:
+  //   1. tasks: decide desired speed and goal (seated people and people talking to a robot are handled separately)
+  //   2. forces: social force model (Helbing & Molnar 1995). Each person feels
+  //        - a driving force relaxing their velocity towards desired speed along the path (relaxation time 0.5 s)
+  //        - an exponential repulsion A * exp((rr - d) / B) from each nearby person, weighted towards what is in
+  //          front (anisotropy); members of the same walking group or circle repel less
+  //        - a stronger repulsion from robots, which grows with the person's awareness of robots
+  //        - a sidestep (_evade) for people and robots ahead, so they pass on one side instead of bouncing
+  //        - cohesion towards the centre of their walking group
+  //        - repulsion from walls via the distance field gradient
+  //   3. integration: semi-implicit Euler with a speed limit, then turning towards the walking direction
+  //   4. constraints: push overlapping bodies apart so nobody walks through anyone or anything, then gaze
   _stepHumans(dt) {
     const H = this.humans, R = this.robots, grid = this.grid;
     for (const Q of this.queues) this._queueTick(Q, dt);
@@ -547,6 +688,7 @@ export class Sim {
       h.faceYaw = null;
       if (h.seat) { h.desired = 0; h.faceYaw = h.seat.yaw; continue; }
       if (h.talk && this.talk.controlHuman(h, dt)) continue;  // in a conversation with a robot
+      // 'hold': stay at (or walk back to) a fixed slot, e.g. in a circle or standing still; face the circle centre.
       if (h.state === 'hold') {
         const d = hyp(h.slot[0] - h.x, h.slot[1] - h.z);
         h.desired = d > 0.12 ? Math.min(0.6, d) : 0; h.goal = h.slot; h.path = [h.slot]; h.pi = 0;
@@ -561,14 +703,17 @@ export class Sim {
       if (h.seat) { h.fx = h.fz = 0; h.ex = h.ez = 0; continue; }  // seated people stay put
       let fx = 0, fz = 0, ex = 0, ez = 0;
       if (h.desired > 0 && h.path && h.path.length) {
+        // Advance along the path: skip waypoints we are close to, or when the next one is already in sight.
         while (h.pi < h.path.length - 1 && (hyp(h.path[h.pi][0] - h.x, h.path[h.pi][1] - h.z) < 0.6 ||
                grid.los(h.x, h.z, h.path[h.pi + 1][0], h.path[h.pi + 1][1], h.r))) h.pi++;
         const p = h.path[h.pi], dx = p[0] - h.x, dz = p[1] - h.z, d = hyp(dx, dz) || 1;
         ex = dx / d; ez = dz / d;
         const fin = h.goal ? hyp(h.goal[0] - h.x, h.goal[1] - h.z) : d;
+        // Slow down over the last metre before the goal. (The else branch: no speed wanted, so brake to a stop.)
         const sp = h.desired * Math.min(1, 0.35 + fin / 1.2);
         fx = (ex * sp - h.vx) / 0.5; fz = (ez * sp - h.vz) / 0.5;
       } else { fx = -h.vx / 0.3; fz = -h.vz / 0.3; }
+      // (hx, hz): unit heading, from the velocity when walking, else from the body yaw.
       const hs = hyp(h.vx, h.vz), hx = hs > 0.1 ? h.vx / hs : Math.sin(h.yaw), hz = hs > 0.1 ? h.vz / hs : Math.cos(h.yaw);
       // other humans
       for (const o of H) {
@@ -576,8 +721,10 @@ export class Sim {
         const dx = h.x - o.x, dz = h.z - o.z, d = hyp(dx, dz);
         if (d > 5 || d < 1e-6) continue;
         const nx = dx / d, nz = dz / d, rr = h.r + o.r;
+        // Anisotropy: w is 1 for someone straight ahead and 0.35 for someone right behind.
         const cosPhi = -(nx * hx + nz * hz), w = 0.35 + 0.65 * (1 + cosPhi) / 2;
         const same = h.sg && h.sg === o.sg || h.chat && h.chat === o.chat;
+        // A: strength (m/s^2), B: range (m) of the repulsion. Group members tolerate each other closer.
         const A = same ? 0.8 : 2.0, B = same ? 0.2 : 0.32;
         const f = A * Math.exp((rr - d) / B) * w;
         fx += nx * f; fz += nz * f;
@@ -592,6 +739,8 @@ export class Sim {
         if (d > 7 || d < 1e-6) continue;
         const nx = dx / d, nz = dz / d, rr = h.r + r.r;
         const cosPhi = -(nx * hx + nz * hz);
+        // People on their phone barely notice a robot until it is within 1.6 m. Higher awareness means both a stronger
+        // and a longer-range repulsion from robots, and an earlier sidestep.
         let aw = h.awareness;
         if (h.distracted && d > 1.6) aw *= 0.2;
         const w = 0.3 + 0.7 * (1 + cosPhi) / 2;
@@ -601,6 +750,7 @@ export class Sim {
       }
       fx += h.ex || 0; fz += h.ez || 0; h.ex = h.ez = 0;
       // walking-group cohesion
+      // Pull back towards the group's centre once further away than lim, so walking groups stay together.
       if (h.sg && h.sg.members.length > 1 && h.desired > 0) {
         let cx = 0, cz = 0, c = 0; for (const m of h.sg.members) if (m.active) { cx += m.x; cz += m.z; c++; }
         cx /= c; cz /= c; const d = hyp(cx - h.x, cz - h.z), lim = 0.35 * (c - 1) + 0.2;
@@ -608,6 +758,7 @@ export class Sim {
       }
       // static obstacles
       const clr = grid.clear(h.x, h.z);
+      // Walls push within 1.2 m, very steeply once closer than the body radius.
       if (clr < 1.2) { const [gx, gz] = grid.grad(h.x, h.z); const f = 3.0 * Math.exp((h.r - clr) / 0.18); fx += gx * f; fz += gz * f; }
       h.fx = fx; h.fz = fz;
     }
@@ -616,6 +767,7 @@ export class Sim {
       h.px = h.x; h.pz = h.z; h.pyaw = h.yaw;
       if (h.seat) { h.vx = h.vz = 0; h.x = h.seat.x; h.z = h.seat.z; h.yaw = h.seat.yaw; continue; }
       if (h.teleported) { h.teleported = false; h.px = h.x; h.pz = h.z; }
+      // Integrate: velocity, a speed limit of 1.3x the preferred speed, a damping when standing, then position.
       h.vx += h.fx * dt; h.vz += h.fz * dt;
       const vmax = Math.max(0.6, h.v0 * 1.3), s = hyp(h.vx, h.vz);
       if (s > vmax) { h.vx *= vmax / s; h.vz *= vmax / s; }
@@ -625,9 +777,12 @@ export class Sim {
       let tgt = null;
       if (sp > 0.25) tgt = Math.atan2(h.vx, h.vz);
       else if (h.faceYaw != null) tgt = h.faceYaw;
+      // Turn smoothly towards the walking direction, or towards faceYaw (circle centre, queue head) when standing.
       if (tgt != null) h.yaw = wrap(h.yaw + wrap(tgt - h.yaw) * Math.min(1, dt * (sp > 0.25 ? 6 : 3)));
     }
     // positional constraints: no interpenetration
+    // Positional constraints: forces alone can let bodies overlap in a dense crowd, so overlapping pairs are pushed
+    // apart directly. People also give way to robots completely (robots are not pushed), and walls push them out.
     for (let i = 0; i < H.length; i++) {
       const a = H[i]; if (!a.active) continue;
       for (let j = i + 1; j < H.length; j++) {
@@ -646,6 +801,8 @@ export class Sim {
       const c = grid.clear(a.x, a.z);
       if (c < a.r) { const [gx, gz] = grid.grad(a.x, a.z); a.x += gx * (a.r - c); a.z += gz * (a.r - c); }
     }
+    // Gaze: the head turns towards the robot they are talking to, or the nearest robot within 4.5 m in their field of
+    // view (not when distracted). render.js turns the head bone by h.gaze radians.
     // gaze toward nearby robots, or the one they are talking with
     for (const h of H) {
       if (!h.active) continue;
@@ -662,6 +819,10 @@ export class Sim {
   }
 
   // ----- robots -----
+  // Create a robot from its scenario spec. Main fields: r = radius, vmax / amax = top speed and acceleration,
+  // wmax / walpha = top turn rate and angular acceleration, comfort = personal space scale (m), sw = social weight
+  // of the planner, goal / path / pi = target, A* waypoints and index of the next one, m = metrics accumulators
+  // (see _metrics and summary), contacts = people currently touching it (each touch counts once).
   addRobot(spec) {
     spec = normalizeScenario({ robots: [spec] }).robots[0];
     if (this.robots.find(o => o.id === spec.id)) spec.id += '_' + this.robots.length;
@@ -682,6 +843,7 @@ export class Sim {
     this._robotPickGoal(r, true);
     return r;
   }
+  // Remove a robot from the running simulation (the scenario spec is not changed).
   removeRobot(id) { this.robots = this.robots.filter(r => r.id !== id); }
 
   // Standing people, conversation groups, queues and parked robots become temporary obstacles for the global planner.
@@ -696,16 +858,23 @@ export class Sim {
     for (const o of this.robots) if (o !== r && Math.abs(o.v) < 0.1) b.push([o.x, o.z, o.r + r.r + 0.15]);
     return b;
   }
+  // Set a robot goal (snapped to free space) and plan to it. During a conversation the goal is remembered and
+  // taken up when the conversation ends.
   _robotSetGoal(r, x, z) {
     [x, z] = this.grid.nearestFree(x, z, r.r + 0.1);
     if (r.talkNav) { Object.assign(r.talkNav, { goal: [x, z], path: null, pi: 0, done: false }); r.goalT = this.t; return; }  // after the conversation
     r.goal = [x, z]; r.done = false; r.goalT = this.t; this._robotReplan(r);
   }
+  // Plan a new A* path. Planners other than naive route around standing people, groups, queues and parked robots.
+  // External robots never plan here; they only show the path received from ROS (extPath), if any.
+  // replanT: the path is refreshed every 2.5 s, since people move.
   _robotReplan(r) {
     if (r.planner === 'external') { r.path = r.extPath || null; r.pi = 0; r.replanT = 1e9; return; }
     r.blk = r.planner === 'naive' ? null : this._blockers(r);
     r.path = this.grid.path(r.x, r.z, r.goal[0], r.goal[1], r.r + 0.08, r.blk); r.pi = 0; r.replanT = 2.5;
   }
+  // Choose the next goal for the robot's task. `first` is true at spawn; later calls come after a goal is reached.
+  // goto / guide then: 'stop' (default) ends the task, 'return' alternates home and goal, 'random' roams.
   _robotPickGoal(r, first) {
     const s = r.spec;
     if (r.task === 'goto' || r.task === 'guide') {
@@ -722,6 +891,8 @@ export class Sim {
   }
 
   // Robot driven by velocity commands from outside (ROS 2 /cmd_vel). Commands older than 0.5 s of sim time stop the robot.
+  // The command (r.ext = {v, w, t}) is written by ros.js. It is clamped to the robot's limits (reverse to 30% of
+  // vmax) and goes through the same acceleration limits and wall check as built-in planners (see _drive).
   _external(r, dt) {
     const e = r.ext, fresh = e && this.t - e.t < 0.5;
     const v = fresh ? clamp(e.v, -0.3 * r.vmax, r.vmax) : 0, w = fresh ? clamp(e.w, -r.wmax, r.wmax) : 0;
@@ -746,6 +917,9 @@ export class Sim {
 
   // Simulated planar lidar at the robot centre. Returns ranges counter-clockwise from -pi (behind) in the ROS
   // convention (angle 0 = robot forward). Infinity means no return within rmax.
+  // Walls are found by sphere tracing the distance field (steps of the current clearance), people and robots by an
+  // exact ray-circle intersection. Gaussian-like noise (sum of three uniforms) is added to every hit.
+  // Math.random is fine here: the scan does not feed back into the simulation.
   scan(r, n = 360, rmax = 12, noise = 0.01) {
     const out = new Array(n), g = this.grid, base = r.yaw - Math.PI / 2;
     const bodies = [];
@@ -770,6 +944,8 @@ export class Sim {
     return out;
   }
 
+  // The point the local planner steers to: the next path waypoint (skipping ones already reached or bypassed by
+  // line of sight), but at most L metres away along the line towards it.
   _lookahead(r, L = 3) {
     if (!r.path || !r.path.length) return null;
     const g = this.grid;
@@ -780,6 +956,8 @@ export class Sim {
     return [r.x + (p[0] - r.x) / d * L, r.z + (p[1] - r.z) / d * L];
   }
 
+  // Pure pursuit towards target t: turn rate proportional to heading error, forward speed scaled by cos^2 of the
+  // error and zero while facing more than about 57 degrees away (turn on the spot first).
   _pursuit(r, t, vcap) {
     const e = wrap(Math.atan2(t[0] - r.x, t[1] - r.z) - r.yaw);
     const w = clamp(2.2 * e, -r.wmax, r.wmax);
@@ -787,11 +965,15 @@ export class Sim {
     return [v, w];
   }
 
+  // Local planner: turn the lookahead target t into a velocity command [v, w] (m/s, rad/s) for robot r, with
+  // speed limited to vcap. H: nearby people (not the conversation partner), others: nearby robots.
   _plan(r, t, vcap, dt) {
     const partner = r.talk?.human;  // walking up to someone to talk is not an intrusion on them
     const H = this.humans.filter(h => h.active && h !== partner && hyp(h.x - r.x, h.z - r.z) < 9);
     const others = this.robots.filter(o => o !== r && hyp(o.x - r.x, o.z - r.z) < 6);
     if (r.planner === 'naive') return this._pursuit(r, t, vcap);
+    // Stop and wait: follow the path, but stop while anyone is closer than `comfort` (gap between bodies) within
+    // about 60 degrees either side of the heading.
     if (r.planner === 'stop_wait') {
       const [v, w] = this._pursuit(r, t, vcap);
       for (const h of [...H, ...others]) {
@@ -801,6 +983,10 @@ export class Sim {
       }
       return [v, w];
     }
+    // Social force for the robot: a driving force towards the target (relaxation time 0.6 s), plus exponential
+    // repulsion from each person and robot at its current position and at its position predicted 0.8 s ahead,
+    // scaled by socialWeight and comfort, plus wall repulsion. The resulting velocity is turned into (v, w):
+    // no forward motion while it points more than ~70 degrees away from the heading.
     if (r.planner === 'social_force') {
       const cvx = Math.sin(r.yaw) * r.v, cvz = Math.cos(r.yaw) * r.v;
       const dx = t[0] - r.x, dz = t[1] - r.z, d = hyp(dx, dz) || 1;
@@ -820,17 +1006,25 @@ export class Sim {
       return [sp * Math.max(0, Math.cos(e)) * (Math.abs(e) > 1.2 ? 0 : 1), clamp(2.4 * e, -r.wmax, r.wmax)];
     }
     // social DWA
+    // Social Dynamic Window Approach. T: horizon (s), sdt: rollout step (s), steps: rollout length, win: the window
+    // (s) of reachable velocities given the robot's acceleration limits. 7 speeds x 11 turn rates are each rolled
+    // out as a constant-velocity arc and given a cost; the cheapest admissible pair wins.
     const T = 2.4, sdt = 0.3, steps = 8, win = 0.5;
     const vlo = Math.max(0, r.v - r.amax * win), vhi = Math.min(vcap, r.v + r.amax * win);
     const wlo = Math.max(-r.wmax, r.w - r.walpha * win), whi = Math.min(r.wmax, r.w + r.walpha * win);
     let best = null, bc = Infinity;
+    // tgDist normalises the goal-progress term. clr0 is the current clearance: a rollout may approach a wall only if
+    // it does not get any closer than we already are (lets the robot leave tight spots).
     const tgDist = hyp(t[0] - r.x, t[1] - r.z) || 1, clr0 = this.grid.clear(r.x, r.z) - r.r;
+    // For each person: speed s and facing direction (hx, hz), from their velocity when walking, else their body yaw.
     const hv = H.map(h => { const s = hyp(h.vx, h.vz); return { h, s, hx: s > 0.15 ? h.vx / s : Math.sin(h.yaw), hz: s > 0.15 ? h.vz / s : Math.cos(h.yaw) }; });
     const ov = others.map(o => ({ o, vx: Math.sin(o.yaw) * o.v, vz: Math.cos(o.yaw) * o.v }));
     const vs = [], ws = [];
     for (let i = 0; i < 6; i++) vs.push(vlo + (vhi - vlo) * i / 5);
     vs.push(0);
     for (let i = 0; i < 11; i++) ws.push(wlo + (whi - wlo) * i / 10);
+    // Rollout of one (v, w) pair. People and robots are predicted at constant velocity. ok = false rejects the pair
+    // (collision with a wall, person or robot within 1.6 s). soc sums the social cost, discounted with time.
     for (const v of vs) for (const w of ws) {
       let x = r.x, z = r.z, th = r.yaw, ok = true, soc = 0, minClr = 9;
       for (let k = 1; k <= steps && ok; k++) {
@@ -843,6 +1037,9 @@ export class Sim {
           const h = q.h, hx = h.x + h.vx * tk, hz = h.z + h.vz * tk;
           const dx = x - hx, dz = z - hz, d = hyp(dx, dz);
           if (v > 0 && d - r.r - h.r < 0.08 && tk < 1.6) { ok = false; break; }
+          // Personal space: an asymmetric Gaussian around each person, in their own frame (f = ahead of them, s = to their
+          // side). It reaches further ahead (more so the faster they walk) than behind, and a little further on one side.
+          // comfort scales the whole shape.
           const f = dx * q.hx + dz * q.hz, s = dx * q.hz - dz * q.hx;
           const sf = r.comfort * (f > 0 ? 1.0 + 0.8 * q.s : 0.65), ss = r.comfort * (s > 0 ? 0.95 : 0.6);
           soc += Math.exp(-(f * f / (2 * sf * sf) + s * s / (2 * ss * ss))) * disc;
@@ -852,19 +1049,26 @@ export class Sim {
           if (v > 0 && d - r.r - q.o.r < 0.15 && tk < 1.6) { ok = false; break; }
           soc += 0.3 * Math.exp(-((d - r.r - q.o.r) ** 2) / 0.5) * disc;
         }
+        // Cutting through a conversation circle (its O-space) costs extra.
         for (const c of this.chats) { const d = hyp(x - c.x, z - c.z); if (d < c.ro + r.r + 0.25) soc += 1.5 * disc; }
       }
       if (!ok) continue;
       const dEnd = hyp(t[0] - x, t[1] - z);
       const head = Math.abs(wrap(Math.atan2(t[0] - x, t[1] - z) - th)) / Math.PI;
+      // Cost = goal distance left + heading error at the end + social cost (scaled by socialWeight) + closeness to
+      // walls + a small penalty for going slow.
       const cost = 1.6 * dEnd / tgDist + 0.35 * head + r.sw * 1.1 * soc / steps + 0.04 / (minClr + 0.05) + 0.25 * (1 - v / Math.max(0.05, vcap));
       if (cost < bc) { bc = cost; best = [v, w]; }
     }
+    // Every pair rejected: stop and turn slowly towards the target.
     if (!best) { const e = wrap(Math.atan2(t[0] - r.x, t[1] - r.z) - r.yaw); best = [0, clamp(e, -0.6, 0.6)]; }
     return best;
   }
 
   // Acceleration limits + unicycle integration towards the commanded (v, w).
+  // Shared by every built-in planner, so their comparison is fair. Braking is allowed 1.5x faster than speeding up.
+  // The move is rejected (and the robot stopped) if it would bring the robot centre within 0.6 r of a wall.
+  // cmd and look are shown by the renderer; legT drives the walking animation of humanoid robots.
   _drive(r, v, w, dt, target = null) {
     r.v += clamp(v - r.v, -r.amax * 1.5 * dt, r.amax * dt);
     r.w += clamp(w - r.w, -r.walpha * dt, r.walpha * dt);
@@ -875,6 +1079,8 @@ export class Sim {
     r.legT += r.v * dt;
   }
 
+  // Advance every robot by dt: external robots follow ROS, robots in a conversation are driven by interact.js,
+  // the rest run their task (follow, guide, goals), replan on a timer or when stuck, and call the local planner.
   _stepRobots(dt) {
     for (const r of this.robots) {
       r.px = r.x; r.pz = r.z; r.pyaw = r.yaw;
@@ -883,6 +1089,8 @@ export class Sim {
       const s = r.spec;
       let target = null, vcap = r.vmax;
       if (r.task === 'follow' || r.task === 'guide') r.person = this.humans.find(h => h.id === s.target && h.active) || null;
+      // Follow: aim for the point followDist short of the person (replanned every 0.7 s) and match their speed;
+      // stop and keep facing them when close enough.
       if (r.task === 'follow') {
         const h = r.person;
         if (h) {
@@ -893,10 +1101,12 @@ export class Sim {
           else vcap = Math.min(r.vmax, (d - fd) * 1.0 + hyp(h.vx, h.vz));
           r.facePerson = h;
         }
+      // Goal reached (within 0.3 m): count it, record the time to goal, pick the next one.
       } else if (!r.done && r.goal && hyp(r.goal[0] - r.x, r.goal[1] - r.z) < 0.3) {
         r.m.goals++; r.m.ttg.push(+(this.t - r.goalT).toFixed(2));
         this._robotPickGoal(r, false);
       }
+      // Guide: wait for the person when more than 4 m behind, slow down beyond 2.6 m.
       if (r.task === 'guide' && r.person && !r.done) {
         const d = hyp(r.person.x - r.x, r.person.z - r.z);
         if (d > 4) vcap = 0; else if (d > 2.6) vcap = r.vmax * 0.35;
@@ -904,6 +1114,7 @@ export class Sim {
       if (r.path && !r.done && r.task !== 'follow') { r.replanT -= dt; if (r.replanT <= 0) this._robotReplan(r); }
       if (r.path && !r.done) {
         target = this._lookahead(r);
+        // Slow down near the goal so the robot does not overshoot.
         const dg = hyp(r.goal[0] - r.x, r.goal[1] - r.z);
         vcap = Math.min(vcap, 0.15 + dg * 0.8);
       }
@@ -916,12 +1127,19 @@ export class Sim {
       this._drive(r, v, w, dt, target);
     }
     // robot-robot separation
+    // Robots never overlap each other: push overlapping pairs apart equally.
     for (let i = 0; i < this.robots.length; i++) for (let j = i + 1; j < this.robots.length; j++) {
       const a = this.robots[i], b = this.robots[j], dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), rr = a.r + b.r;
       if (d < rr && d > 1e-6) { const p = (rr - d) / 2; a.x -= dx / d * p; a.z -= dz / d * p; b.x += dx / d * p; b.z += dz / d * p; }
     }
   }
 
+  // Social navigation metrics, accumulated per robot every step and reported by summary():
+  //   minGap       smallest gap between the robot's body and any person's body (m)
+  //   intimate     time with someone within 0.45 m, personal: within 1.2 m (Hall's proxemic zones)
+  //   collisions   number of distinct body contacts with people
+  //   group        time spent inside a conversation circle
+  //   freeze       time standing still while it still has a task (the "freezing robot" problem)
   _metrics(dt) {
     for (const r of this.robots) {
       const m = r.m, busy = !r.done;
@@ -946,6 +1164,9 @@ export class Sim {
     }
   }
 
+  // Fire scenario script events whose trigger is met. Each fires once. Triggers: t (time), or when: { time },
+  // { near: {x, z, r} } (robot within r of a point), { humanWithin: d } (anyone within d of the robot),
+  // { reached: n } (robot has reached n goals).
   _events() {
     for (const e of this.events) {
       if (e.fired) continue;
@@ -963,6 +1184,8 @@ export class Sim {
     }
   }
 
+  // Apply one script event. `robot` and `group` select its target. Actions: note, pause, end, setGoal, setSpeed,
+  // setTask (rebuilds the group with the new task, keeping positions), spawn, remove, interact, say.
   _apply(e) {
     const tgtR = e.robot && this.robots.find(r => r.id === e.robot);
     const tgtG = e.group && this.groups.find(g => g.spec.id === e.group);
@@ -1027,6 +1250,7 @@ export class Sim {
   findHuman(id) { const k = rosId(id); return this.humans.find(h => h.id === id) || this.humans.find(h => rosId(h.id) === k) || null; }
   findAgent(id, kind) { return kind === 'robot' ? this.findRobot(id) : kind === 'human' ? this.findHuman(id) : this.findRobot(id) || this.findHuman(id); }
 
+  // Advance the whole world by dt seconds. Does nothing once the trial has ended.
   step(dt = DT) {
     if (this.ended) return;
     this.t += dt;
@@ -1043,10 +1267,12 @@ export class Sim {
     if (this.keepRunning) return;  // past the end of the trial, running on (ROS connected)
     const dur = this.sc.duration;
     if (dur && this.t >= dur) this.ended = true;
+    // End when done: every robot is a goto robot that stops at its goal, all have arrived and nobody is talking.
     const gotos = this.robots.filter(r => r.task === 'goto' && (r.spec.then || 'stop') === 'stop');
     if (this.sc.endWhenDone !== false && gotos.length && gotos.length === this.robots.length && gotos.every(r => r.done) && !this.talk.list.length) this.ended = true;
   }
 
+  // One metrics row per robot, as shown in the Results window and published on /sim/metrics.
   summary() {
     return this.robots.map(r => {
       const m = r.m;
@@ -1064,6 +1290,7 @@ export class Sim {
     });
   }
 
+  // The recorded trajectories as CSV (time, kind, id, x, z, yaw, speed), for the Results window's download.
   trajectoryCSV() {
     return 't,kind,id,x,z,yaw,speed\n' + this.traj.map(r => r.join(',')).join('\n');
   }

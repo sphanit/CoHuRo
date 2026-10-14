@@ -25,9 +25,12 @@ from std_msgs.msg import String
 
 
 def secs(stamp):
+    """A builtin_interfaces/Time as float seconds."""
     return Time.from_msg(stamp).nanoseconds * 1e-9
 
 
+# State: pending = the newest goal not sent yet, goal_handle = the Nav2 goal being worked on, sent = its (x, y) for
+# logs. Goals are only sent from the 0.5 s timer (_tick), so several quick goal changes collapse into one.
 class GoalSender(Node):
     def __init__(self):
         super().__init__('socnav_goal_sender')
@@ -96,6 +99,7 @@ class GoalSender(Node):
         goal.pose.header.stamp = self.get_clock().now().to_msg()
         self.sent = (round(msg.pose.position.x, 2), round(msg.pose.position.y, 2))
         q = msg.pose.orientation
+        # Heading of the goal (a quaternion about Z), for the log only.
         yaw = math.degrees(math.atan2(2 * q.w * q.z, 1 - 2 * q.z * q.z))
         if not self.rejected_logged:
             self.get_logger().info(f'Sending goal ({self.sent[0]}, {self.sent[1]}, {yaw:.0f} deg) to Nav2')
@@ -123,6 +127,7 @@ class GoalSender(Node):
             return  # a goal we replaced or cancelled; its result says nothing about the current one
         self.goal_handle = None
         status = fut.result().status
+        # action_msgs/GoalStatus codes: 4 SUCCEEDED, 5 CANCELED, 6 ABORTED.
         names = {4: 'reached', 5: 'canceled', 6: 'aborted'}
         self.get_logger().info(f'Nav2 goal {names.get(status, status)}')
 

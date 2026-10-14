@@ -2,6 +2,9 @@
 // Coordinates are metres on the ground plane (x, z). Walkable space is the union
 // of `walk` rectangles minus obstacle footprints; everything else is wall.
 
+// The built-in places. outdoor: sky and sun instead of a ceiling and room lights; floor: the floor material
+// (materials.js); lighting: the lighting moods offered for the place, the first being the default.
+// The geometry of each place is built in buildEnv below; its decoration (buildings, doors, signs) in world.js.
 export const ENV_PRESETS = {
   plaza:     { label: 'City plaza',        outdoor: true,  floor: 'paving',   lighting: ['day', 'sunset', 'overcast', 'night'] },
   corridor:  { label: 'Hallways',          outdoor: false, floor: 'vinyl',    lighting: ['bright', 'warm', 'dim'] },
@@ -17,6 +20,8 @@ export const WORLDS = [];            // [{ key, label, env }]
 export const WORLD_MESHES = new Map(); // url -> { occ: {ox, oz, res, nx, nz, data}, bounds: [x0, z0, x1, z1] }
 export const INDOOR_LIGHTS = ['bright', 'warm', 'dim'], OUTDOOR_LIGHTS = ['day', 'sunset', 'overcast', 'night'];
 
+// Obstacle footprints used for collisions and planning. A circle has radius r; a box is w wide (along x) and
+// d deep (along z) before its rotation `rot` (degrees). The 3D models are in props.js.
 export const OBSTACLE_TYPES = {
   pillar:  { label: 'Pillar',      shape: 'circle', r: 0.4 },
   column:  { label: 'Square column', shape: 'box', w: 0.8, d: 0.8 },
@@ -36,8 +41,10 @@ export const OBSTACLE_TYPES = {
   barrier: { label: 'Barrier',     shape: 'box', w: 2.0, d: 0.15 },
 };
 
+// Shorthand for an obstacle placed at (x, z).
 const ob = (type, x, z, extra = {}) => ({ type, x, z, ...extra });
 
+// Walkable rectangles [x0, z0, x1, z1] of a corridor of length L and width w: straight, L-shaped, T or a cross.
 function corridorRects(layout, L, w) {
   const h = w / 2, l = L / 2;
   switch (layout) {
@@ -49,6 +56,10 @@ function corridorRects(layout, L, w) {
 }
 
 // Build a concrete environment from a spec { preset, layout, width, length, doorWidth, lighting, props, obstacles }
+// The result: { preset, label, outdoor, floor, lighting, ceiling (m, 0 = open sky), walk (walkable rectangles),
+// obstacles (normalised, see normObstacle), dressing (decoration flags for world.js), bounds [x0, z0, x1, z1]
+// (the box around every walk rectangle), occ (occupancy grid of an imported mesh, or null) }.
+// props: false leaves out the preset's own furniture; spec.obstacles are always added on top.
 export function buildEnv(spec = {}) {
   const preset = ENV_PRESETS[spec.preset] ? spec.preset : 'plaza';
   const P = ENV_PRESETS[preset];
@@ -76,6 +87,7 @@ export function buildEnv(spec = {}) {
     dressing = { doors: true, layout };
   } else if (preset === 'doorway') {
     const dw = spec.doorWidth ?? 1.2, R = 9;
+    // Two rooms either side of a 0.3 m wall at x = 0, joined by a door of width dw.
     walk = [[-R, -4, -0.15, 4], [0.15, -4, R, 4], [-0.2, -dw / 2, 0.2, dw / 2]];
     ceiling = 2.8;
     if (props) obstacles = [ob('table', -5, 1.5), ob('plant', -8.4, -3.4), ob('plant', 8.4, 3.4), ob('bench', 5, -3.4)];
@@ -105,6 +117,8 @@ export function buildEnv(spec = {}) {
     }
   }
 
+  // Custom layouts: walkable rectangles given in the scenario, or the bounds of an imported world mesh whose
+  // occupancy grid (rasterised by world.js when the mesh is loaded) marks walls and furniture.
   let occ = null, outdoor = P.outdoor;
   if (preset === 'custom') {
     // { walk: [[x0, z0, x1, z1], ...], walls, outdoor, ceiling, floor, lighting, model: { url, scale, position: [x, y, z], rotation (deg) } }
@@ -128,6 +142,8 @@ export function buildEnv(spec = {}) {
   };
 }
 
+// Fill in an obstacle's shape and size from its type; unknown types become pillars. custom marks obstacles that come
+// from the scenario rather than from the preset.
 export function normObstacle(o) {
   const T = OBSTACLE_TYPES[o.type] || OBSTACLE_TYPES.pillar;
   const n = { type: o.type in OBSTACLE_TYPES ? o.type : 'pillar', x: +o.x || 0, z: +o.z || 0, shape: T.shape, custom: !!o.custom };
@@ -136,6 +152,7 @@ export function normObstacle(o) {
   return n;
 }
 
+// True if (x, z) lies in any of the rectangles [x0, z0, x1, z1].
 export function inRects(rects, x, z) {
   for (const r of rects) if (x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) return true;
   return false;
@@ -155,19 +172,23 @@ export function inObstacle(o, x, z, pad = 0) {
 // the work surface in front of them (front: its height `top`, and the distance `edge` from the seat to its near edge;
 // a round table also has its radius `round`).
 export const SEAT_Y = { chair: 0.5, bench: 0.47 };   // seat top above the floor (m)
+// Furniture dimensions (m). They match the desk and table models drawn in props.js, so seated hands rest on them.
 const DESK_TOP = 0.7575, DESK_DEPTH = 0.75, TABLE_TOP = 0.76, TABLE_GAP = 0.21;  // gap: seat to the near edge
 // [x, z, yaw, kind, front] in the furniture's own frame
 export function seatSpots(o) {
+  // A desk pod: two desks back to back with two chairs on each side, facing the desks.
   if (o.type === 'desk') {
     const out = [], off = Math.min(o.d / 2 - 0.25, DESK_DEPTH + 0.3);
     for (const s of [-1, 1]) for (const x of [-o.w / 4, o.w / 4]) out.push([x, s * off, s > 0 ? Math.PI : 0, 'desk', { top: DESK_TOP, edge: off - DESK_DEPTH + 0.01, depth: DESK_DEPTH - 0.02, w: o.w / 2 }]);
     return out;
   }
+  // A round table: three chairs around it, about 120 degrees apart.
   if (o.type === 'table') {
     const top = (o.r ?? 0.6) * 0.9, d = top + TABLE_GAP, out = [];
     for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; out.push([Math.sin(a) * d, Math.cos(a) * d, a + Math.PI, 'table', { top: TABLE_TOP, edge: TABLE_GAP, round: top }]); }
     return out;
   }
+  // A bench: one place every 0.6 m along its length.
   if (o.type === 'bench') {
     const n = Math.max(1, Math.floor(o.w / 0.6)), out = [];
     for (let i = 0; i < n; i++) out.push([(i - (n - 1) / 2) * 0.6, 0.02, 0, 'bench', null]);

@@ -4,7 +4,9 @@
 import { estimateSpeech } from './interact.js';
 import { wavSeconds } from './voice.js';
 
+// FNV-1a hash of a string: a stable per-agent number, so each agent keeps the same voice across runs.
 const hashStr = s => { let x = 2166136261; for (const c of String(s)) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+// Speaker channel key used by voice.js.
 const voiceKey = a => a.kind + ':' + a.id;
 
 export class Speech {
@@ -44,6 +46,7 @@ export class Speech {
   async speak(u) {
     const { voice, ros } = this, a = u.speaker, v = this.voiceOf(a), local = voice.on && !voice.blocked;
     if (voice.on && voice.blocked) { voice.wanted = true; voice.emit(); }
+    // Give up on synthesis after 9 s: the line is then shown for its estimated length without sound.
     const guard = setTimeout(() => { if (u.audio === 'pending') u.audio = 'failed'; }, 9000);
     let bytes = null, dur = null;
     try {
@@ -52,6 +55,8 @@ export class Speech {
     } catch (e) { this._warnOnce('tts', 'Text to speech failed (' + e.message + '); lines are shown as text.'); }
     clearTimeout(guard);
     if (u.audio !== 'pending') return;
+    // Synthesized: play it here. If it can't play here (sound off), it still went out on ROS; its real length then
+    // sets how long the line stays up. Without any engine, fall back to the browser's own voices.
     if (bytes && local) { voice.play(voiceKey(a), bytes, u); return; }
     if (bytes) { const s = dur ?? wavSeconds(bytes); if (s) u.end = Math.max(u.end, u.t + s); u.audio = 'failed'; return; }  // went out on ROS; not played here
     if (local && voice.speakBrowser(u.text, v, u)) { setTimeout(() => { if (u.audio === 'pending') u.audio = 'failed'; }, 6000); return; }

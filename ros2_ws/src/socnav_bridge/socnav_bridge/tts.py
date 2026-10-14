@@ -35,6 +35,9 @@ import tempfile
 import threading
 import wave
 
+# ENGINES: in order of preference for 'auto'. _EXE: the program each engine runs. _MALE / _FEMALE / _ROBOT: espeak
+# voice variants by speaker. _NAME / _LANG: what voice and language names may look like (they end up on a command
+# line). MAX_CHARS: longest line synthesized.
 ENGINES = ('piper', 'espeak-ng', 'espeak', 'pico2wave', 'festival')
 _EXE = {'piper': 'piper', 'espeak-ng': 'espeak-ng', 'espeak': 'espeak', 'pico2wave': 'pico2wave', 'festival': 'text2wave'}
 _MALE = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']
@@ -47,9 +50,12 @@ MAX_CHARS = 2000
 
 # ---------------------------------------------------------------- piper set-up (tools/tts/setup_piper.py)
 def piper_home():
+    """Folder where tools/tts/setup_piper.py put Piper's virtual environment and voices."""
     return os.path.abspath(os.path.expanduser(os.environ.get('SOCNAV_PIPER_HOME') or '~/.local/share/socnav_sim/piper'))
 
 
+# piper_setup() result, keyed by the folder, voices.json's modification time and whether the venv exists, so a
+# re-run of setup_piper.py is picked up without restarting.
 _setup_cache = {}
 
 
@@ -98,11 +104,13 @@ def describe(name='auto', piper_model=''):
 
 def _clamp(v, lo, hi, default):
     try:
+        """v as an int within [lo, hi], or default when it is not a number."""
         return max(lo, min(hi, int(round(float(v)))))
     except (TypeError, ValueError):
         return default
 
 
+# Voice choices are random but seeded with the agent's seed, so each agent keeps the same voice, run after run.
 def espeak_params(voice):
     """(voice name, pitch, words per minute) for espeak / espeak-ng."""
     v = voice or {}
@@ -163,6 +171,8 @@ def piper_params(voice, voices):
     return model, length, pitch
 
 
+# Requests and replies are JSON lines (see piper_worker.py). A reader thread puts each reply line on a queue; a reply
+# with another id is a late answer to a request that timed out, and is skipped.
 class _PiperWorker:
     """piper_worker.py running in Piper's virtual environment; requests go one at a time."""
 
@@ -208,6 +218,7 @@ class _PiperWorker:
         self.proc = None
 
 
+# One shared worker for the whole process, stopped on exit.
 _WORKER = _PiperWorker()
 atexit.register(_WORKER.stop)
 
@@ -252,6 +263,7 @@ def synthesize(text, voice=None, name='auto', piper_model='', timeout=30.0):
     if st:
         model, length, pitch = piper_params(v, st['voices'])
         return _repitch(fix_wav(_WORKER.say(st['python'], model, text, length, timeout)), pitch), eng
+    # Other engines: run the engine's program once per line, writing a WAV to a temporary folder (espeak writes to stdout).
     with tempfile.TemporaryDirectory(prefix='socnav_tts_') as tmp:
         out = os.path.join(tmp, 'say.wav')
         stdin = text.encode('utf-8')

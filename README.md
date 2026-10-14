@@ -2,12 +2,33 @@
 
 A photoreal, browser-based simulator for human–robot interaction during navigation, with a ROS 2 bridge so Nav2 or your own controller can drive the robots. Robots and people can also stop and talk, standing or seated: conversations are started from scripts, at random or from ROS, and what they say is shown above them and played on the speakers (text to speech for scripted lines, or your own audio and text from ROS).
 
-Full user guide: [DOCUMENTATION.md](DOCUMENTATION.md) (also in the app under Help → Documentation). Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
+![SocNav Sim: the Busy plaza scenario](ros2_ws/src/socnav_bridge/web/docs/img/hero.jpg)
+
+<p align="center">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="Open-plan office" width="24%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="Station concourse" width="24%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg" alt="A robot talking with a visitor" width="24%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/pov.jpg" alt="The robot's point of view" width="24%">
+</p>
+
+| | |
+|---|---|
+| 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes and use walking frames |
+| 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
+| 💬 **Conversations** | Robots and people ask, accept or decline and talk, with speech bubbles and text to speech |
+| 📊 **Metrics** | Minimum gap, time in Hall's proxemic zones, contacts, freezing, group intrusions, batch comparisons |
+| 🔌 **ROS 2** | `/clock`, `/tf`, `/map`, odometry, lidar, people ground truth, `cmd_vel`, goals, speech topics |
+
+> [!TIP]
+> **Full user guide: [DOCUMENTATION.md](DOCUMENTATION.md)**, also in the app under Help → Documentation. Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
+
+![How the page, the bridge and ROS 2 fit together](ros2_ws/src/socnav_bridge/web/docs/img/architecture.svg)
 
 ```
 socnav_sim/
 ├── DOCUMENTATION.md                 features, scenario/world/robot formats, extending the code
 ├── serve.py                         run the simulator without ROS
+├── tools/                           docs build and screenshots, character and TTS set-up, animation check
 └── ros2_ws/src/socnav_bridge/       ROS 2 package (ament_python)
     ├── socnav_bridge/bridge_node.py     WebSocket <-> ROS 2 bridge; also serves the page
     ├── socnav_bridge/tts.py             text to speech for scripted dialogue (piper, espeak-ng, espeak, pico2wave, festival)
@@ -21,7 +42,8 @@ socnav_sim/
     └── web/                             the simulator (works offline, three.js bundled)
         ├── robots/   index.json + URDF robots (TurtleBot3 Burger, a primitive diffbot)
         ├── worlds/   index.json + world meshes (example apartment.glb)
-        └── scenarios/ index.json + extra scenario files
+        ├── scenarios/ index.json + extra scenario files
+        └── docs/img/ screenshots and diagrams used by the documentation
 ```
 
 ## 1. Run the simulator on its own (no ROS)
