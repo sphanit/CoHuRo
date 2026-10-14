@@ -7,10 +7,16 @@ The simulator runs in a web page. This node
 
 Published (first robot in the scenario = root namespace, others under /<id>/):
   /clock                    rosgraph_msgs/Clock          simulation time (use_sim_time:=true)
-  /tf, /tf_static           tf2_msgs/TFMessage           map -> odom -> base_link per robot
+  /tf, /tf_static           tf2_msgs/TFMessage           map -> odom -> base_link per robot; static: URDF fixed joints,
+                                                         sensor frames and camera optical frames
   /map                      nav_msgs/OccupancyGrid       static obstacles, transient local
   [/<id>]/odom              nav_msgs/Odometry
-  [/<id>]/scan              sensor_msgs/LaserScan        360 deg, 1 deg, 12 m, frame base_link
+  Sensors (sensors.js in the page; each robot's list comes from the page's hello message):
+  [/<id>]/scan              sensor_msgs/LaserScan        the robot's 2D lidar (default: 360 deg, 12 m, frame base_scan);
+                                                         with several 2D lidars, [/<id>]/<sensor>/scan each
+  [/<id>]/<sensor>/points   sensor_msgs/PointCloud2      3D lidars (x, y, z float32 in the sensor frame)
+  [/<id>]/<sensor>/image_raw, camera_info                RGB cameras (rgb8), in the optical frame
+  [/<id>]/<sensor>/color/image_raw, color/camera_info, depth/image_raw (32FC1, metres), depth/camera_info   RGB-D cameras
   [/<id>]/sim_goal          geometry_msgs/PoseStamped    scenario goal, transient local (for Nav2; robots with the external planner only)
   /humans/markers           visualization_msgs/MarkerArray
   /humans/poses             geometry_msgs/PoseArray
@@ -64,7 +70,7 @@ from builtin_interfaces.msg import Time
 from geometry_msgs.msg import Pose, PoseArray, PoseStamped, TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import JointState, LaserScan
+from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan, PointCloud2, PointField
 from std_msgs.msg import MultiArrayDimension, String, UInt8MultiArray
 from tf2_msgs.msg import TFMessage
 from visualization_msgs.msg import Marker, MarkerArray
@@ -215,6 +221,31 @@ def set_yaw(q, th):
     q.w = math.cos(th / 2.0)
 
 
+def set_rpy(q, r, p, y):
+    """Set quaternion q from roll, pitch, yaw (radians, URDF convention: yaw, then pitch, then roll)."""
+    cr, sr, cp, sp, cy, sy = math.cos(r / 2), math.sin(r / 2), math.cos(p / 2), math.sin(p / 2), math.cos(y / 2), math.sin(y / 2)
+    q.w = cr * cp * cy + sr * sp * sy
+    q.x = sr * cp * cy - cr * sp * sy
+    q.y = cr * sp * cy + sr * cp * sy
+    q.z = cr * cp * sy - sr * sp * cy
+
+
+def u8(buf):
+    """Bytes as the array.array('B') that rclpy takes for uint8[] fields (one fast copy)."""
+    a = array.array('B')
+    a.frombytes(buf)
+    return a
+
+
+def static_tf(parent, child, xyz, rpy):
+    """A TransformStamped for /tf_static (stamp 0)."""
+    t = TransformStamped()
+    t.header.frame_id, t.child_frame_id = parent, child
+    t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = (float(v) for v in xyz)
+    set_rpy(t.transform.rotation, *(float(v) for v in rpy))
+    return t
+
+
 def yaw_of(q):
     """Rotation about Z (radians) of quaternion q."""
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
@@ -305,19 +336,36 @@ class SpeechIO:
 class RobotIO:
     """Publishers and subscriptions for one simulated robot."""
 
-    def __init__(self, node, rid, root, base='base_link'):
+    def __init__(self, node, rid, root, base='base_link', sensors=None, tf=None):
         self.rid = rid
         # The root robot uses plain topics and frames (/cmd_vel, odom, base_link) so Nav2 and RViz work with their defaults;
         # the others are namespaced by id (/r2/cmd_vel, r2/odom, r2/base_link).
         self.base_name = base
+        self.root = root
         self.ns = '' if root else '/' + rid
         self.odom_frame = 'odom' if root else f'{rid}/odom'
-        self.base_frame = base if root else f'{rid}/{base}'
+        self.base_frame = self.frame(base)
         n = node
         self.joints = n.create_publisher(JointState, f'{self.ns}/joint_states', 10)
         self.odom = n.create_publisher(Odometry, f'{self.ns}/odom', 10)
-        self.scan = n.create_publisher(LaserScan, f'{self.ns}/scan', 10)
         self.goal = n.create_publisher(PoseStamped, f'{self.ns}/sim_goal', LATCHED)
+        # Sensors, as the page describes them (ros.js rosSensor).
+        sensors = RobotIO.sensors_or_default(base, sensors)
+        self.sensors = {s['id']: s for s in sensors}
+        self.tf = tf or []
+        self.signature = RobotIO.signature_of(base, sensors, self.tf)   # the topics are rebuilt when this changes
+        self.pubs = {}   # sensor id -> {stream: publisher}
+        for s in sensors:
+            topic = f"{self.ns}/{s['topic']}"
+            if s['type'] == 'lidar2d':
+                self.pubs[s['id']] = {'scan': n.create_publisher(LaserScan, topic, 10)}
+            elif s['type'] == 'lidar3d':
+                self.pubs[s['id']] = {'points': n.create_publisher(PointCloud2, topic, 10)}
+            elif s['type'] == 'camera':
+                self.pubs[s['id']] = {'image': (n.create_publisher(Image, f'{topic}/image_raw', 10), n.create_publisher(CameraInfo, f'{topic}/camera_info', 10))}
+            elif s['type'] == 'rgbd':
+                self.pubs[s['id']] = {k: (n.create_publisher(Image, f'{topic}/{k}/image_raw', 10), n.create_publisher(CameraInfo, f'{topic}/{k}/camera_info', 10))
+                                      for k in ('color', 'depth')}
         cmd_type = TwistStamped if n.cmd_vel_stamped else Twist
         self.subs = [
             n.create_subscription(cmd_type, f'{self.ns}/cmd_vel', self._on_cmd, 10),
@@ -327,6 +375,39 @@ class RobotIO:
         self.speech = SpeechIO(n, 'robot', rid, self.ns)
         self.node = node
         self.last_goal = None
+
+    @staticmethod
+    def sensors_or_default(base, sensors):
+        """A page from before sensors existed sends none: it still gets the 360-degree scan on `scan` in the robot's
+        base frame, as before."""
+        if sensors is not None:
+            return sensors
+        return [{'id': 'lidar', 'type': 'lidar2d', 'frame': base, 'topic': 'scan', 'xyz': [0, 0, 0], 'rpy': [0, 0, 0],
+                 'range_min': 0.05, 'range_max': 12.0, 'rate': 10}]
+
+    @staticmethod
+    def signature_of(base, sensors, tf):
+        return json.dumps([base, RobotIO.sensors_or_default(base, sensors), tf or []], sort_keys=True)
+
+    def frame(self, name):
+        """A frame of this robot: as is for the root robot, prefixed with the robot id for the others."""
+        return name if self.root else f'{self.rid}/{name}'
+
+    def static_tfs(self):
+        """Static transforms this robot needs: the fixed joints of its URDF (as robot_state_publisher would publish
+        them), each sensor frame the URDF doesn't already have (from its mount), and each camera's optical frame."""
+        out, have = [], {self.base_name}
+        for j in self.tf:
+            out.append(static_tf(self.frame(j['parent']), self.frame(j['child']), j['xyz'], j['rpy']))
+            have.add(j['child'])
+        for s in self.sensors.values():
+            if s['frame'] not in have:
+                out.append(static_tf(self.base_frame, self.frame(s['frame']), s['xyz'], s['rpy']))
+                have.add(s['frame'])
+            if s.get('optical') and s['optical'] not in have:
+                out.append(static_tf(self.frame(s['frame']), self.frame(s['optical']), (0, 0, 0), (-math.pi / 2, 0, -math.pi / 2)))
+                have.add(s['optical'])
+        return out
 
     def _on_cmd(self, msg):
         # Only forward speed and turn rate are used: the simulated robots are differential drive.
@@ -347,8 +428,12 @@ class RobotIO:
         self.node.to_browser({'op': 'plan', 'robot': self.rid, 'pts': [[round(x, 3), round(y, 3)] for x, y in pts]})
 
     def destroy(self):
-        for p in (self.odom, self.scan, self.goal, self.joints):
+        for p in (self.odom, self.goal, self.joints):
             self.node.destroy_publisher(p)
+        for streams in self.pubs.values():
+            for p in streams.values():
+                for q in (p if isinstance(p, tuple) else (p,)):
+                    self.node.destroy_publisher(q)
         for s in self.subs:
             self.node.destroy_subscription(s)
         self.speech.destroy()
@@ -420,6 +505,7 @@ class SocNavBridge(Node):
         self.t_offset = 0.0     # ROS time = simulator time + offset; grows on every restart so /clock never runs backwards
         self.scenario = ''
         self.pending_scans = None  # (stamp, scans) waiting for the next state message, see _state
+        self.pending_bin = []      # point clouds and images (header, payload) waiting for the next state message
 
         # The WebSocket server and the web server run in their own threads; rclpy.spin runs the ROS callbacks.
         threading.Thread(target=self._ws_thread, daemon=True).start()
@@ -542,6 +628,9 @@ class SocNavBridge(Node):
                 if raw is None:
                     break
                 try:
+                    if isinstance(raw, bytes):   # point clouds and images
+                        self._on_binary(ws, raw)
+                        continue
                     self._on_browser(ws, json.loads(raw))
                 except Exception as e:
                     self.get_logger().error(f'Bad message from simulator: {e}')
@@ -683,7 +772,8 @@ class SocNavBridge(Node):
     # map -> odom static transforms and the status.
     def _hello(self, m):
         ids = [r['id'] for r in m.get('robots', [])]
-        bases = {r['id']: r.get('base_frame') or 'base_link' for r in m.get('robots', [])}
+        specs = {r['id']: r for r in m.get('robots', [])}
+        bases = {rid: r.get('base_frame') or 'base_link' for rid, r in specs.items()}
         root = (ids[0] if ids else None) if self.root_robot in ('auto', '') else (self.root_robot if self.root_robot in ids else None)
         with self.lock:
             if root != self.root:  # namespaces change: rebuild everything
@@ -692,11 +782,17 @@ class SocNavBridge(Node):
                 self.robots = {}
             self.root = root
             for rid in list(self.robots):
-                if rid not in ids or self.robots[rid].base_name != bases[rid]:
+                if rid not in ids:
                     self.robots.pop(rid).destroy()
             for rid in ids:
-                if rid not in self.robots:
-                    self.robots[rid] = RobotIO(self, rid, rid == root, bases[rid])
+                # (Re)create a robot's topics when it is new, or its base frame, sensors or URDF joints changed.
+                sensors, tf = specs[rid].get('sensors'), specs[rid].get('tf') or []
+                old = self.robots.get(rid)
+                if old is not None and old.signature != RobotIO.signature_of(bases[rid], sensors, tf):
+                    old.destroy()
+                    old = None
+                if old is None:
+                    self.robots[rid] = RobotIO(self, rid, rid == root, bases[rid], sensors, tf)
         self.scenario = m.get('scenario', '')
         # A new trial (scenario switch, world change, reset) starts the simulator clock at 0 again. Keep ROS time
         # monotonic instead, so TF buffers, Nav2 and rosbag never see time jump backwards.
@@ -705,16 +801,21 @@ class SocNavBridge(Node):
             self.get_logger().info(f'New trial: ROS time continues from {self.t_offset:.1f} s')
         self.last_t = self.t_offset
         self.pending_scans = None  # from the previous trial: the robot is somewhere else now
+        self.pending_bin = []
         for io in self.robots.values():
             io.last_goal = None  # resend the goal even if it is the same point as last trial
-        if self.publish_map_odom:
-            tfs = []
-            for io in self.robots.values():
+        # All static transforms go out in one message: /tf_static is latched with depth 1, so a second message would
+        # replace the first for nodes that start later.
+        tfs = []
+        for io in self.robots.values():
+            if self.publish_map_odom:
                 t = TransformStamped()
                 t.header.frame_id = self.map_frame
                 t.child_frame_id = io.odom_frame
                 t.transform.rotation.w = 1.0
                 tfs.append(t)
+            tfs += io.static_tfs()
+        if tfs:
             self.pub_tf_static.publish(TFMessage(transforms=tfs))
         self.pub_status.publish(String(data=json.dumps({'scenario': self.scenario, 'seed': m.get('seed'), 'time_offset': self.t_offset, 'robots': self._ack()['robots']})))
         self.get_logger().info(f'Scenario "{self.scenario}": robots {", ".join(ids) or "(none)"}; root robot {root}')
@@ -792,11 +893,28 @@ class SocNavBridge(Node):
         scans, self.pending_scans = self.pending_scans, (st, m.get('scans') or [])
         if scans:
             self._scans(robots, *scans)
+        # Point clouds and images that arrived since the previous state message: also after their TF.
+        bins, self.pending_bin = self.pending_bin, []
+        for header, payload in bins:
+            try:
+                self._binary(robots, header, payload)
+            except Exception as e:
+                self.get_logger().warn(f'Sensor data not published: {e}', throttle_duration_sec=10.0)
         self._humans(m.get('humans', []), st)
+
+    def _sensor(self, robots, robot_id, sensor_id, kind):
+        """The RobotIO and sensor config for a measurement, or (None, None)."""
+        io = robots.get(robot_id)
+        if io is None:
+            return None, None
+        if sensor_id is None:   # a page from before sensors existed: its one scan
+            sensor_id = next((k for k, s in io.sensors.items() if s['type'] == kind), None)
+        s = io.sensors.get(sensor_id)
+        return (io, s) if s is not None and s['type'] == kind else (None, None)
 
     def _scans(self, robots, st, scans):
         for s in scans:
-            io = robots.get(s['id'])
+            io, cfg = self._sensor(robots, s['id'], s.get('sensor'), 'lidar2d')
             if io is None:
                 continue
             ranges = s['ranges']
@@ -804,17 +922,66 @@ class SocNavBridge(Node):
             if not n:
                 continue
             ls = LaserScan()
-            ls.header.stamp = st
-            ls.header.frame_id = io.base_frame
-            # Ranges run counter-clockwise from -pi (behind the robot), the order Sim.scan produces them in.
-            ls.angle_increment = 2.0 * math.pi / n
-            ls.angle_min = -math.pi
-            ls.angle_max = -math.pi + ls.angle_increment * (n - 1)
-            ls.scan_time = 0.1
-            ls.range_min = 0.05
-            ls.range_max = float(s.get('rmax', 12.0))
+            ls.header.stamp = stamp(float(s['t']) + self.t_offset) if 't' in s else st
+            ls.header.frame_id = io.frame(cfg['frame'])
+            # Angles as measured by the page (sensors.js scan2d); older pages sent a full circle from -pi.
+            ls.angle_increment = float(s.get('angle_increment', 2.0 * math.pi / n))
+            ls.angle_min = float(s.get('angle_min', -math.pi))
+            ls.angle_max = ls.angle_min + ls.angle_increment * (n - 1)
+            ls.scan_time = 1.0 / float(cfg.get('rate') or 10)
+            ls.time_increment = ls.scan_time / n
+            ls.range_min = float(s.get('range_min', cfg.get('range_min', 0.05)))
+            ls.range_max = float(s.get('range_max', s.get('rmax', cfg.get('range_max', 12.0))))
             ls.ranges = array.array('f', [float('inf') if v is None else float(v) for v in ranges])
-            io.scan.publish(ls)
+            io.pubs[cfg['id']]['scan'].publish(ls)
+
+    def _on_binary(self, ws, data):
+        """A binary message from the page (ros.js sendBinary): [uint32 header length][JSON header][pad to 4][payload].
+        Queued, and published after the next state message's TF (see _state)."""
+        if ws is not self.source or len(data) < 4:
+            return
+        n = int.from_bytes(data[:4], 'little')
+        header = json.loads(data[4:4 + n].decode('utf-8'))
+        self.pending_bin.append((header, memoryview(data)[(4 + n + 3) & ~3:]))
+        if len(self.pending_bin) > 40:   # nothing is draining it (no state messages): keep the newest
+            del self.pending_bin[:-40]
+
+    def _binary(self, robots, h, payload):
+        st = stamp(float(h.get('t', 0)) + self.t_offset)
+        if h.get('op') == 'points':
+            io, cfg = self._sensor(robots, h.get('robot'), h.get('sensor'), 'lidar3d')
+            if io is None:
+                return
+            pc = PointCloud2()
+            pc.header.stamp, pc.header.frame_id = st, io.frame(cfg['frame'])
+            pc.height, pc.width = 1, len(payload) // 12
+            pc.fields = [PointField(name=k, offset=4 * i, datatype=PointField.FLOAT32, count=1) for i, k in enumerate('xyz')]
+            pc.is_bigendian, pc.point_step, pc.row_step, pc.is_dense = False, 12, 12 * pc.width, True
+            pc.data = u8(payload)
+            io.pubs[cfg['id']]['points'].publish(pc)
+        elif h.get('op') == 'image':
+            io = robots.get(h.get('robot'))
+            cfg = io.sensors.get(h.get('sensor')) if io else None
+            if cfg is None or cfg['type'] not in ('camera', 'rgbd'):
+                return
+            pub_img, pub_info = io.pubs[cfg['id']][h.get('stream', 'image')]
+            frame = io.frame(cfg.get('optical') or cfg['frame'])
+            w, ht, enc = int(h['width']), int(h['height']), h.get('encoding', 'rgb8')
+            img = Image()
+            img.header.stamp, img.header.frame_id = st, frame
+            img.height, img.width, img.encoding, img.is_bigendian = ht, w, enc, 0
+            img.step = w * (4 if enc == '32FC1' else 3)
+            img.data = u8(payload)
+            info = CameraInfo()
+            info.header = img.header
+            info.height, info.width, info.distortion_model = ht, w, 'plumb_bob'
+            fx, fy, cx, cy = (float(cfg[k]) for k in ('fx', 'fy', 'cx', 'cy'))
+            info.d = [0.0] * 5
+            info.k = [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]
+            info.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+            info.p = [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
+            pub_img.publish(img)
+            pub_info.publish(info)
 
     # People for ROS: RViz markers (a cylinder, the id, and a velocity arrow when walking), a PoseArray, and a JSON list.
     # Every message first deletes all markers, so people who left disappear.

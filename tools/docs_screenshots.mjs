@@ -23,7 +23,8 @@ const only = process.argv.slice(2);
 
 // Each shot: scenario key, seconds of simulated time to run first (or a JS condition to run until), what to show,
 // and where the camera goes. `cam` is [x, y, z] looking at `at` [x, y, z] in the orbit camera; `ui` keeps the menu bar,
-// windows and inspector visible; `win` opens an editor window; `labels` keeps name labels and speech bubbles.
+// windows and inspector visible; `win` opens an editor window; `labels` keeps name labels and speech bubbles; `rays`
+// switches on View -> Sensor rays; `camera` saves what the first robot's RGB-D camera sees (colour | depth) instead.
 const SHOTS = {
   hero: { scenario: 'plaza', t: 14, cam: [2.5, 3.3, 11.5], at: [-0.5, 0.9, 0] },
   office: { scenario: 'office', t: 12, cam: [-12.5, 4.2, 6.5], at: [-3.5, 0.6, -1] },
@@ -33,6 +34,9 @@ const SHOTS = {
   talk: { scenario: 'talk_plaza', until: 'talking', labels: true },
   pov: { scenario: 'frontal', t: 7, pov: true },
   ui: { scenario: 'office', t: 8, ui: true, win: 'people', inspect: true, cam: [-13, 9, 12], at: [0, 0, 0] },
+  sensors: { scenario: 'sensors', t: 7, rays: true, cam: [-3.2, 4.2, -3.4], at: [-9.5, 0.5, 0.6] },
+  sensors_pov: { scenario: 'sensors', t: 7, rays: true, pov: true },
+  sensors_camera: { scenario: 'sensors', t: 7, camera: true },
 };
 
 // ---- static server for the page (same as tools/check_animation.mjs)
@@ -92,6 +96,7 @@ try {
       await js(`(async () => { const A = window.__sns; await A.loadPreset(${JSON.stringify(S.scenario)});
         document.querySelector('#playBtn').innerHTML.includes('rect') && document.querySelector('#playBtn').click();  // pause
         document.body.classList.toggle('clean', ${!S.ui}); document.body.classList.toggle('nolabels', ${!S.labels});
+        A.R.show.sensors = ${!!S.rays};
         document.querySelectorAll('.toast').forEach(t => t.remove()); return true; })()`);
       // Run the simulation forward without drawing (fast), to the time or event the shot wants.
       if (S.until === 'talking') {
@@ -119,6 +124,32 @@ try {
       await frames(14);
       await js(`(() => { const b = document.querySelector('#playBtn'); if (b.innerHTML.includes('rect')) b.click(); return true; })()`);
       await frames(4); await sleep(400);
+      if (S.camera) {
+        // The robot's RGB-D camera, as published on ROS: colour on the left, depth on the right (near = warm, far = cool,
+        // no reading = black), drawn into a canvas in the page.
+        const url = await js(`(() => { const A = window.__sns, r = A.sim.robots[0], s = r.sensors.find(s => s.type === 'rgbd' || s.type === 'camera');
+          const img = A.R.captureCamera(A.sim, r, s), w = img.w, h = img.h, gap = 12;
+          const cv = document.createElement('canvas'); cv.width = w * 2 + gap; cv.height = h; const g = cv.getContext('2d');
+          g.fillStyle = '#0d1013'; g.fillRect(0, 0, cv.width, h);
+          const a = g.createImageData(w, h), b = g.createImageData(w, h);
+          for (let i = 0; i < w * h; i++) {
+            a.data[i * 4] = img.rgb[i * 3]; a.data[i * 4 + 1] = img.rgb[i * 3 + 1]; a.data[i * 4 + 2] = img.rgb[i * 3 + 2]; a.data[i * 4 + 3] = 255;
+            const d = img.depth ? img.depth[i] : NaN, u = Number.isFinite(d) ? Math.min(1, (d - s.depthMin) / (s.depthMax - s.depthMin)) : -1;
+            // Turbo colour map (polynomial fit), near = red, far = blue.
+            const q = 1 - u, cl = v => Math.max(0, Math.min(255, v));
+            const c = u < 0 ? [0, 0, 0] : [
+              cl(34.61 + q * (1172.33 - q * (10793.56 - q * (33300.12 - q * (38394.49 - q * 14825.05))))),
+              cl(23.31 + q * (557.33 + q * (1225.33 - q * (3574.96 - q * (1073.77 + q * 707.56))))),
+              cl(27.2 + q * (3211.1 - q * (15327.97 - q * (27814 - q * (22569.18 - q * 6838.66)))))];
+            b.data[i * 4] = c[0]; b.data[i * 4 + 1] = c[1]; b.data[i * 4 + 2] = c[2]; b.data[i * 4 + 3] = 255;
+          }
+          g.putImageData(a, 0, 0); g.putImageData(b, w + gap, 0);
+          return cv.toDataURL('image/jpeg', 0.88); })()`);
+        const file = join(OUT, name + '.jpg');
+        await writeFile(file, Buffer.from(url.split(',')[1], 'base64'));
+        console.log(`ok  ${file.replace(WEB + '/', 'web/')}`);
+        continue;
+      }
       const shot = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 84 });
       const file = join(OUT, name + '.jpg');
       await writeFile(file, Buffer.from(shot.result.data, 'base64'));

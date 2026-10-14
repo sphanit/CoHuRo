@@ -12,6 +12,7 @@
 //   - All randomness comes from seeded generators (makeRng), so a scenario + seed always replays identically.
 import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y } from './env.js';
 import { Interactions, estimateSpeech, rosId } from './interact.js';
+import { resolveSensors, BODY_HEIGHT } from './sensors.js';
 export { parseDialogue, dialogueText, estimateSpeech, rosId, RESPONSES, PHASES, TALK_DEFAULTS } from './interact.js';
 
 // Default simulation step (s). The page runs this many steps per frame as the speed setting asks.
@@ -839,6 +840,11 @@ export class Sim {
       contacts: new Set(), legT: 0,
     };
     r.pyaw = r.yaw;
+    // Sensors (sensors.js): the scenario's list, else the body's (found in its URDF), else one 2D lidar. lift: height
+    // of the robot's base frame above the floor; bodyH: how tall the robot is to other robots' sensors.
+    r.sensors = resolveSensors(spec.sensors, T.sensors);
+    r.lift = T.lift || 0;
+    r.bodyH = T.h ?? BODY_HEIGHT[spec.type] ?? 0.6;
     this.robots.push(r);
     this._robotPickGoal(r, true);
     return r;

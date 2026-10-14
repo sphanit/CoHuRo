@@ -89,7 +89,7 @@ h3 { margin: 0; font: 600 13px var(--font-head); letter-spacing: .08em; text-tra
 .sub { color: var(--muted); font-size: 12.5px; margin: 0; }
 .row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: center; }
 .row > label { color: var(--muted); font-size: 12.5px; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row2 { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }   /* one equal column per control */
 .f { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
 .f[type="number"] { font-family: var(--font-data); font-size: 12.5px; }
 input[type="range"] { width: 100%; accent-color: var(--accent); }

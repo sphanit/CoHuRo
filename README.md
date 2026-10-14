@@ -15,6 +15,7 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 |---|---|
 | 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes and use walking frames |
 | 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
+| 📡 **Sensors** | 2D and 3D lidars rendered against the 3D scene (like Gazebo's GPU lidar), RGB and RGB-D cameras, found in URDFs; ray overlay; POV through the robot's camera |
 | 💬 **Conversations** | Robots and people ask, accept or decline and talk, with speech bubbles and text to speech |
 | 📊 **Metrics** | Minimum gap, time in Hall's proxemic zones, contacts, freezing, group intrusions, batch comparisons |
 | 🔌 **ROS 2** | `/clock`, `/tf`, `/map`, odometry, lidar, people ground truth, `cmd_vel`, goals, speech topics |
@@ -109,10 +110,13 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | Topic | Type | Direction | Notes |
 |---|---|---|---|
 | `/clock` | rosgraph_msgs/Clock | sim → ROS | Simulation time. Run your nodes with `use_sim_time:=true`. |
-| `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot |
+| `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot; static: URDF fixed joints, sensor frames and camera optical frames |
 | `/map` | nav_msgs/OccupancyGrid | sim → ROS | Static obstacles, 0.1 m, transient local |
 | `[/id]/odom` | nav_msgs/Odometry | sim → ROS | |
-| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | 360°, 1° steps, 12 m, 10 Hz, frame `base_link`, sees walls, furniture, people and robots |
+| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar (one 2D lidar; with several, `[/id]/<sensor>/scan` each). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
+| `[/id]/<sensor>/points` | sensor_msgs/PointCloud2 | sim → ROS | 3D lidars: x, y, z in the sensor frame |
+| `[/id]/<sensor>/image_raw`, `camera_info` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB cameras (`rgb8`) |
+| `[/id]/<sensor>/color/...`, `depth/...` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB-D cameras: `image_raw` (`rgb8`, and `32FC1` depth in metres) and `camera_info`, in the camera's optical frame |
 | `[/id]/sim_goal` | geometry_msgs/PoseStamped | sim → ROS | Scenario goal, transient local. Only for robots with the `external` planner |
 | `[/id]/joint_states` | sensor_msgs/JointState | sim → ROS | Wheel joints of URDF robots, so `robot_state_publisher` can build the TF tree |
 | `/humans/markers` | visualization_msgs/MarkerArray | sim → ROS | Bodies, ids, velocity arrows |
@@ -156,7 +160,9 @@ ros2 topic pub --once /humans/guest_1/audio_text std_msgs/msg/String "{data: 'Wh
 ros2 topic echo /interaction/state
 ```
 
-Scenario keys: `plaza, frontal, overtake, crossing, corner, doorway, groups, queue, crowd, follow, guide, warehouse, office, station, ros_nav2, talk_plaza, talk_office, talk_ros, sandbox, apartment_tb3, lab_urdf` (plus any you add to `web/scenarios/index.json`).
+Robots carry sensors (2D and 3D lidars, RGB and RGB-D cameras): found in a URDF robot's description when it is imported, or set per robot in the Robots window. See "Sensors" in DOCUMENTATION.md; the `sensors` scenario has all four kinds.
+
+Scenario keys: `plaza, frontal, overtake, crossing, corner, doorway, groups, queue, crowd, follow, guide, warehouse, office, station, sensors, ros_nav2, talk_plaza, talk_office, talk_ros, sandbox, apartment_tb3, lab_urdf` (plus any you add to `web/scenarios/index.json`).
 
 ## Coordinates
 

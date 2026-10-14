@@ -18,6 +18,18 @@ const r3 = v => Math.round(v * 1000) / 1000;
 export const toRos = (x, z) => [x, -z];
 export const fromRos = (X, Y) => [X, -Y];
 
+// A sensor as the bridge needs it (sensors.js spec, angles in radians): its frames, topic and parameters, and for
+// cameras the pinhole intrinsics of camera_info.
+function rosSensor(s) {
+  const out = { id: s.id, type: s.type, frame: s.frame, topic: s.topic, xyz: s.xyz, rpy: s.rpy.map(a => a * Math.PI / 180), rate: s.rate };
+  if (s.type === 'lidar2d' || s.type === 'lidar3d') Object.assign(out, { range_min: s.rangeMin, range_max: s.rangeMax, samples: s.samples });
+  if (s.type === 'camera' || s.type === 'rgbd') {
+    const f = s.width / 2 / Math.tan(s.hfov * Math.PI / 360);
+    Object.assign(out, { optical: s.optical, width: s.width, height: s.height, fx: f, fy: f, cx: s.width / 2, cy: s.height / 2 });
+  }
+  return out;
+}
+
 // One WebSocket connection to the bridge. state: 'off' | 'connecting' | 'connected' | 'closed' | 'error'.
 // rx / tx count messages for the ROS 2 window; listeners are told about every state change.
 export class RosLink {
@@ -27,6 +39,7 @@ export class RosLink {
     this.sim = null; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.wMetrics = 0;
     this.info = null; this.rx = 0; this.tx = 0; this.listeners = new Set();
     this.humansKey = ''; this.wHumans = 0; this.ttsN = 0; this.ttsWait = new Map();
+    this.scans2d = []; this.clouds = [];   // lidar results waiting for the next state message
   }
   // the bridge can synthesize speech (and then publishes it on the speaker's audio topic)
   get tts() { return this.connected && this.info?.tts || null; }
@@ -59,12 +72,31 @@ export class RosLink {
     if (!silent) { this.state = 'off'; this.info = null; this.error = ''; this.emit(); }
   }
   send(o) { if (this.connected) { this.ws.send(JSON.stringify(o)); this.tx++; } }
+  // A binary message: [uint32 little-endian length of the JSON header][header][zero padding to 4 bytes][payload].
+  // Used for point clouds and images, which would triple in size as JSON.
+  sendBinary(header, payload) {
+    if (!this.connected) return;
+    const h = new TextEncoder().encode(JSON.stringify(header)), off = (4 + h.length + 3) & ~3;
+    const p = payload instanceof Uint8Array ? payload : new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
+    const buf = new Uint8Array(off + p.length);
+    new DataView(buf.buffer).setUint32(0, h.length, true);
+    buf.set(h, 4); buf.set(p, off);
+    this.ws.send(buf); this.tx++;
+  }
+  // A camera image from render.js (captureCamera): colour as rgb8, and for RGB-D also depth as 32FC1 (metres).
+  sendImage(r, s, img, t) {
+    const base = { op: 'image', robot: r.id, sensor: s.id, t: r3(t), width: img.w, height: img.h };
+    this.sendBinary({ ...base, stream: s.type === 'rgbd' ? 'color' : 'image', encoding: 'rgb8' }, img.rgb);
+    if (img.depth) this.sendBinary({ ...base, stream: 'depth', encoding: '32FC1' }, img.depth);
+  }
 
   // ---- outgoing ----
   // Sent once per Sim (scenario start or restart): the robots, so the bridge can create their topics, and the map.
   sendWorld(sim) {
     this.send({ op: 'hello', scenario: sim.sc.name, seed: sim.seed,
-      robots: sim.robots.map(r => ({ id: r.id, type: r.type, radius: r.r, planner: r.planner, max_speed: r.vmax, base_frame: this.app.baseFrame?.(r) || 'base_link' })) });
+      robots: sim.robots.map(r => ({ id: r.id, type: r.type, radius: r.r, planner: r.planner, max_speed: r.vmax, base_frame: this.app.baseFrame?.(r) || 'base_link',
+        sensors: (r.sensors || []).filter(s => s.enabled).map(rosSensor), tf: this.app.robotTf?.(r) || [] })) });
+    this.scans2d = []; this.clouds = [];
     this.send(this.mapMsg(sim));
   }
   // The static occupancy grid as a nav_msgs/OccupancyGrid payload (100 = occupied, 0 = free). Rows are flipped,
@@ -104,9 +136,18 @@ export class RosLink {
   // Call once per animation frame after stepping the simulation.
   // Rates are in simulation time, so a sped-up simulation publishes more often in wall time, like a real clock would.
   // A new Sim (restart, other scenario) re-sends the world.
-  tick(sim) {
+  // Lidar results from the SensorHub (sensors.js), queued until the next state message.
+  queueLidars(lidars) {
+    if (!this.connected || this.sim == null) return;
+    for (const res of lidars) (res.kind === 'scan' ? this.scans2d : this.clouds).push(res);
+    if (this.scans2d.length > 200) this.scans2d.splice(0, this.scans2d.length - 200);
+    if (this.clouds.length > 20) this.clouds.splice(0, this.clouds.length - 20);
+  }
+  // lidars: results computed in this step (hidden tab, CPU), see queueLidars.
+  tick(sim, lidars = []) {
     if (!this.connected) return;
     if (sim !== this.sim) { this.sim = sim; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.humansKey = ''; this.sendWorld(sim); }
+    this.queueLidars(lidars);
     // the people in the scene, so the bridge has speech topics for each (/humans/<id>/audio, audio_text)
     const now0 = performance.now();
     if (!this.humansKey || now0 - this.wHumans > 500) {
@@ -118,11 +159,14 @@ export class RosLink {
       this.tState = sim.t;
       const msg = { op: 'state', t: r3(sim.t), robots: sim.robots.map(r => this.robotState(r)),
         humans: sim.humans.filter(h => h.active).map(h => { const [x, y] = toRos(h.x, h.z); return [h.id, r3(x), r3(y), r3(wrap(h.yaw - Math.PI / 2)), r3(h.vx), r3(-h.vz), h.gid]; }) };
-      if (this.tScan < 0 || sim.t >= this.tScan + 0.1 - 1e-9) {
-        this.tScan = sim.t;
-        msg.scans = sim.robots.map(r => ({ id: r.id, rmax: 12, ranges: sim.scan(r, 360, 12).map(v => Number.isFinite(v) ? r3(v) : null) }));
-      }
+      // 2D scans measured since the last state message ride along with it (the bridge publishes them right after the
+      // TF of the next state, so costmaps can transform them at once). 3D clouds follow as binary messages.
+      if (this.scans2d.length) msg.scans = this.scans2d.splice(0).map(res => ({ id: res.robot.id, sensor: res.sensor.id, t: r3(res.t),
+        angle_min: res.angleMin, angle_increment: res.angleInc, range_min: res.rangeMin, range_max: res.rangeMax,
+        ranges: res.ranges.map(v => Number.isFinite(v) ? r3(v) : null) }));
       this.send(msg);
+      for (const res of this.clouds.splice(0))
+        this.sendBinary({ op: 'points', robot: res.robot.id, sensor: res.sensor.id, t: r3(res.t), n: res.points.length / 3 }, res.points);
     }
     // goals: send whenever any robot's goal changes. Only robots ROS drives: Nav2 chasing a goal for a robot
     // that ignores its /cmd_vel just fails its progress checks and loops through recoveries.

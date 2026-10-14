@@ -13,6 +13,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { fetchBin, parseGLB, fixNormals } from './assets.js';
+import { detectSensorsFromUrdf } from './sensors.js';
 
 // Model record: { name, label, xml, source: 'manifest' | 'import' | 'ros', workingPath (base for relative mesh paths),
 // packages (package name -> URL, or a function), files (imported files by lower-case path), meta: { radius, height,
@@ -27,6 +28,9 @@ const MESH_EXT = /\.(stl|dae|obj|glb|gltf|png|jpe?g|tga|bmp|webp)$/i;
 // Macros, includes and conditionals need the real xacro tool.
 export function preprocessXacro(xml) {
   const warnings = [];
+  // Comments are set aside (they may mention xacro syntax) and put back after the robot, untouched: they can name the
+  // sensor models (e.g. "Orbbec Gemini 335L camera"), which sensor detection uses.
+  const notes = [...xml.matchAll(/<!--[\s\S]*?-->/g)].map(m => m[0]).join('\n');
   xml = xml.replace(/<!--[\s\S]*?-->/g, '');
   if (/<xacro:(macro|include|if|unless|call)\b/.test(xml) || /<xacro:\w+\s[^>]*\/>/.test(xml.replace(/<xacro:(arg|property)\b[^>]*>/g, '')))
     warnings.push('This file uses xacro macros, includes or conditionals. Expand it first with: xacro model.urdf.xacro > model.urdf');
@@ -46,6 +50,7 @@ export function preprocessXacro(xml) {
   for (const m of xml.matchAll(/<xacro:property\s+name="([^"]+)"\s+value="([^"]*)"\s*\/>/g)) props[m[1]] = sub(m[2]);
   xml = xml.replace(/<xacro:(arg|property)\b[^>]*\/>/g, '');
   xml = sub(xml);
+  if (notes) xml += '\n' + notes;
   return { xml, warnings: [...new Set(warnings)] };
 }
 
@@ -66,6 +71,9 @@ export function registerModel(rec) {
   rec.name = slug(rec.name);
   rec.rootLink = rootLinkOf(rec.xml);
   if (rec.meta) rec.meta.rootLink = rec.rootLink;
+  // Sensors found in the URDF (cameras, lidars) and its fixed joints, which the ROS bridge publishes as static TF.
+  const det = detectSensorsFromUrdf(rec.xml, rec.rootLink);
+  rec.sensors = det.sensors; rec.tf = det.tf;
   MODELS.set(rec.name, rec);
   templates.delete(rec.name);
   return rec;
@@ -220,7 +228,9 @@ async function build(rec) {
     wheels.push({ name: j.urdfName, y: pos.y, sign: Math.sign(axis.y), radius });
   });
   const rootLink = robot.urdfName || 'base_link';
-  const meta = { radius: +(ext + 0.02).toFixed(3), height: +(box.isEmpty() ? 0.4 : box.max.y).toFixed(3), wheels, rootLink };
+  // lift: how far the model was raised to stand on the floor, i.e. the height of the root link above it. Sensor
+  // mounts (relative to the root link) are raised by the same amount in the simulator.
+  const meta = { radius: +(ext + 0.02).toFixed(3), height: +(box.isEmpty() ? 0.4 : box.max.y).toFixed(3), wheels, rootLink, lift: +inner.position.y.toFixed(4) };
   if (rec.override) Object.assign(meta, rec.override);
   rec.meta = meta;
   return { object, meta };

@@ -19,6 +19,7 @@ This guide covers every feature and explains how to add your own scenarios, worl
 | 🖥️ | [The interface](#the-interface) | Menus, windows, cameras, keys |
 | 🎬 | [Running scenarios](#running-scenarios) | The built-in experiments |
 | 🚶 | [People](#people) · [Robots](#robots) | Tasks, planners and the models behind them |
+| 📡 | [Sensors](#sensors) | 2D and 3D lidars, RGB and RGB-D cameras, found in URDFs, published on ROS |
 | 💬 | [Conversations and speech](#conversations-and-speech) | Robots and people talking, text to speech, ROS topics |
 | 🤖 | [URDF robots](#urdf-robots) · [Worlds](#worlds) | Your own robots and places |
 | 📄 | [Scenario files](#scenario-files) | The JSON format, field by field |
@@ -95,7 +96,7 @@ Click a robot or a person in the viewport to select it. A yellow ring marks the 
 | Orbit | <kbd>1</kbd> | Drag to rotate, right-drag or two fingers to pan, wheel to zoom. Indoor walls drop to half height in this view so you can see in. |
 | Top | <kbd>2</kbd> | Top-down view of the whole world |
 | Follow | <kbd>3</kbd> | Chase camera behind the selected robot |
-| POV | <kbd>4</kbd> | First-person view from the selected robot's sensor height, or from a selected person's eyes |
+| POV | <kbd>4</kbd> | Through the selected robot's camera, with its mount and field of view (see [Sensors](#looking-through-a-camera)); a robot without a camera at a fixed eye height; a selected person's eyes |
 
 `View → Frame the whole world` resets the orbit camera.
 
@@ -105,7 +106,7 @@ Click a robot or a person in the viewport to select it. A yellow ring marks the 
 
 The View menu holds the camera modes, overlays and render settings.
 
-- **Overlays**: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, and name labels.
+- **Overlays**: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, name labels, and sensor rays (what each robot's lidars and cameras see; off by default, see [Sensors](#seeing-what-they-measure)).
 - **Render quality**: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.
 - **Inspector panel** shows or hides the inspector. **Hide or restore windows** does the same as <kbd>E</kbd>.
 
@@ -151,6 +152,7 @@ Built-in scenarios:
 | `lab_urdf` | Lab: URDF robots | Two URDF robots in a JSON-defined world |
 | `office` | Busy office | People working at desks and meeting at a table, colleagues carrying boxes, a robot doing rounds in the aisles |
 | `station` | Station concourse | Travellers with boxes, older people (some with walking frames), families with children, people waiting on benches |
+| `sensors` | Sensors: lidars and cameras | A robot with a 2D lidar, a 3D lidar and an RGB-D camera crossing a station hall: what each sensor measures and publishes |
 | `talk_plaza` | Conversations: info robot in a plaza | A robot offering help, people accepting or declining, people starting conversations themselves, people on benches waving it over; scripted dialogues with text to speech |
 | `talk_office` | Conversations: office, seated | Conversations with people who stay seated at their desks |
 | `talk_ros` | ROS 2: conversations | Nothing scripted: conversations started, answered and voiced from ROS (or the Talk window) |
@@ -304,6 +306,171 @@ Every planner except `naive` follows an A* global path that treats standing peop
 
 - **Max speed**, **comfort distance** (the personal-space radius used by the social planners) and **social weight** (how strongly people's space counts against reaching the goal quickly).
 - **Start** pose (x, z, yaw in degrees) and **goal** can be picked in the viewport.
+
+## Sensors
+
+Every robot carries sensors: 2D lidars, 3D lidars, RGB cameras and RGB-D cameras. They are what a robot driven from ROS 2 perceives (each publishes on its own topic), and View → Sensor rays shows what they measure. The built-in planners don't use them: they plan on the simulation's ground truth.
+
+![A robot's sensors at work in the Sensors scenario](ros2_ws/src/socnav_bridge/web/docs/img/sensors.jpg "View → Sensor rays in the Sensors scenario: the 2D lidar's rays (amber), the 3D lidar's returns on people, walls, columns and the floor (coloured by height), and the RGB-D camera's field of view (green)")
+
+<p align="center">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/sensors_pov.jpg" alt="The POV camera looking through the robot's RGB-D camera, with the lidar returns on people and a column" width="49%">
+<img src="ros2_ws/src/socnav_bridge/web/docs/img/sensors_camera.jpg" alt="What the RGB-D camera publishes: the colour image and the depth image (near red, far blue, no reading black)" width="49%">
+</p>
+
+> [!TIP]
+> Load the **Sensors: lidars and cameras** scenario (`sensors`) to see all four kinds on one robot.
+
+### Sensor types
+
+| Type | Measures | ROS 2 topics (in the robot's namespace) | Messages |
+|---|---|---|---|
+| `lidar2d` | A planar sweep of distances | `scan` when the robot has one 2D lidar, else `<id>/scan` for each | `sensor_msgs/LaserScan` |
+| `lidar3d` | Distances on several rows (channels), as points | `<id>/points` | `sensor_msgs/PointCloud2` (x, y, z float32 in the sensor frame) |
+| `camera` | A colour image | `<id>/image_raw`, `<id>/camera_info` | `sensor_msgs/Image` (`rgb8`), `CameraInfo` |
+| `rgbd` | A colour image and a depth image | `<id>/color/image_raw`, `<id>/color/camera_info`, `<id>/depth/image_raw`, `<id>/depth/camera_info` | `Image` (`rgb8`, and `32FC1` depth in metres), `CameraInfo` |
+
+### Where a robot's sensors come from
+
+1. **The scenario**: the robot's `sensors` list, if it has one (see [the fields](#sensors-in-a-scenario-file)).
+2. **Its body**: for a URDF robot, the sensors found in its URDF when it was imported (below).
+3. **Otherwise** one 2D lidar: `lidar`, 360°, 720 rays (0.5°), 12 m, 10 Hz, 0.3 m above the floor, frame `base_scan`, topic `scan`. All built-in bodies have this one.
+
+### Sensors found in a URDF
+
+When a URDF robot is imported (in the page, from the library or from `/robot_description`), its sensors are found and listed under **Robot bodies** in the Robots window. Every robot of that body gets them.
+
+- **Gazebo sensor blocks** come first: `<gazebo reference="link"><sensor type="...">` with type `camera`, `depth`, `rgbd_camera`, `ray`, `gpu_ray`, `lidar` or `gpu_lidar`. The field of view, image size, clip distances, update rate, scan angles, samples (horizontal and vertical) and range are read from them.
+- **Otherwise links are recognised by name** and by the names of their mesh files: `laser`, `lidar`, `scan`, `hokuyo`, `sick`, `rplidar` (2D lidar); `velodyne`, `ouster`, `hesai`, `livox`, `mid360` (3D lidar); `depth`, `rgbd`, `realsense`, `orbbec`, `gemini`, `kinect`, `zed` (RGB-D); `camera`, `cam`, `rgb` (camera). A camera link with `color` or `depth` frames under it is an RGB-D camera.
+- **Frames that are not sensors are skipped**: optical frames, mounts, holders and brackets, and `virtual` frames such as a merged-scan frame. Of a sensor link and a frame without geometry below it, the frame is taken, since it is usually where the data comes from (Livox's `livox_frame`, 47 mm above the mount).
+- **Known models** set realistic parameters. The model can be named in the link, its parents or its meshes, or, for a robot with one sensor of that kind, in a comment in the URDF (for example `<!-- ... Orbbec Gemini 335L camera -->`):
+
+| Model | Type | Field of view | Resolution | Range / depth |
+|---|---|---|---|---|
+| Livox Mid-360 | 3D lidar | 360° × −7…52° | 40 rows × 500, non-repetitive | 0.1–40 m |
+| Livox Mid-70 / Avia | 3D lidar | 70° × ±35° | 100 × 100, non-repetitive | 0.1–90 m |
+| Velodyne VLP-16 | 3D lidar | 360° × ±15° | 16 rows × 1800 (0.2°) | 0.9–100 m |
+| Ouster OS1-32 | 3D lidar | 360° × ±22.5° | 32 rows × 1024 | 0.3–120 m |
+| Hesai XT32 | 3D lidar | 360° × −16…15° | 32 rows × 1000 | 0.05–120 m |
+| SICK TiM5xx (TiM571) | 2D lidar | 270° | 811 rays (0.33°), 15 Hz | 0.05–10 m (25 m) |
+| Hokuyo UTM-30LX | 2D lidar | 270° | 1081 rays (0.25°), 40 Hz | 0.1–30 m |
+| Hokuyo URG-04LX | 2D lidar | 240° | 683 rays (0.35°) | 0.02–5.6 m |
+| LDS-01 (TurtleBot3) | 2D lidar | 360° | 360 rays (1°), 5 Hz | 0.12–3.5 m |
+| RPLIDAR | 2D lidar | 360° | 720 rays (0.5°) | 0.15–12 m |
+| Orbbec Gemini 335L | RGB-D | 90° × 64° | 640 × 400 | 0.17–10 m |
+| Intel RealSense D435 | RGB-D | 87° × 56° | 848 × 480 | 0.2–10 m |
+| Kinect-class (Kinect, Xtion, Astra) | RGB-D | 60° × 47° | 640 × 480 | 0.6–8 m |
+| Stereolabs ZED | RGB-D | 110° × 70° | 672 × 376 | 0.3–20 m |
+
+Anything else gets the generic parameters of its type: 2D lidar 360°, 720 rays, 12 m; 3D lidar 16 rows × 1024, ±15°, 30 m; camera 60°, 640 × 480; RGB-D 87°, 640 × 480, depth 0.2–10 m. Rates are 10 Hz unless the table says otherwise.
+
+- **Mounts** come from the URDF's joints (all at zero), relative to its root link, so sensors sit exactly where the model has them, tilted and upside down included. The bundled TurtleBot3, for example, gets its LDS-01 at `base_scan`, 0.18 m up.
+
+> [!NOTE]
+> URDF has no standard place for a camera's field of view; only Gazebo blocks carry one. Without them, the field of view comes from the model table or the generic values. Check the **Sensors** card of the robot and correct it there if needed.
+
+### Editing sensors
+
+Each robot card in the **Robots** window has a **Sensors** card. Until you change anything, it lists the body's sensors. **Customise** copies them into the scenario, where you can:
+
+- switch each one on or off, rename it, or remove it;
+- set its mount (x forward, y left, z up in metres, and roll, pitch, yaw in degrees, in the robot's base frame, like a URDF joint), field of view, rate, range and number of rays, channels and vertical field of view (3D), image size and depth range (cameras), and its ROS frame;
+- add a sensor of any type with **+ Add sensor**.
+
+**Use the body's sensors** throws the customisation away. Every edit restarts the scenario, like any other.
+
+### Seeing what they measure
+
+**View → Sensor rays** (off by default) draws, for every robot:
+
+| Sensor | Drawn as |
+|---|---|
+| 2D lidar | A dot at each return (red) and rays to them (amber; every second or third ray when there are many) |
+| 3D lidar | A dot at each return, coloured by height: blue at the floor, through green and yellow, to red at 3 m and above |
+| Camera | Its field of view, 2 m deep (cyan) |
+| RGB-D camera | Its field of view, as deep as its depth range up to 3 m (green) |
+
+Every return of every sweep is drawn, so what you see is what is published: the rings a 3D lidar draws on the floor, the outline of a person's legs in a 2D scan, and the shadow a person casts on the wall behind them.
+
+### Looking through a camera
+
+The **POV** camera (<kbd>4</kbd>) of a robot with a camera looks through that camera: from its mount, turned like it, with its vertical field of view (from its horizontal field of view and its image's aspect ratio). With several cameras, the **View** button on a camera in the Sensors card picks which. Robots without a camera keep the fixed eye height.
+
+### How sensors are simulated
+
+**Lidars are rendered**, the way Gazebo's GPU lidar works. The lidar's field of view is drawn from the sensor into a depth image (in sectors of at most 90°, at about 1.5 pixels per ray), and each ray reads its distance where it passes through that image. So a lidar sees exactly what is on screen, in its real shape:
+
+- people's legs, arms and heads in their current pose (a 2D lidar at 0.2 m sees two legs, not a disc);
+- furniture, columns, trees, kiosks, other robots and imported world meshes;
+- the floor and the ceiling: a 3D lidar's downward rows draw rings on the floor, its upward rows hit the ceiling.
+
+Distances are exact on flat surfaces, right up to their edges. In an empty room every floor return of a VLP-16 is within 1 cm of the floor, and no point floats between a person and the wall behind them. The robot's own body is not seen, and neither are details a lidar couldn't resolve (eyelashes, eyebrows, the soft edges of hair). Each range gets a little noise (`noise`, about 1 cm).
+
+**Resolutions are the real sensors'**: a VLP-16 gives 28,800 points per sweep, a Mid-360 20,000 (shifted a little every sweep, like its non-repetitive pattern), a TiM571 811 rays.
+
+**Where nothing is rendered** (the headless runner, or while the page's tab is hidden), lidars cast rays against a simpler model instead:
+
+- walls, as high as the ceiling indoors (outdoors the edge of the walkable area counts as 1 m);
+- furniture, each type with its height;
+- the floor and the ceiling;
+- people as upright cylinders: 1.72 m tall, 1.3 m seated, 1.25 m for children;
+- other robots, as tall as their body;
+- imported world meshes, as 1.8 m.
+
+**Cameras** render the same 3D scene from the sensor, with the screen's lighting, tone mapping and colours but without its ambient occlusion and bloom. The robot's own body and the overlays are hidden. Depth is the distance along the camera's viewing axis in metres, NaN outside the depth range.
+
+**Rates** are in simulation time, so a sensor at 10 Hz gives 10 measurements per simulated second at any speed setting. Each sensor starts at its own point of its period, so they don't all measure in the same frame (real sensors aren't synchronised either).
+
+**Cost**: lidars run only while ROS is connected or Sensor rays is on, and cameras only while ROS is connected. Times measured on a laptop RTX 2000 in the busy plaza with 10 people:
+
+| Measurement | Time |
+|---|---|
+| One 2D lidar sweep | 7–10 ms |
+| One Mid-360 sweep | about 19 ms |
+| One RGB-D image | about 21 ms |
+
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time. With Sensor rays on, the page runs at about 25 fps (60 without). If it gets slow, lower `rate` or `samples` in the Sensors card.
+
+### Sensors on ROS 2
+
+- **Topics** are listed in the table above, in the robot's namespace (none for the first robot, `/<id>/` for the others). The ROS 2 window lists every robot's sensor topics.
+- **Frames**: a sensor publishes in its `frame` (for URDF robots, the link it was found on); cameras publish in their optical frame (z forward, x right, y down), the URDF's own (such as `camera_color_optical_frame`) or `<frame>_optical_frame`. For robots other than the first, every frame is prefixed with `<id>/`, like `odom` and `base_link`.
+- **Static TF**: the bridge publishes, on `/tf_static`, the fixed joints of a URDF robot (as `robot_state_publisher` would), each sensor frame the URDF doesn't have, from the sensor's mount, and each camera's optical frame. `robot_state_publisher` with the same URDF publishes the same transforms, so running it as well does no harm.
+- **`camera_info`** describes a pinhole camera without distortion: `fx = fy = (width / 2) / tan(hfov / 2)`, centred.
+
+> [!IMPORTANT]
+> The default 2D lidar now publishes `scan` in its own frame, `base_scan`, 0.3 m above `base_link`, instead of in `base_link` itself. The bridge publishes the transform between them, so Nav2 and RViz pick it up without changes.
+
+### Sensors in a scenario file
+
+`robots[].sensors` is a list of sensors. Leave it out to use the body's.
+
+```json
+"sensors": [
+  { "id": "lidar", "type": "lidar2d", "frame": "base_scan", "xyz": [0, 0, 0.3], "hfov": 360, "samples": 360, "rangeMax": 12 },
+  { "id": "camera", "type": "rgbd", "frame": "camera_link", "xyz": [0.12, 0, 1.22], "rpy": [0, 10, 0], "hfov": 87, "width": 640, "height": 480, "depthMax": 6 }
+]
+```
+
+| Field | Types | Default | |
+|---|---|---|---|
+| `id` | all | type name | Name, and the start of its topics |
+| `type` | | `lidar2d` | `lidar2d`, `lidar3d`, `camera`, `rgbd` |
+| `enabled` | all | `true` | Off: not simulated and not published |
+| `xyz`, `rpy` | all | 0 | Mount in the robot's base frame: forward, left, up (m); roll, pitch, yaw (°). A positive pitch tilts it down. |
+| `frame` | all | `<id>_link` | ROS frame of its data |
+| `optical` | cameras | `<frame>_optical_frame` | ROS frame of its images |
+| `rate` | all | 10 | Measurements per second of simulation time |
+| `hfov` | all | 360 / 60 / 87 | Horizontal field of view (°) |
+| `samples` | lidars | 720 (3D: 1024) | Rays per sweep (per row in 3D) |
+| `rangeMin`, `rangeMax` | lidars | 0.05–12 (3D: 0.1–30) | Valid range (m) |
+| `noise` | lidars | 0.01 | Range noise (m) |
+| `channels`, `vfov` | `lidar3d` | 16, [−15, 15] | Rows, and their elevation range (°) |
+| `pattern` | lidars | `grid` | `nonrepetitive`: the rays shift by a random fraction of a step every sweep and cover the field of view over time (Livox) |
+| `width`, `height` | cameras | 640, 480 | Image size (px); the vertical field of view follows from the aspect ratio |
+| `near`, `far` | cameras | 0.05, 60 | Clip distances (m) |
+| `depthMin`, `depthMax` | `rgbd` | 0.2, 10 | Valid depth (m) |
+| `topicOverride` | all | | Use this topic instead of the default |
 
 ## Conversations and speech
 
@@ -583,6 +750,7 @@ Imported robots are kept in this browser's storage (IndexedDB) and are still the
   ```
 
 - **Drive wheels** are detected automatically: `continuous` joints, or `revolute` joints with "wheel" in the name, whose axis is the robot's left–right axis. Their radius comes from the wheel link's size, and they spin according to the robot's linear and angular speed.
+- **Sensors**: lidars and cameras are found from Gazebo sensor blocks, or from link and mesh names, with their mounts. See [Sensors found in a URDF](#sensors-found-in-a-urdf).
 - **Ground placement**: the model is lifted so its lowest point touches the floor. Its root link (usually `base_footprint` or `base_link`) becomes the robot's base frame, including on ROS (`odom → base_footprint`).
 
 > [!NOTE]
@@ -812,6 +980,7 @@ The key is the file name unless the JSON has a `"key"`.
 | `socialWeight` | number | 1.5 | Weight of people's comfort against progress |
 | `interaction` | object | | `initiate`, `range`, `dialogue` and the timing fields below |
 | `voice` | object | | Text-to-speech voice: `{variant, pitch, rate, lang}` |
+| `sensors` | list | the body's | Lidars and cameras, see [Sensors in a scenario file](#sensors-in-a-scenario-file) |
 
 **`interaction`** (on `humans[]`, `robots[]`, or an `interact` event, which overrides both): see [Conversations and speech](#conversations-and-speech).
 
@@ -898,7 +1067,7 @@ While a robot is in a conversation, the person it talks with does not count for 
 
 The `socnav_bridge` package connects the page to ROS 2 (Humble and Jazzy); see [How it fits together](#how-it-fits-together) for the picture. The README in the download has the complete topic table. Briefly:
 
-- **Out**: `/clock`, `/tf` (`map → odom → base frame`), a latched `/map` from the world's occupancy, `odom`, a 360° `scan` (12 m), `joint_states` for URDF robots, `sim_goal` (for Nav2), people as markers, poses and JSON ground truth, and metrics.
+- **Out**: `/clock`, `/tf` (`map → odom → base frame`), `/tf_static` (URDF joints and sensor frames), a latched `/map` from the world's occupancy, `odom`, every robot's [sensors](#sensors-on-ros-2) (`scan`, `points`, camera images and `camera_info`), `joint_states` for URDF robots, `sim_goal` (for Nav2), people as markers, poses and JSON ground truth, and metrics.
 - **In**: `cmd_vel` (robots on the `external` planner), `goal_pose` (RViz 2D Goal Pose), `plan` (drawn in the view), `/sim/control` (`play`, `pause`, `reset`, `load <key>`, `speed <x>`, `seed <n>`), `/sim/scenario` (scenario JSON) and `/robot_description`.
 - **Speech and conversations**: `audio` and `audio_text` for every robot and every person (`/humans/<id>/...`), in both directions; `/interaction/start`, `/interaction/response` and `/interaction/end` in; `/interaction/state` and `/sim/speech` out. See [Speech and conversation topics](#speech-and-conversation-topics).
 - **Naming**: the first robot uses root topics and frames, so Nav2 and RViz defaults work. Others are prefixed with their id (`/r2/cmd_vel`, `r2/odom`).
@@ -932,12 +1101,13 @@ The simulator is plain JavaScript modules with no build step. Edit a file, reloa
 | File | Role |
 |---|---|
 | `js/sim.js` | Simulation core: grid and A*, people (social force, tasks), robots (planners, tasks), events, metrics, lidar, speech lines. Runs without a browser too (Node). |
+| `js/sensors.js` | Sensors: types, known models, detection in URDFs, mounts, the hub that runs them at their rates, and the ray caster lidars fall back on where nothing is rendered. Runs without a browser too. In the page, lidars and cameras are rendered by `render.js` (`lidarScan`, `captureCamera`). |
 | `js/interact.js` | Conversations: phases, answers, who walks to whom, dialogues, conversations that start by themselves, and the `/interaction/start`, `response` and `end` commands (`Interactions.command`). Runs without a browser too. |
 | `js/speech.js` | Where speech goes: lines to ROS and to text to speech (bridge, the page's server, or the browser), speech from ROS onto its robot or person |
 | `js/voice.js` | Speech playback through the speakers (Web Audio) and the browser-voice fallback |
 | `js/env.js` | Environment presets, obstacle types, custom layouts |
 | `js/scenarios.js` | Built-in scenario library |
-| `js/render.js` | three.js renderer: lighting, materials, people animation, robots, overlays, cameras |
+| `js/render.js` | three.js renderer: lighting, materials, people animation, robots, overlays, cameras, and the rendered sensors (GPU lidars, camera and depth images) |
 | `js/props.js` | Procedural furniture and built-in robot models |
 | `js/materials.js` | Procedural PBR floor and wall materials |
 | `js/urdf.js` | URDF loading, xacro subset, wheel detection, imported robot storage |
@@ -1293,6 +1463,9 @@ Opens the simulator in headless Chrome, stages each shot (scenario, simulated ti
 | Scripted lines are shown but not spoken | No text-to-speech engine: `python3 tools/tts/setup_piper.py` (or `sudo apt install espeak-ng`), then restart `serve.py` or the bridge. The bridge log and the Talk window say which engine is used. |
 | Audio sent on an `audio` topic is not played | Check that the sound button is on and the page has had a click. Send a whole WAV/MP3/OGG file per message, or raw 16-bit PCM at the bridge's `audio_rate`. The browser console shows `Audio could not be decoded` for other formats. |
 | A conversation stays in `Coming together` | The robot cannot reach the person (a seated person with no free floor beside them), or an external robot is not being driven there. It gives up after `joinTimeout`; `/interaction/state` reports `failed`. |
+| A sensor of a URDF robot was not found, or has the wrong type | Look at **Robot bodies** in the Robots window: it lists what was found. Name the link after the sensor (`front_laser_link`, `velodyne`, `camera_link`...), add a Gazebo `<sensor>` block, or add and edit it in the robot's Sensors card. |
+| The page slows down with Sensor rays on or ROS connected | Every lidar sweep renders the scene once per 90° of its field of view, and every camera image once (twice for RGB-D). Lower `rate` or `samples` in the Sensors card, switch off sensors you don't need, or use Render quality Low. |
+| Camera images arrive slowly | Each image is an extra render of the scene. Lower the image size or rate in the Sensors card, switch off cameras you don't need, or use Render quality Low. |
 | `/humans/<id>/...` topics missing | Ids are converted to ROS names (`walkers-3` → `walkers_3`). The bridge has them only while that person is in the scenario, and not with `human_topics:=false`. |
 
 Credits: three.js (MIT); urdf-loader by Garrett Johnson (Apache-2.0); TurtleBot3 description by ROBOTIS (Apache-2.0); characters made from MakeHuman assets (CC0); animations from the Universal Animation Library by Quaternius (CC0); HDR skies and the wood floor from Poly Haven (CC0). Details and links are in `THIRD_PARTY_NOTICES.md`.

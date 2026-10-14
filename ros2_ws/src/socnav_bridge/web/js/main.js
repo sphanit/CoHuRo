@@ -21,6 +21,7 @@ import { ensureWorldMesh, importWorldFile, loadImportedWorlds } from './world.js
 import { SCENARIOS } from './scenarios.js';
 import { Renderer } from './render.js';
 import { RosLink } from './ros.js';
+import { SensorHub, SENSOR_TYPES, normalizeSensor, sensorSummary, sensorTopics } from './sensors.js';
 
 // ---------- tiny DOM helpers ----------
 const $ = s => document.querySelector(s);
@@ -63,6 +64,8 @@ let scenario = null, presetKey = null, sim = null, R = null;
 let running = false, speed = 1, acc = 0, tool = null, envKey = '', rebuildTimer = 0, results = [], loggedEnd = false;
 let selectedGroup = null, selectedRobotSpec = null;
 const voice = new Voice();  // speech through the speakers
+const sensorHub = new SensorHub();  // runs the robots' lidars and schedules their cameras (sensors.js)
+const openSensors = new Set();      // robots whose Sensors card is open in the Robots window
 let talkDirty = true;        // the Talk window needs refreshing
 
 // A short message at the bottom of the screen.
@@ -107,6 +110,7 @@ async function rebuild(force) {
   }
   if (force || ek !== envKey) { envKey = ek; await R.setWorld(buildEnv(scenario.env)); }
   R.clearAgents();
+  sensorHub.reset();
   voice.stopAll();
   sim = new Sim(scenario);
   sim.audio = true;  // scripted lines last until their audio has played
@@ -470,7 +474,8 @@ function customWorldEditor(env) {
 
 // Make a loaded URDF model available as robot type 'urdf:<name>'.
 function registerUrdfType(rec) {
-  registerRobotType('urdf:' + rec.name, { label: rec.label || rec.name + ' (URDF)', r: rec.meta?.radius ?? 0.3, vmax: rec.maxSpeed ?? 0.8, urdf: rec.name });
+  registerRobotType('urdf:' + rec.name, { label: rec.label || rec.name + ' (URDF)', r: rec.meta?.radius ?? 0.3, vmax: rec.maxSpeed ?? 0.8, urdf: rec.name,
+    sensors: rec.sensors, tf: rec.tf, lift: rec.meta?.lift ?? 0, h: rec.meta?.height });
 }
 const SOURCE = { manifest: ['Bundled', 'run'], import: ['Imported', 'pause'], ros: ['From ROS', 'run'] };
 // The list of robot bodies (built in and URDF) under the Robots window, with the URDF import buttons.
@@ -483,6 +488,8 @@ function robotBodies() {
     out.push(h('div', { class: 'card', style: 'padding:9px 10px;display:grid;gap:6px' },
       h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('b', { style: 'font:600 14px var(--font-head)' }, rec.label || rec.name), h('span', { class: 'chip ' + SOURCE[rec.source][1], style: 'margin-left:auto' }, SOURCE[rec.source][0])),
       h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, `type "${key}" · footprint r ${m.radius ?? '?'} m · height ${m.height ?? '?'} m · ${(m.wheels || []).length} drive wheels · root link ${rec.rootLink}`),
+      h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, rec.sensors?.length
+        ? 'sensors: ' + rec.sensors.map(s => `${s.id} (${s.model || SENSOR_TYPES[s.type]})`).join(', ') : 'no sensors found in the URDF: robots of this body get a default 2D lidar'),
       rec.missing?.length ? h('p', { class: 'note', style: 'border-color:var(--warn)' }, 'Missing files: ' + rec.missing.join(', ')) : null,
       ...(rec.warnings || []).map(w => h('p', { class: 'note', style: 'border-color:var(--warn)' }, w)),
       h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => setTool({ kind: 'addRobot', type: key }, `Click the floor to place a ${rec.label || rec.name}`) }, 'Add to scenario'),
@@ -496,6 +503,63 @@ function robotBodies() {
 }
 
 // The Robots window: one card per robot (body, planner, task, limits, social settings, start / goal).
+// The Sensors card of a robot in the Robots window. Until customised, a robot uses its body's sensors (found in its
+// URDF, or a default 2D lidar) and the card lists them. "Customise" copies them into the scenario (robots[].sensors),
+// where every field can be edited, sensors added or removed; "Use the body's sensors" goes back.
+const SENSOR_COLOR = { lidar2d: 'var(--warn)', lidar3d: '#f472b6', camera: 'var(--accent)', rgbd: 'var(--ok)' };
+function sensorEditor(r) {
+  const live = sim?.robots.find(x => x.id === r.id), own = Array.isArray(r.sensors), list = own ? r.sensors : live?.sensors || [];
+  const body = h('div', { class: 'body' });
+  const view = s => h('button', { class: 'btn sm', title: 'Look through this camera (POV)', onclick: () => { if (live) { R.selected = live; R.povSensor = s.id; setCam('pov'); } } }, 'View');
+  if (!own) {
+    body.append(h('p', { class: 'note' }, 'From the robot\'s body: its URDF, or a default 2D lidar. Customise to edit them, add or remove sensors.'),
+      ...list.map(s => h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:12.5px' }, h('span', { class: 'dot', style: `background:${SENSOR_COLOR[s.type]}` }),
+        h('b', { style: 'font:500 12.5px var(--font-data)' }, s.id), h('span', { class: 'sub', style: 'flex:1' }, `${s.model || SENSOR_TYPES[s.type]} · ${sensorSummary(s)}`),
+        s.type === 'camera' || s.type === 'rgbd' ? view(s) : null)),
+      h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => { r.sensors = clone(list).map(s => { delete s.topic; return s; }); openSensors.add(r.id); changed(true); } }, 'Customise')));
+  } else {
+    list.forEach((s, i) => {
+      const n = (key, o = {}) => num(s, key, { step: 0.1, ...o }), en = h('input', { type: 'checkbox', title: 'Enabled' }); en.checked = s.enabled !== false;
+      en.onchange = () => { s.enabled = en.checked; changed(false); };
+      // Label above its fields, so three numbers get the window's full width.
+      const fld = (label, ...ctrl) => h('div', { style: 'display:grid;gap:3px' }, h('label', { class: 'sub' }, label), h('div', { class: 'row2' }, ...ctrl));
+      const rows = [
+        fld('Mount x, y, z (m)', n('xyz', { idx: 0, step: 0.05 }), n('xyz', { idx: 1, step: 0.05 }), n('xyz', { idx: 2, step: 0.05 })),
+        fld('Roll, pitch, yaw (°)', n('rpy', { idx: 0, step: 5 }), n('rpy', { idx: 1, step: 5 }), n('rpy', { idx: 2, step: 5 })),
+        fld('FOV (°), rate (Hz)', n('hfov', { step: 5, min: 1, max: 360 }), n('rate', { step: 1, min: 0.1 })),
+      ];
+      if (s.type === 'lidar2d' || s.type === 'lidar3d') rows.push(fld('Range min, max (m)', n('rangeMin', { step: 0.05, min: 0 }), n('rangeMax', { step: 1, min: 0.1 })),
+        fld(s.type === 'lidar3d' ? 'Rays per channel' : 'Rays', n('samples', { step: 10, min: 1 })));
+      if (s.type === 'lidar3d') rows.push(fld('Channels, vertical (°)', n('channels', { step: 1, min: 1 }), n('vfov', { idx: 0, step: 1 }), n('vfov', { idx: 1, step: 1 })));
+      if (s.type === 'camera' || s.type === 'rgbd') rows.push(fld('Image (px)', n('width', { step: 16, min: 16 }), n('height', { step: 16, min: 16 })));
+      if (s.type === 'rgbd') rows.push(fld('Depth min, max (m)', n('depthMin', { step: 0.05, min: 0 }), n('depthMax', { step: 0.5, min: 0.1 })));
+      rows.push(fld('Frame', h('input', { class: 'f', value: s.frame || '', placeholder: `${s.id}_link`, onchange: e => { s.frame = e.target.value.trim() || undefined; changed(false); } })));
+      body.append(h('div', { class: 'card', style: 'padding:8px 10px;display:grid;gap:6px' },
+        h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: `background:${SENSOR_COLOR[s.type]}` }),
+          h('input', { class: 'f', value: s.id, style: 'max-width:150px;font:500 12.5px var(--font-data)', onchange: e => { s.id = e.target.value.trim() || s.id; changed(true); } }),
+          h('span', { class: 'sub', style: 'flex:1' }, s.model || SENSOR_TYPES[s.type]), en,
+          s.type === 'camera' || s.type === 'rgbd' ? view(s) : null,
+          h('button', { class: 'btn sm danger', title: 'Remove this sensor', onclick: () => { r.sensors.splice(i, 1); changed(true); } }, '×')),
+        h('div', { class: 'sub' }, `${SENSOR_TYPES[s.type]} · ${sensorSummary(normalizeSensor(s))}`), ...rows));
+    });
+    const pick = { v: 'camera' };
+    body.append(h('div', { class: 'btns', style: 'align-items:center' }, sel(pick, 'v', SENSOR_TYPES, { onchange: () => {} }),
+      h('button', { class: 'btn sm accent', onclick: () => {
+        const base = { lidar2d: { xyz: [0, 0, 0.3] }, lidar3d: { xyz: [0, 0, 1] }, camera: { xyz: [0.2, 0, 1] }, rgbd: { xyz: [0.2, 0, 1] } }[pick.v];
+        const ids = new Set(r.sensors.map(s => s.id)); let id = pick.v, k = 2; while (ids.has(id)) id = pick.v + k++;
+        const s = normalizeSensor({ ...base, type: pick.v, id, model: 'Added in the editor' }); delete s.topic;
+        r.sensors.push(s); changed(true);
+      } }, '+ Add sensor'),
+      h('button', { class: 'btn sm', onclick: () => { delete r.sensors; changed(true); } }, 'Use the body\'s sensors')),
+      h('p', { class: 'note' }, 'Mounts are in the robot\'s base frame (x forward, y left, z up), like a URDF joint. View → Sensor rays shows what they measure.'));
+  }
+  const on = list.filter(s => s.enabled !== false).length;
+  return h('details', { class: 'card', open: openSensors.has(r.id) ? true : null, ontoggle: e => { if (e.target.open) openSensors.add(r.id); else openSensors.delete(r.id); } },
+    h('summary', {}, h('span', { class: 'dot', style: 'background:var(--warn)' }), h('span', { class: 'meta', style: 'color:var(--fg)' }, 'Sensors'),
+      h('span', { class: 'meta', style: 'text-align:right' }, `${on} on · ${own ? 'customised' : 'from the body'}`)),
+    body);
+}
+
 function paneRobots() {
   const p = $('[data-pane="robots"]'); p.replaceChildren();
   p.append(h('div', { class: 'btns' }, h('button', { class: 'btn accent', onclick: () => setTool({ kind: 'addRobot' }, 'Click the floor to place a new robot') }, '+ Add robot')));
@@ -519,6 +583,7 @@ function paneRobots() {
     if (r.task === 'patrol') b.append(row('Waypoints', h('div', { class: 'btns' }, h('span', { class: 'sub' }, `${r.waypoints?.length || 0} points`),
       h('button', { class: 'btn sm', onclick: () => { selectedRobotSpec = r.id; setTool({ kind: 'waypoints', obj: r, pts: [] }, 'Click to add waypoints, Enter to finish'); } }, 'Draw'))));
     if (r.task === 'follow' || r.task === 'guide') b.append(row(r.task === 'follow' ? 'Person to follow' : 'Person to guide', sel(r, 'target', { '': 'Choose…', ...people })));
+    b.append(sensorEditor(r));
     b.append(talkSettings(r, 'robot'));
     b.append(h('div', { class: 'btns' },
       h('button', { class: 'btn sm', onclick: () => { const live = sim.robots.find(x => x.id === r.id); if (live) { R.selected = live; setCam('follow'); } } }, 'Chase cam'),
@@ -610,7 +675,8 @@ function paneScript() {
       h('div', { class: 'body', style: 'font-size:12.5px;color:var(--muted);line-height:1.55' },
         h('div', {}, h('code', {}, 'env'), ' { preset, lighting, layout, width, doorWidth, size, floor, props, obstacles: [{type, x, z, rot}] }'),
         h('div', {}, h('code', {}, 'humans[]'), ' { id, task: ', Object.keys(HUMAN_TASKS).join(' | '), ', count, speed: [min,max], awareness 0–1, distracted 0–1, carry 0–1, walker 0–1, groupSize, model: mixed | man | woman | child | elder | family | xbot, startTime, interval, spawn/goal/area/exit: {x,z,r} or {x,z,w,d}, at, dir, serviceTime, waypoints: [[x,z]…], then, robot, followDist, interaction, voice }'),
-        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°}, goal: {x,z}, then, waypoints, target, maxSpeed, comfort, socialWeight, interaction, voice }'),
+        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°}, goal: {x,z}, then, waypoints, target, maxSpeed, comfort, socialWeight, interaction, voice, sensors }'),
+        h('div', {}, h('code', {}, 'sensors[]'), ' { id, type: ', Object.keys(SENSOR_TYPES).join(' | '), ', xyz: [fwd,left,up] m, rpy: [r,p,y]°, frame, enabled, rate, hfov°, samples, rangeMin, rangeMax, channels, vfov: [min,max]°, width, height, depthMin, depthMax } (leave out for the body\'s sensors)'),
         h('div', {}, h('code', {}, 'interaction'), ' { respond: ', Object.keys(RESPONSES).join(' | '), ', accept 0–1, initiate 0–1, range m, dialogue: ["R: …", "H: …", "R: [wait 15]"] (or several such lists), decline, talkGap, callDist, timeout, cooldown, responseTimeout }'),
         h('div', {}, h('code', {}, 'voice'), ' { variant: m1–m7 | f1–f5 | klatt | whisper…, pitch 0–99, rate wpm, lang } (espeak voice for scripted lines)'),
         h('div', {}, h('code', {}, 'events[]'), ' { t | when: {robot, near:{x,z,r} | humanWithin | reached | time}, do: note | pause | end | setGoal | setSpeed | setTask | spawn | remove | interact | say, robot | group | human, text, goal, speed, task, humans, robotSpec, initiator, dialogue, respond, accept }'),
@@ -1046,7 +1112,7 @@ function viewItems() {
     ...[['orbit', 'Orbit', '1'], ['top', 'Top-down', '2'], ['follow', 'Chase robot', '3'], ['pov', 'Robot / person view', '4']].map(([m, l, k]) => ({ label: l, kbd: k, checked: cam === m, run: () => setCam(m) })),
     { label: 'Frame the whole world', run: () => { setCam('orbit'); R._frameCamera(R.env); } },
     '-', { header: 'Overlays' },
-    ov('space', 'Personal space'), ov('paths', 'Robot plans and goals'), ov('groups', 'Groups and queues'), ov('talk', 'Conversation links'), ov('regions', 'Spawn and goal regions'), ov('trails', 'Robot trails'), ov('labels', 'Name labels'),
+    ov('space', 'Personal space'), ov('paths', 'Robot plans and goals'), ov('groups', 'Groups and queues'), ov('talk', 'Conversation links'), ov('regions', 'Spawn and goal regions'), ov('trails', 'Robot trails'), ov('labels', 'Name labels'), ov('sensors', 'Sensor rays'),
     '-', { header: 'Render quality' },
     ...[['low', 'Low (fast)'], ['medium', 'Medium'], ['high', 'High (soft shadows, AO)']].map(([q, l]) => ({ label: l, checked: R.quality === q, run: () => R.setQuality(q) })),
     '-',
@@ -1257,6 +1323,7 @@ const ros = new RosLink({
   },
   baseFrame: r => /^urdf:/.test(r.type) ? (MODELS.get(r.type.slice(5))?.rootLink || 'base_link') : 'base_link',
   joints: r => R.jointState(r),
+  robotTf: r => ROBOT_TYPES[r.type]?.tf || [],   // a URDF body's fixed joints, for static TF
   urdf: async (xml, port) => {
     let host = location.hostname || 'localhost'; try { host = new URL(ros.url).hostname; } catch {}
     try {
@@ -1291,7 +1358,7 @@ function paneRos() {
   const hosted = /claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
   p.append(...[
     h('h3', {}, 'ROS 2 bridge'),
-    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, a simulated 360° lidar and people markers to ROS 2, and takes /cmd_vel and goals back. Run the socnav_bridge node from the download, then connect.'),
+    h('p', { class: 'sub' }, 'Publishes /clock, /tf, /map, odometry, every robot\'s sensors (2D and 3D lidars, RGB and RGB-D cameras) and people markers to ROS 2, and takes /cmd_vel and goals back. Run the socnav_bridge node from the download, then connect.'),
     row('Bridge URL', url),
     h('div', { class: 'btns', style: 'align-items:center' },
       ros.connected || ros.state === 'connecting'
@@ -1308,7 +1375,9 @@ function paneRos() {
         h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: 'background:var(--accent)' }), h('span', { class: 'id', style: 'font:500 13px var(--font-data)' }, r.id),
           h('span', { class: 'chip ' + (ext ? 'run' : 'end'), style: 'margin-left:auto' }, ext ? 'Driven by ROS' : 'Built-in planner')),
         h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' },
-          h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom  ${n.ns}/scan`), h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),
+          h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom`), h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),
+          ...(r.sensors || []).filter(s => s.enabled).map(s => h('div', { style: 'color:var(--fg)' }, sensorTopics(s).map(t => `${n.ns}/${t}`).join('  '),
+            h('span', { style: 'color:var(--muted)' }, `  (${SENSOR_TYPES[s.type].split(' (')[0]}, frame ${s.frame})`))),
           h('div', {}, `${n.ns}/audio  ${n.ns}/audio_text  ⇄ speech`),
           ext ? h('div', {}, `${n.ns}/sim_goal → (for Nav2)`) : null, h('div', {}, `tf: map → ${n.frames.odom} → ${n.frames.base}`),
           /^urdf:/.test(r.type) ? h('div', {}, `${n.ns}/joint_states (wheel joints)`) : null),
@@ -1353,6 +1422,7 @@ async function boot() {
   R.setQuality(window.innerWidth < 820 ? 'low' : 'medium');
   R.onWarn = msg => toast(msg, 7000);
   R.levelOf = r => voice.level('robot:' + r.id);  // robot lights pulse with their voice
+  R.sensors = sensorHub;                          // the sensor-ray overlay draws the hub's results
   speech.probe();
   $('#loadMsg').textContent = 'Loading people…';
   await R.loadHumans(f => { $('#loadBar').style.width = (f * 70) + '%'; });
@@ -1444,7 +1514,9 @@ function advance(dt) {
     }
   }
   if (speech.flush(sim)) talkDirty = true;  // also while paused: lines typed or sent from ROS
-  ros.tick(sim);
+  // Lidars run when something uses them (ROS, or the sensor-ray overlay). Normally they are rendered on the GPU in
+  // loop(), after the people are posed; in a hidden tab nothing is drawn, so they use the CPU ray caster here.
+  ros.tick(sim, document.hidden && (ros.connected || R.show.sensors) ? sensorHub.tick(sim) : []);
 }
 // Browsers stop requestAnimationFrame in hidden or minimised windows and throttle page timers
 // to once a second or less. Worker timers are not throttled, so while the page is hidden a
@@ -1467,6 +1539,11 @@ function loop() {
   advance(dt);
   const alpha = running ? Math.min(1, acc / DT) : 1;
   R.update(sim, alpha, running ? dt * speed : 0);
+  if (ros.connected || R.show.sensors) ros.queueLidars(sensorHub.tick(sim, (s0, r, s) => R.lidarScan(s0, r, s)));
+  // Camera images are rendered between posing the scene and drawing it, only for ROS.
+  if (ros.connected) for (const [r, s] of sensorHub.dueCameras(sim)) {
+    try { ros.sendImage(r, s, R.captureCamera(sim, r, s), sim.t); } catch (e) { console.warn('Camera image failed:', s.id, e); }
+  }
   R.render();
   drawLabels();
   drawBubbles();

@@ -186,6 +186,24 @@ export const SCENARIOS = [
     events: [{ t: 0.5, do: 'note', text: 'Walking frames make people slower and wider; children are smaller and walk with an adult.' }],
   },
   {
+    key: 'sensors', name: 'Sensors: lidars and cameras',
+    description: 'A service robot with a 2D lidar, a 3D lidar on its head and an RGB-D camera tilted down 10°, crossing a station hall. View → Sensor rays shows what they measure; the POV camera looks through the RGB-D camera. With ROS 2 connected, each publishes on its own topic.',
+    seed: 21,
+    env: { preset: 'station', lighting: 'bright' },
+    humans: [
+      { id: 'travellers', task: 'wander', count: 12, speed: [1.0, 1.4], awareness: 0.7, carry: 0.2, pause: [0, 3] },
+      { id: 'crossing', task: 'flow', count: 6, spawn: { x: -4, z: 10, w: 6, d: 2 }, goal: { x: -4, z: -10, w: 6, d: 2 }, interval: 3, speed: [1.1, 1.4] },
+      { id: 'waiting', task: 'sit', count: 4 },
+    ],
+    robots: [{ id: 'r1', type: 'service', planner: 'dwa_social', task: 'goto', then: 'return', start: { x: -16, z: 0, yaw: 90 }, goal: { x: 16, z: 0 },
+      sensors: [
+        { id: 'lidar', type: 'lidar2d', frame: 'base_scan', xyz: [0, 0, 0.3], hfov: 360, samples: 720, rangeMax: 12, model: 'Generic 2D lidar' },
+        { id: 'lidar3d', type: 'lidar3d', frame: 'velodyne', xyz: [0, 0, 1.45], channels: 16, samples: 1800, vfov: [-15, 15], rangeMin: 0.9, rangeMax: 100, model: 'Velodyne VLP-16' },
+        { id: 'camera', type: 'rgbd', frame: 'camera_link', xyz: [0.12, 0, 1.22], rpy: [0, 10, 0], hfov: 87, width: 640, height: 480, depthMin: 0.2, depthMax: 6, model: 'RealSense-like RGB-D' },
+      ] }],
+    events: [{ t: 0.5, do: 'note', text: 'Switch on View → Sensor rays, and try the POV camera (4): it looks through the RGB-D camera.' }],
+  },
+  {
     key: 'ros_nav2', name: 'ROS 2: Nav2 through a plaza',
     description: 'For the ROS 2 bridge. Robot r1 is driven by an external controller (Nav2 or your own node) through /cmd_vel. People wander, chat and cross its route. The trial ends when r1 reaches the goal.',
     seed: 21, duration: 180,

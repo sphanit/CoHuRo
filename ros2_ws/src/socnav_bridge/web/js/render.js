@@ -18,6 +18,7 @@ import { instantiate, spinWheels, modelMeta } from './urdf.js';
 import { worldObject } from './world.js';
 import { initMaterials, MAT, makeObstacle, makeRobot, makeChair } from './props.js';
 import { inRects } from './env.js';
+import { sensorWorld, cameraIntrinsics, toWorld, lidarGrid } from './sensors.js';
 
 // Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qi = new THREE.Quaternion();
@@ -31,6 +32,10 @@ const LIB_HIP = 0.917;  // hip height (m) of the animation library's mannequin, 
 // What a character material is, from its name (tools/people/blender_people.py names them after their assets)
 const materialKind = m => m.name === 'skin' ? 'skin' : /^(high|low)-poly$/.test(m.name) ? 'eyes'
   : /^(eyebrow|eyelash)/.test(m.name) ? 'brow' : m.transparent && m.map ? 'hair' : 'other';
+// Layer of fine detail that cameras show but range sensors (lidars, depth images) skip: people's eyes, eyebrows,
+// eyelashes and the soft edges of their hair. A lidar would not resolve them, and they are a third of the draw calls
+// of every person in every lidar render.
+const DETAIL = 1;
 // Skin: light reaching a little past the shadow line, red furthest (light scattered under the skin), instead of
 // the hard falloff that makes skin look like plastic. Only the direct diffuse term changes.
 const SKIN_WRAP = 'vec3( 0.5, 0.24, 0.16 )';
@@ -123,6 +128,68 @@ function makeWalker(gripY) {
 }
 
 // Replace three.js's Lambert diffuse term with wrapped lighting for skin materials (see SKIN_WRAP).
+// Depth images for RGB-D cameras: writes each pixel's distance along the camera's viewing axis (metres, the z of a
+// ROS depth image) into the red channel of a float render target. Includes the skinning chunks, so animated people
+// are drawn in their current pose when this is used as the scene's override material.
+function depthMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: `#include <common>
+#include <skinning_pars_vertex>
+varying float vDepth;
+void main() {
+  #include <skinbase_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+  vDepth = -mvPosition.z;
+}`,
+    fragmentShader: 'varying float vDepth;\nvoid main() { gl_FragColor = vec4(vDepth, 0.0, 0.0, 1.0); }',
+  });
+}
+
+// Depth at a fractional pixel position (pixel centres at integer + 0.5 -> here at integers) in one image of a float
+// depth atlas (RGBA, depth in red, 0 = nothing; the image is w x h pixels starting at column x0 of rows `stride`
+// pixels long). On a flat surface 1/depth changes linearly across the image, so the depth of the nearest pixel is
+// carried to the exact position with the gradient of 1/depth of that pixel's own surface: per axis, the step towards
+// the position when the nearest pixel and that neighbour lie on one plane (three pixels in a line), else the step from
+// the other side (the position is past the edge of the nearest pixel's surface: a person in front of a wall, the
+// floor meeting a wall), else the average of both sides across a small step (a light panel 1 cm below the ceiling),
+// else none. Exact on planes (a floor seen at a grazing angle, right up to the wall, included), and no point floats
+// between a person and the wall behind them. Called for every lidar ray, so written without closures.
+let _buf, _stride, _x0, _w, _h, _tol;
+function _inv(i, j) {
+  if (i < 0 || j < 0 || i >= _w || j >= _h) return 0;
+  const v = _buf[(j * _stride + _x0 + i) * 4];
+  return v > 0 ? 1 / v : 0;
+}
+const _line = (p, q, r) => p > 0 && q > 0 && r > 0 && Math.abs(p - 2 * q + r) <= _tol;
+// change of 1/depth per pixel along (di, dj) at pixel (ni, nj) of 1/depth v
+function _grad(ni, nj, v, di, dj) {
+  const f1 = _inv(ni + di, nj + dj), b1 = _inv(ni - di, nj - dj);
+  if (_line(v, f1, _inv(ni + 2 * di, nj + 2 * dj)) || _line(b1, v, f1)) return f1 - v;
+  if (_line(_inv(ni - 2 * di, nj - 2 * dj), b1, v)) return v - b1;
+  const gf = f1 - v, gb = v - b1;
+  return f1 > 0 && b1 > 0 && gf * gb > 0 && Math.max(gf / gb, gb / gf) < 1.5 ? (gf + gb) / 2 : 0;
+}
+function sampleDepth(buf, stride, x0, w, h, fx, fy) {
+  _buf = buf; _stride = stride; _x0 = x0; _w = w; _h = h;
+  const ni = Math.max(0, Math.min(w - 1, Math.round(fx))), nj = Math.max(0, Math.min(h - 1, Math.round(fy))), v = _inv(ni, nj);
+  if (!v) return 0;
+  _tol = 3e-4 * v;
+  const dx = fx - ni, dy = fy - nj;
+  const r = v + _grad(ni, nj, v, dx < 0 ? -1 : 1, 0) * Math.abs(dx) + _grad(ni, nj, v, 0, dy < 0 ? -1 : 1) * Math.abs(dy);
+  return 1 / (r > 0 ? r : v);
+}
+
+// Lidars: the same depth along the viewing axis as depthMaterial, but double-sided, so one-sided surfaces such as the
+// ceiling are seen from either side. Skinning-aware, so people are measured in their current pose.
+function rangeMaterial() {
+  const m = depthMaterial();
+  m.side = THREE.DoubleSide;
+  return m;
+}
+
 function skinShader(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',
     THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
@@ -190,7 +257,7 @@ export class Renderer {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 600);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 600); this.camera.layers.enable(DETAIL);
     this.camera.position.set(-14, 13, 18);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.49; this.controls.minDistance = 1.5; this.controls.maxDistance = 90;
@@ -200,7 +267,9 @@ export class Renderer {
     this.overlay = new THREE.Group(); this.scene.add(this.overlay);
     this.avatars = new Map(); this.robotMeshes = new Map();
     this.hdrCache = {}; this.quality = 'medium'; this.camMode = 'orbit'; this.selected = null;
-    this.show = { space: true, paths: true, trails: false, regions: true, groups: true };
+    // sensors: the sensor-ray overlay (View menu), off by default; it reads the SensorHub that main.js sets here.
+    this.show = { space: true, paths: true, trails: false, regions: true, groups: true, sensors: false };
+    this.sensors = null; this.povSensor = null;
     this.clock = new THREE.Clock();
     initMaterials(assets);
     this._initLights(); this._initComposer(); this._initOverlayAssets();
@@ -799,6 +868,7 @@ export class Renderer {
     root.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = !o.userData.hairEdge; o.receiveShadow = true; o.frustumCulled = false;
+      if (o.userData.hairEdge || /^(eyes|brow)$/.test(materialKind(o.material))) o.layers.set(DETAIL);
       if (robotSkin) { o.material = o.material.clone(); Object.assign(o.material, { map: null, metalness: 0.6, roughness: 0.25 }); o.material.color.set(0xe9ecef); }
       else if (base.category === 'mannequin') { o.material = o.material.clone(); o.material.color.setHSL(hue, 0.08 + 0.1 * ((hue * 7) % 1), 0.3 + 0.45 * ((hue * 13) % 1)); o.material.roughness = 0.35; }
       else if (o.material.userData?.cloth && o.geometry.attributes.clothSlot) { o.material = clothMaterial(o.material, this._outfit(o.material.userData.cloth, hue)); owned.push(o.material); }
@@ -1136,6 +1206,8 @@ export class Renderer {
     this.groupLayer = new THREE.Group(); this.overlay.add(this.groupLayer);
     this.talkLayer = new THREE.Group(); this.overlay.add(this.talkLayer); this.talkLines = [];
     this.ghost = null;
+    this.sensorLayer = new THREE.Group(); this.sensorLayer.visible = false; this.overlay.add(this.sensorLayer);
+    this.sensorVis = new Map();   // robot id + sensor id -> { group, geometry, res (the result drawn) }
   }
 
   // A dashed line on the floor between a robot and the person it is in a conversation with, coloured by phase.
@@ -1325,7 +1397,255 @@ export class Renderer {
     const sel = this.selected;
     if (sel && (sel.kind === 'robot' || sel.active)) { this.selRing.visible = true; this.selRing.position.set(sel.x, 0.02, sel.z); const k = sel.kind === 'robot' ? sel.r / 0.32 + 0.3 : 0.75; this.selRing.scale.setScalar(k); }
     else this.selRing.visible = false;
+    this._drawSensors(sim);
     this._camera(dt);
+  }
+
+  // ---------- sensors ----------
+  // The sensor-ray overlay: 2D lidar rays (amber) and every return (red), every 3D lidar return (coloured by height:
+  // blue at the floor, through green and yellow, to red at 3 m and above), and the field of view of
+  // cameras (cyan) and RGB-D cameras (green) as a frustum. Lidars are drawn from the hub's latest result, posed where
+  // the sensor was when it measured; frustums follow the robot every frame.
+  _drawSensors(sim) {
+    const on = this.show.sensors === true && !!this.sensors;
+    this.sensorLayer.visible = on;
+    if (!on) return;
+    const seen = new Set();
+    for (const r of sim.robots) for (const s of r.sensors || []) {
+      if (!s.enabled) continue;
+      const k = r.id + '\u0000' + s.id;
+      seen.add(k);
+      let v = this.sensorVis.get(k);
+      if (!v || v.type !== s.type) { if (v) this._dropSensorVisual(k); v = this._sensorVisual(s); this.sensorLayer.add(v.group); this.sensorVis.set(k, v); }
+      if (s.type === 'camera' || s.type === 'rgbd') { this._frustum(v, r, s); continue; }
+      const res = this.sensors.last.get(k);
+      v.group.visible = !!res;
+      if (!res || res === v.res) continue;
+      v.res = res;
+      if (s.type === 'lidar2d') this._fillScan(v, res); else this._fillCloud(v, res);
+    }
+    for (const k of [...this.sensorVis.keys()]) if (!seen.has(k)) this._dropSensorVisual(k);
+  }
+  _sensorVisual(s) {
+    const g = new THREE.Group(), geo = n => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const v = { type: s.type, group: g, res: null };
+    if (s.type === 'lidar2d') {
+      v.lines = new THREE.LineSegments(geo(s.samples * 2), new THREE.LineBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.35, depthWrite: false }));
+      v.points = new THREE.Points(geo(s.samples), new THREE.PointsMaterial({ color: 0xff5a5a, size: 0.045, depthWrite: false }));
+      g.add(v.lines, v.points);
+    } else if (s.type === 'lidar3d') {
+      v.points = new THREE.Points(geo(s.samples * s.channels), new THREE.PointsMaterial({ vertexColors: true, size: 0.035, depthWrite: false }));
+      v.points.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(s.samples * s.channels * 3), 3));
+      g.add(v.points);
+    } else {
+      v.lines = new THREE.LineSegments(geo(16), new THREE.LineBasicMaterial({ color: s.type === 'rgbd' ? 0x3ee07a : 0x35d6ff, transparent: true, opacity: 0.9 }));
+      g.add(v.lines);
+    }
+    g.traverse(o => { o.frustumCulled = false; o.renderOrder = 6; });
+    return v;
+  }
+  _dropSensorVisual(k) {
+    const v = this.sensorVis.get(k); if (!v) return;
+    this.sensorLayer.remove(v.group);
+    v.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+    this.sensorVis.delete(k);
+  }
+  // A dot at every return, and rays to them (every few rays when there are many, at most about 360 lines).
+  _fillScan(v, res) {
+    const lp = v.lines.geometry.attributes.position, pp = v.points.geometry.attributes.position, n = res.ranges.length;
+    const step = Math.max(1, Math.ceil(n / 360)), [ox, oy, oz] = res.pose.o;
+    let nl = 0, np = 0;
+    for (let i = 0; i < n; i++) {
+      const t = res.ranges[i]; if (!Number.isFinite(t)) continue;
+      const a = res.angleMin + i * res.angleInc, w = toWorld(res.pose, [Math.cos(a) * t, Math.sin(a) * t, 0]);
+      pp.setXYZ(np++, w[0], w[1], w[2]);
+      if (i % step === 0) { lp.setXYZ(nl++, ox, oy, oz); lp.setXYZ(nl++, w[0], w[1], w[2]); }
+    }
+    v.lines.geometry.setDrawRange(0, nl); v.points.geometry.setDrawRange(0, np);
+    lp.needsUpdate = pp.needsUpdate = true;
+  }
+  _fillCloud(v, res) {
+    const pp = v.points.geometry.attributes.position, cp = v.points.geometry.attributes.color, p = res.points, n = Math.min(p.length / 3, pp.count);
+    for (let i = 0; i < n; i++) {
+      const w = toWorld(res.pose, [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]), u = Math.max(0, Math.min(1, w[1] / 3));
+      pp.setXYZ(i, w[0], w[1], w[2]);
+      cp.setXYZ(i, Math.min(1, Math.max(0, 1.5 - Math.abs(4 * u - 3))), Math.min(1, Math.max(0, 1.5 - Math.abs(4 * u - 2))), Math.min(1, Math.max(0, 1.5 - Math.abs(4 * u - 1))));
+    }
+    v.points.geometry.setDrawRange(0, n); pp.needsUpdate = cp.needsUpdate = true;
+  }
+  // A camera's field of view as a pyramid: 2 m deep (RGB-D: up to its depth range, at most 3 m).
+  _frustum(v, r, s) {
+    const pose = sensorWorld(r, s), L = s.type === 'rgbd' ? Math.min(3, s.depthMax) : 2;
+    const tw = Math.tan(s.hfov * Math.PI / 360), th = Math.tan(cameraIntrinsics(s).vfov * Math.PI / 360);
+    const c = [[1, tw, th], [1, -tw, th], [1, -tw, -th], [1, tw, -th]].map(q => toWorld(pose, q.map(x => x * L)));
+    const p = v.lines.geometry.attributes.position; let k = 0;
+    for (let i = 0; i < 4; i++) { p.setXYZ(k++, ...pose.o); p.setXYZ(k++, ...c[i]); p.setXYZ(k++, ...c[i]); p.setXYZ(k++, ...c[(i + 1) % 4]); }
+    p.needsUpdate = true;
+  }
+
+  // The camera the POV view of robot r looks through: the one picked with "View" in the Robots window, else its first
+  // enabled camera. null: the robot has none (the POV then uses a fixed eye height).
+  povCameraOf(r) {
+    const cams = (r.sensors || []).filter(s => s.enabled && (s.type === 'camera' || s.type === 'rgbd'));
+    return cams.find(s => s.id === this.povSensor) || cams[0] || null;
+  }
+
+  // Render what a robot's camera sees. Returns { w, h, rgb (Uint8Array, rgb8, rows top to bottom), depth (Float32Array
+  // of metres along the optical axis, NaN outside depthMin..depthMax; RGB-D only) }.
+  // The colour image goes through the same tone mapping and sRGB output as the screen (OutputPass), without the
+  // screen's ambient occlusion and bloom. Overlays and the robot's own body are hidden while it renders, and the sun's
+  // shadow map from the last frame is reused.
+  captureCamera(sim, r, s) {
+    const R3 = this.renderer, w = s.width, h = s.height, pose = sensorWorld(r, s);
+    const cam = this._sensorCam ??= new THREE.PerspectiveCamera(); cam.layers.enable(DETAIL);
+    cam.fov = cameraIntrinsics(s).vfov; cam.aspect = w / h; cam.near = s.near || 0.05; cam.far = Math.max(s.far || 60, s.depthMax || 0);
+    cam.position.set(...pose.o); cam.up.set(pose.R[2], pose.R[5], pose.R[8]);
+    cam.lookAt(pose.o[0] + pose.R[0], pose.o[1] + pose.R[3], pose.o[2] + pose.R[6]);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    let T = this._sensorRT;
+    if (!T || T.w !== w || T.h !== h) {
+      if (T) for (const k of ['hdr', 'ldr', 'depth']) T[k].dispose();
+      T = this._sensorRT = { w, h, hdr: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), ldr: new THREE.WebGLRenderTarget(w, h),
+        depth: new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px: new Uint8Array(w * h * 4), fpx: new Float32Array(w * h * 4) };
+    }
+    this._sensorOut ??= new OutputPass();
+    const st = this._sensorBegin(r);
+    R3.setRenderTarget(T.hdr); R3.clear(); R3.render(this.scene, cam);
+    this._sensorOut.render(R3, T.ldr, T.hdr);
+    R3.readRenderTargetPixels(T.ldr, 0, 0, w, h, T.px);
+    const rgb = new Uint8Array(w * h * 3);
+    for (let y = 0; y < h; y++) {   // GL rows run bottom to top; image rows top to bottom
+      const src = (h - 1 - y) * w * 4, dst = y * w * 3;
+      for (let x = 0; x < w; x++) { rgb[dst + x * 3] = T.px[src + x * 4]; rgb[dst + x * 3 + 1] = T.px[src + x * 4 + 1]; rgb[dst + x * 3 + 2] = T.px[src + x * 4 + 2]; }
+    }
+    let depth = null;
+    if (s.type === 'rgbd') {
+      const sc = this.scene, bg = sc.background, fog = sc.fog, cc = R3.getClearColor(new THREE.Color()), ca = R3.getClearAlpha();
+      sc.background = null; sc.fog = null; sc.overrideMaterial = this._depthMat ??= depthMaterial(); R3.setClearColor(0x000000, 0);
+      cam.layers.disable(DETAIL);
+      R3.setRenderTarget(T.depth); R3.clear(); R3.render(sc, cam);
+      sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
+      R3.readRenderTargetPixels(T.depth, 0, 0, w, h, T.fpx);
+      depth = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const z = T.fpx[((h - 1 - y) * w + x) * 4];
+        depth[y * w + x] = z >= s.depthMin && z <= s.depthMax ? z : NaN;
+      }
+    }
+    this._sensorEnd(st);
+    return { w, h, rgb, depth };
+  }
+
+  // Set the scene up for a sensor of robot r, and put it back afterwards: overlays and the robot's own body are hidden,
+  // indoor walls cut down for the orbit view are restored (a sensor sees them whole), and the sun's shadow map from the
+  // last frame is reused. The scene's world matrices are brought up to date once here instead of in every render
+  // (a lidar renders the scene several times, and the walk through every person's skeleton adds up).
+  _sensorBegin(r) {
+    const R3 = this.renderer, own = this.robotMeshes.get(r)?.mesh;
+    const st = { own, ownVis: own?.visible, ov: this.overlay.visible, au: R3.shadowMap.autoUpdate, prev: R3.getRenderTarget(), cut: this._cutState,
+      mau: this.scene.matrixWorldAutoUpdate };
+    if (own) own.visible = false;
+    this.overlay.visible = false; R3.shadowMap.autoUpdate = false;
+    if (st.cut) { for (const m of this.cut) m.scale.y = 1; for (const m of this.cutHide) m.visible = true; }
+    this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
+    return st;
+  }
+  _sensorEnd(st) {
+    const R3 = this.renderer;
+    R3.setRenderTarget(st.prev);
+    if (st.cut) { const H = this.env?.ceiling || 3; for (const m of this.cut) m.scale.y = 1.15 / H; for (const m of this.cutHide) m.visible = false; }
+    if (st.own) st.own.visible = st.ownVis;
+    this.overlay.visible = st.ov; R3.shadowMap.autoUpdate = st.au; this.scene.matrixWorldAutoUpdate = st.mau;
+  }
+
+  // A lidar sweep measured against the rendered 3D scene, the way Gazebo's GPU lidar works, with the same result as
+  // sensors.js scan2d / scan3d. The lidar's field of view is split into horizontal sectors of at most 90°; each is
+  // rendered from the sensor with rangeMaterial (distance from the sensor per pixel) through a camera whose frustum
+  // just covers the sector and the lidar's elevation range, at about 1.5 pixels per ray. Each ray then reads the
+  // distance where it passes through the image (see sampleDepth: exact on flat surfaces, nothing blended across edges).
+  // So lidars see the actual shapes: people's legs and arms in their current pose, furniture, trees, the floor, the
+  // ceiling and imported world meshes.
+  lidarScan(sim, r, s) {
+    const R3 = this.renderer, pose = sensorWorld(r, s), g = lidarGrid(s), plan = this._lidarPlan(s, g);
+    const mat = this._rangeMat ??= rangeMaterial();
+    const cam = this._lidarCam ??= new THREE.PerspectiveCamera();
+    const near = Math.min(0.05, Math.max(0.01, s.rangeMin * 0.5)), far = s.rangeMax * 1.05;
+    const dir = v => { const w = toWorld(pose, v); return [w[0] - pose.o[0], w[1] - pose.o[1], w[2] - pose.o[2]]; };
+    const up = dir([0, 0, 1]);
+    const sc = this.scene, bg = sc.background, fog = sc.fog, cc = R3.getClearColor(new THREE.Color()), ca = R3.getClearAlpha();
+    const st = this._sensorBegin(r);
+    sc.background = null; sc.fog = null; sc.overrideMaterial = mat; R3.setClearColor(0x000000, 0);
+    const rt = plan.rt;
+    try {
+      rt.scissorTest = false; rt.viewport.set(0, 0, plan.W, plan.h); R3.setRenderTarget(rt); R3.clear();
+      for (const q of plan.sectors) {   // each sector into its own columns of the atlas
+        const f = dir([Math.cos(q.center), Math.sin(q.center), 0]);
+        cam.position.set(...pose.o); cam.up.set(...up);
+        cam.lookAt(pose.o[0] + f[0], pose.o[1] + f[1], pose.o[2] + f[2]); cam.updateMatrixWorld();
+        cam.projectionMatrix.makePerspective(q.left * near, q.right * near, q.top * near, q.bottom * near, near, far);
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+        rt.viewport.set(q.x0, 0, q.w, q.h); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
+        R3.setRenderTarget(rt); R3.render(sc, cam);
+      }
+      R3.readRenderTargetPixels(rt, 0, 0, plan.W, plan.h, plan.buf);   // one read (a GPU sync) for the whole sweep
+    } finally {
+      rt.scissorTest = false;
+      sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
+      this._sensorEnd(st);
+    }
+    // Rays: azimuth a and elevation e in the sensor frame. In a sector camera looking at azimuth c, the ray crosses the
+    // image plane at x = -tan(a - c) (azimuth grows to the left, image x to the right), y = tan(e) / cos(a - c).
+    // The depth there comes from sampleDepth (exact on flat surfaces, no points floating between a person and the
+    // wall behind). Range = depth · |(x, y, 1)|.
+    const { n, m, inc, a0, e0, einc } = g, two = s.type === 'lidar2d', noise = s.noise || 0;
+    const ranges = two ? new Array(n) : null, pts = two ? null : new Float32Array(n * m * 3);
+    let k = 0;
+    for (let j = 0; j < m; j++) {
+      const e = e0 + j * einc, te = Math.tan(e), ce = Math.cos(e), se = Math.sin(e);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i * inc, qi = Math.min(plan.sectors.length - 1, Math.max(0, Math.floor((a - plan.a0) / plan.width)));
+        const q = plan.sectors[qi], l = a - q.center, x = -Math.tan(l), y = te / Math.cos(l);
+        const fx = (x - q.left) / (q.right - q.left) * q.w - 0.5, fy = (y - q.bottom) / (q.top - q.bottom) * q.h - 0.5;
+        const z = sampleDepth(plan.buf, plan.W, q.x0, q.w, q.h, fx, fy), d = z * Math.sqrt(1 + x * x + y * y);
+        const ok = d > s.rangeMin && d <= s.rangeMax;
+        const v = ok ? d + (noise ? noise * (Math.random() + Math.random() + Math.random() - 1.5) : 0) : 0;
+        if (two) ranges[i] = ok ? Math.max(s.rangeMin, v) : Infinity;
+        else if (ok) { pts[k++] = ce * Math.cos(a) * v; pts[k++] = ce * Math.sin(a) * v; pts[k++] = se * v; }
+      }
+    }
+    return two ? { kind: 'scan', pose, ranges, angleMin: a0, angleInc: inc, rangeMin: s.rangeMin, rangeMax: s.rangeMax }
+      : { kind: 'points', pose, points: pts.subarray(0, k) };
+  }
+  // The sectors of a lidar (cached per configuration): k sectors of hfov / k each, widened by one ray on either side
+  // (for the 'nonrepetitive' shift), vertical extent covering the elevation range at the sector's edges (2D lidars get
+  // a thin band around the horizon), elevations clamped to ±80°. The sectors are drawn side by side into one float
+  // render target (the atlas), read back at once.
+  _lidarPlan(s, g) {
+    const key = [s.type, s.hfov, s.samples, s.channels, s.vfov?.join(','), s.pattern].join('|');
+    this._lidarPlans ??= new Map();
+    let p = this._lidarPlans.get(key);
+    if (p) return p;
+    const D = Math.PI / 180, k = Math.max(1, Math.ceil(s.hfov / 90 - 1e-9)), span = g.full ? 2 * Math.PI : s.hfov * D;
+    const width = span / k, half = Math.min(85 * D, width / 2 + g.inc), tH = Math.tan(half), cH = Math.cos(half);
+    const is3d = s.type === 'lidar3d', lim = 80 * D;
+    const vmin = Math.max(-lim, is3d ? s.vfov[0] * D : -0.25 * D), vmax = Math.min(lim, is3d ? s.vfov[1] * D + g.einc : 0.25 * D);
+    const top = vmax >= 0 ? Math.tan(vmax) / cH : Math.tan(vmax), bottom = vmin <= 0 ? Math.tan(vmin) / cH : Math.tan(vmin);
+    const vres = is3d && g.m > 1 ? g.einc : 0.5 * D;
+    const maxW = Math.floor(Math.min(8192, this.renderer.capabilities.maxTextureSize) / k) - 4;   // atlas width limit
+    let w = Math.min(maxW, Math.max(16, Math.ceil(1.5 * 2 * tH / g.inc))), h = Math.min(2048, Math.max(2, Math.ceil(1.5 * (top - bottom) / vres)));
+    // Two more pixels on every side, so rays at the corners of a sector still have pixel centres around them to
+    // interpolate between (without them the steepest rays fell back to the nearest pixel: centimetres off on a floor).
+    const mx = 2 * (2 * tH) / w, my = 2 * (top - bottom) / h;
+    w += 4; h += 4;
+    p = { a0: g.full ? -Math.PI : -s.hfov * D / 2, width, sectors: [], W: k * w, h };
+    for (let q = 0; q < k; q++) p.sectors.push({ center: p.a0 + (q + 0.5) * width, left: -tH - mx, right: tH + mx, top: top + my, bottom: bottom - my, w, h, x0: q * w });
+    p.rt = new THREE.WebGLRenderTarget(p.W, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    p.buf = new Float32Array(p.W * h * 4);
+    if (this._lidarPlans.size >= 16) {   // sensors edited many times: drop the oldest plan
+      const [old, op] = this._lidarPlans.entries().next().value; op.rt.dispose(); this._lidarPlans.delete(old);
+    }
+    this._lidarPlans.set(key, p);
+    return p;
   }
 
   // Switch camera mode. Only orbit is user-controlled; the others are placed every frame by _camera. The orbit
@@ -1334,6 +1654,7 @@ export class Renderer {
     this.camMode = mode;
     this.controls.enabled = mode === 'orbit';
     this.camera.fov = mode === 'pov' || mode === 'human' ? 72 : 50; this.camera.updateProjectionMatrix();
+    this.camera.up.set(0, 1, 0);   // a robot camera may have been tilted or rolled
     if (mode === 'orbit' && this._savedOrbit) { this.camera.position.copy(this._savedOrbit.p); this.controls.target.copy(this._savedOrbit.t); }
     this._snap = true;
   }
@@ -1355,7 +1676,14 @@ export class Renderer {
     if (m === 'follow') {
       const want = new THREE.Vector3(target.x - fx * 4.2, 2.8, target.z - fz * 4.2);
       c.position.lerp(want, k); c.lookAt(target.x + fx * 2, 0.6, target.z + fz * 2);
+    } else if (target.kind === 'robot' && this.povCameraOf(target)) {
+      // Through the robot's camera: its mount position and orientation, and its vertical field of view.
+      const s = this.povCameraOf(target), p = sensorWorld(target, s), vf = cameraIntrinsics(s).vfov;
+      c.position.set(...p.o); c.up.set(p.R[2], p.R[5], p.R[8]);
+      c.lookAt(p.o[0] + p.R[0], p.o[1] + p.R[3], p.o[2] + p.R[6]);
+      if (Math.abs(c.fov - vf) > 1e-3) { c.fov = vf; c.updateProjectionMatrix(); }
     } else {
+      c.up.set(0, 1, 0);
       const eye = target.kind === 'robot' ? ({ delivery: 0.62, service: 1.25, base: 0.42, humanoid: 1.55 }[target.type] ?? Math.max(0.3, (modelMeta(target.type.slice(5))?.height || 0.5) * 0.9)) : 1.62 * (target.height || 1);
       c.position.set(target.x + fx * (target.r || 0.2), eye, target.z + fz * (target.r || 0.2));
       c.lookAt(target.x + fx * 6, eye * 0.85, target.z + fz * 6);
