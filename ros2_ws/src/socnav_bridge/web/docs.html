@@ -964,11 +964,12 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <h3 id="editing-sensors">Editing sensors</h3>
 <p>Each robot card in the <strong>Robots</strong> window has a <strong>Sensors</strong> card. Until you change anything, it lists the body's sensors. <strong>Customise</strong> copies them into the scenario, where you can:</p>
 <ul>
-<li>switch each one on or off, rename it, or remove it;</li>
+<li>switch each one on or off, rename it, change its <strong>Type</strong> (an RGB camera into an RGB-D one, a 2D lidar into a 3D one: the name, mount, frame and rate stay, the rest takes the new type's defaults), or remove it;</li>
 <li>set its mount (x forward, y left, z up in metres, and roll, pitch, yaw in degrees, in the robot's base frame, like a URDF joint), field of view, rate, range and number of rays, channels and vertical field of view (3D), image size and depth range (cameras), and its ROS frame;</li>
-<li>add a sensor of any type with <strong>+ Add sensor</strong>.</li>
+<li>add a sensor: pick its type under <strong>New sensor</strong> and click <strong>+ Add sensor</strong>.</li>
 </ul>
-<p><strong>Use the body's sensors</strong> throws the customisation away. Every edit restarts the scenario, like any other.</p>
+<p>There is no separate save step. Every edit applies at once (the scenario restarts) and becomes part of the scenario, so <strong>File → Save scenario file</strong> keeps it. <strong>Use the body's sensors</strong> throws the customisation away.</p>
+<p>For a URDF robot, <strong>Save to the … body</strong> makes the sensors part of the robot body instead: every robot of that body gets them, in every scenario, also after a reload. They are kept in this browser, and <strong>Robot bodies</strong> marks them as saved. <strong>Use the URDF's sensors</strong> in the Sensors card goes back to the ones found in the URDF.</p>
 <h3 id="seeing-what-they-measure">Seeing what they measure</h3>
 <p><strong>View → Sensor rays</strong> (off by default) draws, for every robot:</p>
 <div class="table"><table>
@@ -998,6 +999,8 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 </tbody>
 </table></div>
 <p>Every return of every sweep is drawn, so what you see is what is published: the rings a 3D lidar draws on the floor, the outline of a person's legs in a 2D scan, and the shadow a person casts on the wall behind them.</p>
+<h3 id="camera-images">Camera images</h3>
+<p><strong>View → Camera images</strong> (or <strong>Images</strong> on a camera in the Sensors card) opens a window with what a camera publishes: the colour image and, for an RGB-D camera, the depth image (near red, far blue, black where there is no reading, with the depth range under it). Pick the camera at the top; the images are redrawn four times a second while the window is open. On ROS 2, view the same images with <code>rqt_image_view</code> or RViz.</p>
 <h3 id="looking-through-a-camera">Looking through a camera</h3>
 <p>The <strong>POV</strong> camera (<kbd>4</kbd>) of a robot with a camera looks through that camera: from its mount, turned like it, with its vertical field of view (from its horizontal field of view and its image's aspect ratio). With several cameras, the <strong>View</strong> button on a camera in the Sensors card picks which. Robots without a camera keep the fixed eye height.</p>
 <h3 id="how-sensors-are-simulated">How sensors are simulated</h3>

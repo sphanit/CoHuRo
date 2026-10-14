@@ -16,7 +16,7 @@ import { Sim, DT, normalizeScenario, ROBOT_TYPES, PLANNERS, HUMAN_TASKS, ROBOT_T
 import { Voice } from './voice.js';
 import { Speech } from './speech.js';
 import { buildEnv, ENV_PRESETS, OBSTACLE_TYPES, WORLDS } from './env.js';
-import { MODELS, loadManifest, importFiles, loadImported, registerFromRos, forgetImported, modelMeta, instantiate } from './urdf.js';
+import { MODELS, loadManifest, importFiles, loadImported, registerFromRos, forgetImported, modelMeta, instantiate, setBodySensors, bodySensorsSaved } from './urdf.js';
 import { ensureWorldMesh, importWorldFile, loadImportedWorlds } from './world.js';
 import { SCENARIOS } from './scenarios.js';
 import { Renderer } from './render.js';
@@ -310,7 +310,7 @@ function talkSettings(o, kind) {
 
 // ---------- panes ----------
 // Redraw every editor window from the scenario.
-function renderPanes() { paneWorld(); panePeople(); paneRobots(); paneScript(); paneResults(); paneRos(); paneTalk(); if (isOpen('library')) paneLibrary(); }
+function renderPanes() { paneWorld(); panePeople(); paneRobots(); paneScript(); paneResults(); paneRos(); paneTalk(); if (isOpen('library')) paneLibrary(); if (isOpen('camera')) paneCamera(); }
 
 // The World window holds the whole scenario setup: run settings, environment, obstacles and the library.
 function scenarioSection() {
@@ -489,7 +489,7 @@ function robotBodies() {
       h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('b', { style: 'font:600 14px var(--font-head)' }, rec.label || rec.name), h('span', { class: 'chip ' + SOURCE[rec.source][1], style: 'margin-left:auto' }, SOURCE[rec.source][0])),
       h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, `type "${key}" · footprint r ${m.radius ?? '?'} m · height ${m.height ?? '?'} m · ${(m.wheels || []).length} drive wheels · root link ${rec.rootLink}`),
       h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, rec.sensors?.length
-        ? 'sensors: ' + rec.sensors.map(s => `${s.id} (${s.model || SENSOR_TYPES[s.type]})`).join(', ') : 'no sensors found in the URDF: robots of this body get a default 2D lidar'),
+        ? (bodySensorsSaved(rec.name) ? 'sensors (saved in the Robots window): ' : 'sensors: ') + rec.sensors.map(s => `${s.id} (${s.model || SENSOR_TYPES[s.type]})`).join(', ') : 'no sensors found in the URDF: robots of this body get a default 2D lidar'),
       rec.missing?.length ? h('p', { class: 'note', style: 'border-color:var(--warn)' }, 'Missing files: ' + rec.missing.join(', ')) : null,
       ...(rec.warnings || []).map(w => h('p', { class: 'note', style: 'border-color:var(--warn)' }, w)),
       h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => setTool({ kind: 'addRobot', type: key }, `Click the floor to place a ${rec.label || rec.name}`) }, 'Add to scenario'),
@@ -506,24 +506,40 @@ function robotBodies() {
 // The Sensors card of a robot in the Robots window. Until customised, a robot uses its body's sensors (found in its
 // URDF, or a default 2D lidar) and the card lists them. "Customise" copies them into the scenario (robots[].sensors),
 // where every field can be edited, sensors added or removed; "Use the body's sensors" goes back.
+const addSensorPick = { v: 'camera' };   // type of the next "+ Add sensor", remembered between redraws
 const SENSOR_COLOR = { lidar2d: 'var(--warn)', lidar3d: '#f472b6', camera: 'var(--accent)', rgbd: 'var(--ok)' };
 function sensorEditor(r) {
   const live = sim?.robots.find(x => x.id === r.id), own = Array.isArray(r.sensors), list = own ? r.sensors : live?.sensors || [];
   const body = h('div', { class: 'body' });
-  const view = s => h('button', { class: 'btn sm', title: 'Look through this camera (POV)', onclick: () => { if (live) { R.selected = live; R.povSensor = s.id; setCam('pov'); } } }, 'View');
+  const view = s => [h('button', { class: 'btn sm', title: 'Look through this camera (POV)', onclick: () => { if (live) { R.selected = live; R.povSensor = s.id; setCam('pov'); } } }, 'View'),
+    h('button', { class: 'btn sm', title: 'Its colour and depth images, live', onclick: () => openCameraView(r.id, s.id) }, 'Images')];
+  const body0 = /^urdf:/.test(r.type) ? r.type.slice(5) : null, bodyRec = body0 && MODELS.get(body0);
   if (!own) {
     body.append(h('p', { class: 'note' }, 'From the robot\'s body: its URDF, or a default 2D lidar. Customise to edit them, add or remove sensors.'),
       ...list.map(s => h('div', { style: 'display:flex;gap:8px;align-items:center;font-size:12.5px' }, h('span', { class: 'dot', style: `background:${SENSOR_COLOR[s.type]}` }),
         h('b', { style: 'font:500 12.5px var(--font-data)' }, s.id), h('span', { class: 'sub', style: 'flex:1' }, `${s.model || SENSOR_TYPES[s.type]} · ${sensorSummary(s)}`),
-        s.type === 'camera' || s.type === 'rgbd' ? view(s) : null)),
-      h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => { r.sensors = clone(list).map(s => { delete s.topic; return s; }); openSensors.add(r.id); changed(true); } }, 'Customise')));
+        ...(s.type === 'camera' || s.type === 'rgbd' ? view(s) : []))),
+      h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => { r.sensors = clone(list).map(s => { delete s.topic; return s; }); openSensors.add(r.id); changed(true); } }, 'Customise'),
+        bodyRec && bodySensorsSaved(body0) ? h('button', { class: 'btn sm', title: 'Forget the sensors saved for this body and use the ones found in its URDF', onclick: () => {
+          registerUrdfType(setBodySensors(body0, null)); changed(true); toast(`${bodyRec.label || body0}: back to the sensors found in its URDF.`); } }, 'Use the URDF\'s sensors') : null));
   } else {
     list.forEach((s, i) => {
       const n = (key, o = {}) => num(s, key, { step: 0.1, ...o }), en = h('input', { type: 'checkbox', title: 'Enabled' }); en.checked = s.enabled !== false;
       en.onchange = () => { s.enabled = en.checked; changed(false); };
       // Label above its fields, so three numbers get the window's full width.
       const fld = (label, ...ctrl) => h('div', { style: 'display:grid;gap:3px' }, h('label', { class: 'sub' }, label), h('div', { class: 'row2' }, ...ctrl));
+      // Type: switching keeps the name, mount, frame and rate; the rest takes the new type's defaults.
+      const type = h('select', { class: 'f', title: 'Sensor type' }, Object.entries(SENSOR_TYPES).map(([v, l]) => h('option', { value: v }, l)));
+      type.value = s.type;
+      type.onchange = () => {
+        const keep = { id: s.id, enabled: s.enabled, frame: s.frame, xyz: s.xyz, rpy: s.rpy, rate: s.rate, topicOverride: s.topicOverride,
+          optical: s.type === 'camera' || s.type === 'rgbd' ? s.optical : undefined, model: 'Edited in the Robots window' };
+        const n = normalizeSensor({ ...keep, type: type.value }); delete n.topic;
+        if ((s.type === 'camera' || s.type === 'rgbd') && (n.type === 'camera' || n.type === 'rgbd')) Object.assign(n, { hfov: s.hfov, width: s.width, height: s.height, near: s.near, far: s.far });
+        r.sensors[i] = n; changed(true);
+      };
       const rows = [
+        fld('Type', type),
         fld('Mount x, y, z (m)', n('xyz', { idx: 0, step: 0.05 }), n('xyz', { idx: 1, step: 0.05 }), n('xyz', { idx: 2, step: 0.05 })),
         fld('Roll, pitch, yaw (°)', n('rpy', { idx: 0, step: 5 }), n('rpy', { idx: 1, step: 5 }), n('rpy', { idx: 2, step: 5 })),
         fld('FOV (°), rate (Hz)', n('hfov', { step: 5, min: 1, max: 360 }), n('rate', { step: 1, min: 0.1 })),
@@ -538,12 +554,12 @@ function sensorEditor(r) {
         h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: `background:${SENSOR_COLOR[s.type]}` }),
           h('input', { class: 'f', value: s.id, style: 'max-width:150px;font:500 12.5px var(--font-data)', onchange: e => { s.id = e.target.value.trim() || s.id; changed(true); } }),
           h('span', { class: 'sub', style: 'flex:1' }, s.model || SENSOR_TYPES[s.type]), en,
-          s.type === 'camera' || s.type === 'rgbd' ? view(s) : null,
+          ...(s.type === 'camera' || s.type === 'rgbd' ? view(s) : []),
           h('button', { class: 'btn sm danger', title: 'Remove this sensor', onclick: () => { r.sensors.splice(i, 1); changed(true); } }, '×')),
         h('div', { class: 'sub' }, `${SENSOR_TYPES[s.type]} · ${sensorSummary(normalizeSensor(s))}`), ...rows));
     });
-    const pick = { v: 'camera' };
-    body.append(h('div', { class: 'btns', style: 'align-items:center' }, sel(pick, 'v', SENSOR_TYPES, { onchange: () => {} }),
+    const pick = addSensorPick;
+    body.append(h('div', { class: 'btns', style: 'align-items:center' }, h('span', { class: 'sub' }, 'New sensor:'), sel(pick, 'v', SENSOR_TYPES, { onchange: () => {} }),
       h('button', { class: 'btn sm accent', onclick: () => {
         const base = { lidar2d: { xyz: [0, 0, 0.3] }, lidar3d: { xyz: [0, 0, 1] }, camera: { xyz: [0.2, 0, 1] }, rgbd: { xyz: [0.2, 0, 1] } }[pick.v];
         const ids = new Set(r.sensors.map(s => s.id)); let id = pick.v, k = 2; while (ids.has(id)) id = pick.v + k++;
@@ -551,13 +567,77 @@ function sensorEditor(r) {
         r.sensors.push(s); changed(true);
       } }, '+ Add sensor'),
       h('button', { class: 'btn sm', onclick: () => { delete r.sensors; changed(true); } }, 'Use the body\'s sensors')),
-      h('p', { class: 'note' }, 'Mounts are in the robot\'s base frame (x forward, y left, z up), like a URDF joint. View → Sensor rays shows what they measure.'));
+      bodyRec ? h('div', { class: 'btns' }, h('button', { class: 'btn sm', title: 'Every robot of this body gets these sensors, in every scenario, also after a reload (kept in this browser)', onclick: () => {
+        registerUrdfType(setBodySensors(body0, clone(r.sensors).map(x => { delete x.topic; return x; })));
+        delete r.sensors; changed(true); toast(`Saved as the sensors of ${bodyRec.label || body0}: every robot of this body now has them.`, 6000);
+      } }, `Save to the ${bodyRec.label || body0} body`)) : null,
+      h('p', { class: 'note' }, 'Changes apply at once (the scenario restarts) and belong to this scenario: File → Save scenario file keeps them.' +
+        (bodyRec ? ' Save to the body to give them to every robot of this body.' : '') +
+        ' Mounts are in the robot\'s base frame (x forward, y left, z up), like a URDF joint. View → Sensor rays shows what lidars measure; Images shows what a camera sees.'));
   }
   const on = list.filter(s => s.enabled !== false).length;
   return h('details', { class: 'card', open: openSensors.has(r.id) ? true : null, ontoggle: e => { if (e.target.open) openSensors.add(r.id); else openSensors.delete(r.id); } },
     h('summary', {}, h('span', { class: 'dot', style: 'background:var(--warn)' }), h('span', { class: 'meta', style: 'color:var(--fg)' }, 'Sensors'),
       h('span', { class: 'meta', style: 'text-align:right' }, `${on} on · ${own ? 'customised' : 'from the body'}`)),
     body);
+}
+
+// The Camera images window: what a robot's camera sees, as it would publish it on ROS. The colour image on top and,
+// for RGB-D cameras, the depth image below it (near red, far blue, no reading black), redrawn four times a second
+// from the same renders as the ROS images (captureCamera), for one camera picked in the window.
+const camView = { robot: null, sensor: null, wait: 0 };
+function cameraList() {
+  return sim ? sim.robots.flatMap(r => (r.sensors || []).filter(s => s.enabled && (s.type === 'camera' || s.type === 'rgbd')).map(s => [r, s])) : [];
+}
+function openCameraView(robot, sensor) {
+  if (robot) Object.assign(camView, { robot, sensor });
+  if (isOpen('robots')) setPinned('robots', true);   // keep the editor open beside it
+  openWin('camera'); setPinned('camera', true);
+}
+function paneCamera() {
+  const p = $('[data-pane="camera"]'); p.replaceChildren();
+  const cams = cameraList();
+  if (!cams.length) { p.append(h('p', { class: 'sub' }, 'No robot in this scenario has a camera. Add one in the Robots window: Sensors → Customise → New sensor.')); return; }
+  if (!cams.some(([r, s]) => r.id === camView.robot && s.id === camView.sensor)) [camView.robot, camView.sensor] = [cams[0][0].id, cams[0][1].id];
+  const pick = { v: camView.robot + '/' + camView.sensor };
+  const opts = Object.fromEntries(cams.map(([r, s]) => [r.id + '/' + s.id, `${r.id} · ${s.id} (${SENSOR_TYPES[s.type]})`]));
+  p.append(row('Camera', sel(pick, 'v', opts, { onchange: () => { [camView.robot, camView.sensor] = pick.v.split('/'); camView.wait = 0; paneCamera(); } })));
+  const [, s] = cams.find(([r, x]) => r.id === camView.robot && x.id === camView.sensor);
+  camView.rgb = h('canvas', { style: 'width:100%;border-radius:6px;background:#000' });
+  camView.depth = s.type === 'rgbd' ? h('canvas', { style: 'width:100%;border-radius:6px;background:#000' }) : null;
+  p.append(h('div', { class: 'sub' }, `Colour, ${s.width} × ${s.height}`), camView.rgb);
+  if (camView.depth) p.append(h('div', { class: 'sub' }, 'Depth'), camView.depth,
+    h('div', { style: `height:8px;border-radius:4px;background:linear-gradient(90deg,${[0, 0.25, 0.5, 0.75, 1].map(u => `rgb(${turbo(u).join(',')})`).join(',')})` }),
+    h('div', { class: 'sub', style: 'display:flex;justify-content:space-between' }, h('span', {}, `${s.depthMin} m`), h('span', {}, 'black: no reading'), h('span', {}, `${s.depthMax} m`)));
+  p.append(h('p', { class: 'note' }, 'The same images the camera publishes on ROS 2' + (s.type === 'rgbd' ? ' (colour rgb8, depth 32FC1 in metres)' : ' (rgb8)') + ', updated four times a second while this window is open.'));
+  camView.wait = 0;
+}
+// Turbo colour map (polynomial fit, Google): u = 0 dark red ... 1 dark blue here, reversed so near is warm.
+function turbo(u) {
+  const q = 1 - u, c = v => Math.max(0, Math.min(255, Math.round(v)));
+  return [c(34.61 + q * (1172.33 - q * (10793.56 - q * (33300.12 - q * (38394.49 - q * 14825.05))))),
+    c(23.31 + q * (557.33 + q * (1225.33 - q * (3574.96 - q * (1073.77 + q * 707.56))))),
+    c(27.2 + q * (3211.1 - q * (15327.97 - q * (27814 - q * (22569.18 - q * 6838.66))))) ];
+}
+function drawCameraView(dt) {
+  camView.wait -= dt; if (camView.wait > 0) return;
+  camView.wait = 0.25;
+  const r = sim?.robots.find(x => x.id === camView.robot), s = r?.sensors?.find(x => x.id === camView.sensor && x.enabled);
+  if (!r || !s || !camView.rgb?.isConnected) { paneCamera(); return; }
+  let img; try { img = R.captureCamera(sim, r, s); } catch (e) { console.warn('Camera image failed:', e); return; }
+  const { w, h: ht } = img;
+  for (const cv of [camView.rgb, camView.depth]) if (cv && (cv.width !== w || cv.height !== ht)) { cv.width = w; cv.height = ht; }
+  const g = camView.rgb.getContext('2d'), a = g.createImageData(w, ht);
+  for (let i = 0; i < w * ht; i++) { a.data[i * 4] = img.rgb[i * 3]; a.data[i * 4 + 1] = img.rgb[i * 3 + 1]; a.data[i * 4 + 2] = img.rgb[i * 3 + 2]; a.data[i * 4 + 3] = 255; }
+  g.putImageData(a, 0, 0);
+  if (camView.depth && img.depth) {
+    const gd = camView.depth.getContext('2d'), b = gd.createImageData(w, ht), span = s.depthMax - s.depthMin;
+    for (let i = 0; i < w * ht; i++) {
+      const d = img.depth[i], c = Number.isFinite(d) ? turbo(Math.min(1, Math.max(0, (d - s.depthMin) / span))) : [0, 0, 0];
+      b.data[i * 4] = c[0]; b.data[i * 4 + 1] = c[1]; b.data[i * 4 + 2] = c[2]; b.data[i * 4 + 3] = 255;
+    }
+    gd.putImageData(b, 0, 0);
+  }
 }
 
 function paneRobots() {
@@ -1003,7 +1083,7 @@ function setCam(mode) {
 const WINDOWS = {
   world: ['World', () => paneWorld()], people: ['People', () => panePeople()],
   robots: ['Robots', () => paneRobots()], script: ['Script', () => paneScript(), 'wide'], talk: ['Talk', () => paneTalk(), 'wide'], results: ['Results', () => paneResults(), 'wide'],
-  ros: ['ROS 2', () => paneRos()], docs: ['Documentation', () => paneDocs(), 'docs'], library: ['Scenario library', () => paneLibrary(), 'wide'],
+  ros: ['ROS 2', () => paneRos()], camera: ['Camera images', () => paneCamera(), 'wide'], docs: ['Documentation', () => paneDocs(), 'docs'], library: ['Scenario library', () => paneLibrary(), 'wide'],
 };
 const wins = {}; let openDrop = null, hiddenSet = [], zTop = 7;
 const svg = d => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 16 16'); e.setAttribute('fill', 'none'); e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', '1.6'); e.innerHTML = d; return e; };
@@ -1113,6 +1193,7 @@ function viewItems() {
     { label: 'Frame the whole world', run: () => { setCam('orbit'); R._frameCamera(R.env); } },
     '-', { header: 'Overlays' },
     ov('space', 'Personal space'), ov('paths', 'Robot plans and goals'), ov('groups', 'Groups and queues'), ov('talk', 'Conversation links'), ov('regions', 'Spawn and goal regions'), ov('trails', 'Robot trails'), ov('labels', 'Name labels'), ov('sensors', 'Sensor rays'),
+    { label: 'Camera images (colour and depth)', checked: isOpen('camera'), run: () => openCameraView() },
     '-', { header: 'Render quality' },
     ...[['low', 'Low (fast)'], ['medium', 'Medium'], ['high', 'High (soft shadows, AO)']].map(([q, l]) => ({ label: l, checked: R.quality === q, run: () => R.setQuality(q) })),
     '-',
@@ -1544,6 +1625,7 @@ function loop() {
   if (ros.connected) for (const [r, s] of sensorHub.dueCameras(sim)) {
     try { ros.sendImage(r, s, R.captureCamera(sim, r, s), sim.t); } catch (e) { console.warn('Camera image failed:', s.id, e); }
   }
+  if (isOpen('camera')) drawCameraView(dt);
   R.render();
   drawLabels();
   drawBubbles();

@@ -373,11 +373,13 @@ Anything else gets the generic parameters of its type: 2D lidar 360°, 720 rays,
 
 Each robot card in the **Robots** window has a **Sensors** card. Until you change anything, it lists the body's sensors. **Customise** copies them into the scenario, where you can:
 
-- switch each one on or off, rename it, or remove it;
+- switch each one on or off, rename it, change its **Type** (an RGB camera into an RGB-D one, a 2D lidar into a 3D one: the name, mount, frame and rate stay, the rest takes the new type's defaults), or remove it;
 - set its mount (x forward, y left, z up in metres, and roll, pitch, yaw in degrees, in the robot's base frame, like a URDF joint), field of view, rate, range and number of rays, channels and vertical field of view (3D), image size and depth range (cameras), and its ROS frame;
-- add a sensor of any type with **+ Add sensor**.
+- add a sensor: pick its type under **New sensor** and click **+ Add sensor**.
 
-**Use the body's sensors** throws the customisation away. Every edit restarts the scenario, like any other.
+There is no separate save step. Every edit applies at once (the scenario restarts) and becomes part of the scenario, so **File → Save scenario file** keeps it. **Use the body's sensors** throws the customisation away.
+
+For a URDF robot, **Save to the … body** makes the sensors part of the robot body instead: every robot of that body gets them, in every scenario, also after a reload. They are kept in this browser, and **Robot bodies** marks them as saved. **Use the URDF's sensors** in the Sensors card goes back to the ones found in the URDF.
 
 ### Seeing what they measure
 
@@ -391,6 +393,10 @@ Each robot card in the **Robots** window has a **Sensors** card. Until you chang
 | RGB-D camera | Its field of view, as deep as its depth range up to 3 m (green) |
 
 Every return of every sweep is drawn, so what you see is what is published: the rings a 3D lidar draws on the floor, the outline of a person's legs in a 2D scan, and the shadow a person casts on the wall behind them.
+
+### Camera images
+
+**View → Camera images** (or **Images** on a camera in the Sensors card) opens a window with what a camera publishes: the colour image and, for an RGB-D camera, the depth image (near red, far blue, black where there is no reading, with the depth range under it). Pick the camera at the top; the images are redrawn four times a second while the window is open. On ROS 2, view the same images with `rqt_image_view` or RViz.
 
 ### Looking through a camera
 

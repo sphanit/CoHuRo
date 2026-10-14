@@ -72,12 +72,28 @@ export function registerModel(rec) {
   rec.rootLink = rootLinkOf(rec.xml);
   if (rec.meta) rec.meta.rootLink = rec.rootLink;
   // Sensors found in the URDF (cameras, lidars) and its fixed joints, which the ROS bridge publishes as static TF.
+  // A body's sensors can be replaced in the Robots window (setBodySensors); those win over the detected ones.
   const det = detectSensorsFromUrdf(rec.xml, rec.rootLink);
-  rec.sensors = det.sensors; rec.tf = det.tf;
+  rec.detectedSensors = det.sensors; rec.sensors = savedBodySensors()[rec.name] || det.sensors; rec.tf = det.tf;
   MODELS.set(rec.name, rec);
   templates.delete(rec.name);
   return rec;
 }
+
+// Sensors saved for a body in the Robots window, by model name, kept in this browser (localStorage), so every robot
+// of that body gets them in every scenario, also after a reload. Bundled and imported models alike.
+const BODY_SENSORS_KEY = 'sns-body-sensors';
+function savedBodySensors() { try { return JSON.parse(localStorage.getItem(BODY_SENSORS_KEY) || '{}') || {}; } catch { return {}; } }
+// Replace the sensors of model `name` (a list of sensor specs), or go back to the ones found in its URDF (null).
+export function setBodySensors(name, sensors) {
+  const rec = MODELS.get(name); if (!rec) return null;
+  const all = savedBodySensors();
+  if (sensors) all[name] = sensors; else delete all[name];
+  try { localStorage.setItem(BODY_SENSORS_KEY, JSON.stringify(all)); } catch (e) { console.warn('Body sensors not saved:', e?.message || e); }
+  rec.sensors = sensors || rec.detectedSensors;
+  return rec;
+}
+export const bodySensorsSaved = name => !!savedBodySensors()[name];
 
 // robots/index.json: [{ name, label, urdf, packages: { pkg: "path" }, radius, max_speed }]
 export async function loadManifest(url = 'robots/index.json') {
