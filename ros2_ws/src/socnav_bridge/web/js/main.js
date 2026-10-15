@@ -673,16 +673,19 @@ function paneRobots() {
 }
 
 // Script event triggers and actions offered in the Script window (see Sim._events and Sim._apply in sim.js).
-const TRIGGERS = { t: 'At time (s)', near: 'When robot is near a point', humanWithin: 'When a person is within (m) of robot', reached: 'When robot reaches its goal' };
+const TRIGGERS = { t: 'At time (s)', near: 'When robot is near a point', humanWithin: 'When a person is within (m) of robot', reached: 'When robot reaches its goal',
+  liftLanding: 'When robot waits at the elevator', liftCar: 'When robot waits in the elevator car' };
 const ACTIONS = { note: 'Show a note', pause: 'Pause the simulation', end: 'End the trial', setGoal: 'Send robot/group to a point', setSpeed: 'Change speed', setTask: 'Change group task', remove: 'Remove robot/group',
-  interact: 'Start a conversation', say: 'Say a line (spoken)' };
+  interact: 'Start a conversation', say: 'Say a line (spoken)', lift: 'Call or send the elevator' };
 // One-line description of a script event, for the timeline.
 function eventText(e) {
-  const trig = e.t != null ? `t=${e.t}s` : e.when?.near ? `${e.when.robot || 'robot'} near (${e.when.near.x}, ${e.when.near.z})` : e.when?.humanWithin != null ? `person within ${e.when.humanWithin} m of ${e.when.robot || 'robot'}` : e.when?.reached ? `${e.when.robot || 'robot'} reaches goal` : '?';
+  const trig = e.t != null ? `t=${e.t}s` : e.when?.near ? `${e.when.robot || 'robot'} near (${e.when.near.x}, ${e.when.near.z})` : e.when?.humanWithin != null ? `person within ${e.when.humanWithin} m of ${e.when.robot || 'robot'}` : e.when?.reached ? `${e.when.robot || 'robot'} reaches goal`
+    : e.when?.waitingLift ? `${e.when.robot || 'robot'} waits ${e.when.waitingLift === 'car' ? 'in the elevator' : e.when.waitingLift === 'landing' ? 'at the elevator' : 'for the elevator'}` : '?';
   const tgt = e.do === 'interact' ? `${e.robot || 'nearest robot'} ↔ ${e.human || (e.group ? 'someone in ' + e.group : 'nearest person')}${e.initiator === 'human' ? ' (person starts)' : ''}` : e.robot || e.group || e.human || '';
   const extra = e.do === 'note' || e.do === 'say' ? `“${e.text}”` : e.do === 'setGoal' ? `(${e.goal?.x}, ${e.goal?.z})` : e.do === 'setSpeed' ? JSON.stringify(e.speed) : e.do === 'setTask' ? e.task
-    : e.do === 'interact' && e.dialogue ? `${parseDialogue(e.dialogue)?.length || 0} lines` : '';
-  return `${trig} → ${e.do} ${tgt} ${extra}`;
+    : e.do === 'interact' && e.dialogue ? `${parseDialogue(e.dialogue)?.length || 0} lines`
+    : e.do === 'lift' ? [e.to != null && `to ${e.to === 'robot' ? "robot's floor" : e.to === 'goal' ? "robot's goal floor" : e.to}`, e.open != null && `doors ${e.open}`].filter(Boolean).join(', ') : '';
+  return `${trig}${e.delay ? ` +${e.delay}s` : ''} → ${e.do} ${tgt} ${extra}`;
 }
 // The Script window: the event timeline, a form to add an event, and the whole scenario as editable JSON.
 function paneScript() {
@@ -691,10 +694,12 @@ function paneScript() {
   if (!scenario.events.length) p.append(h('p', { class: 'sub' }, 'No scripted events. Add one below, or edit the JSON directly.'));
   scenario.events.forEach((e, i) => p.append(h('div', { class: 'ev' }, h('span', { title: eventText(e) }, eventText(e)), h('button', { class: 'btn sm danger', onclick: () => { scenario.events.splice(i, 1); changed(true); } }, '×'))));
   // The "Add event" form's current values; sync() shows only the fields the chosen trigger and action use.
-  const ne = { trig: 't', tval: 5, act: 'note', target: '', text: 'Something happens', x: 0, z: 0, speed: 0.5, task: 'wander', person: 'nearest', init: 'robot', dlg: '' };
+  const ne = { trig: 't', tval: 5, act: 'note', target: '', text: 'Something happens', x: 0, z: 0, speed: 0.5, task: 'wander', person: 'nearest', init: 'robot', dlg: '', liftTo: 'robot', delay: 0 };
   const targets = { '': '—', ...Object.fromEntries(scenario.robots.map(r => ['robot:' + r.id, 'robot ' + r.id])), ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'group ' + g.id])) };
   const persons = { nearest: 'Nearest person', ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'Nearest in group ' + g.id])), ...(sim ? Object.fromEntries(sim.humans.map(x => [x.id, x.id])) : {}) };
   const valLabel = h('span', { class: 'sub' }), txtLabel = h('label', {}, 'Note text');
+  const R_delay = row('Delay (s)', num(ne, 'delay', { step: 0.5, min: 0, onchange: () => {} }), h('span', { class: 'sub' }, 'after the trigger'));
+  const R_lift = row('Elevator to', sel(ne, 'liftTo', { robot: "The robot's floor (call it)", goal: "The robot's goal floor (send it)" }, { onchange: () => {} }));
   const R_val = row('Value', num(ne, 'tval', { step: 0.5, onchange: () => {} }), valLabel);
   const R_pt = row('Point (x, z)', num(ne, 'x', { step: 0.5, onchange: () => {} }), num(ne, 'z', { step: 0.5, onchange: () => {} }));
   const R_tgt = row('Target', sel(ne, 'target', targets, { onchange: () => {} }));
@@ -706,7 +711,8 @@ function paneScript() {
   const R_dlg = h('div', { style: 'display:grid;gap:4px' }, h('label', { class: 'sub' }, 'Dialogue (optional, one turn per line; empty = the group\'s, or a free conversation)'),
     h('textarea', { class: 'f dlg', spellcheck: 'false', placeholder: 'R: Hello! Can I help you?\nH: Yes, where is the exit?\nR: Straight ahead.', oninput: e => { ne.dlg = e.target.value; } }));
   const sync = () => {
-    valLabel.textContent = { t: 'seconds', near: 'radius (m)', humanWithin: 'metres', reached: 'goals reached' }[ne.trig];
+    valLabel.textContent = { t: 'seconds', near: 'radius (m)', humanWithin: 'metres', reached: 'goals reached' }[ne.trig] || '';
+    R_val.hidden = ne.trig === 'liftLanding' || ne.trig === 'liftCar'; R_lift.hidden = ne.act !== 'lift';
     R_pt.hidden = !(ne.trig === 'near' || ne.act === 'setGoal');
     R_tgt.hidden = ['note', 'pause', 'end'].includes(ne.act);
     R_txt.hidden = ne.act !== 'note' && ne.act !== 'say'; txtLabel.textContent = ne.act === 'say' ? 'Line' : 'Note text';
@@ -715,19 +721,22 @@ function paneScript() {
   };
   const form = h('div', { class: 'card', style: 'padding:10px;display:grid;gap:8px' },
     h('h3', {}, 'Add event'),
-    row('Trigger', sel(ne, 'trig', TRIGGERS, { onchange: sync })), R_val, row('Action', sel(ne, 'act', ACTIONS, { onchange: sync })), R_pt, R_tgt, R_person, R_init, R_txt, R_spd, R_task, R_dlg,
+    row('Trigger', sel(ne, 'trig', TRIGGERS, { onchange: sync })), R_val, R_delay, row('Action', sel(ne, 'act', ACTIONS, { onchange: sync })), R_pt, R_tgt, R_person, R_init, R_txt, R_spd, R_task, R_lift, R_dlg,
     h('button', { class: 'btn accent', onclick: () => {
       const ev = { do: ne.act };
       const [kind, id] = ne.target.split(':'); const rid = kind === 'robot' ? id : scenario.robots[0]?.id;
       if (ne.trig === 't') ev.t = ne.tval;
       else if (ne.trig === 'near') ev.when = { robot: rid, near: { x: ne.x, z: ne.z, r: ne.tval || 2 } };
       else if (ne.trig === 'humanWithin') ev.when = { robot: rid, humanWithin: ne.tval };
+      else if (ne.trig === 'liftLanding' || ne.trig === 'liftCar') ev.when = { robot: rid, waitingLift: ne.trig === 'liftCar' ? 'car' : 'landing' };
       else ev.when = { robot: rid, reached: Math.max(1, ne.tval | 0) };
+      if (ne.delay > 0) ev.delay = ne.delay;
       if (kind === 'robot') ev.robot = id; if (kind === 'group') ev.group = id;
       if (ne.act === 'note' || ne.act === 'say') ev.text = ne.text;
       if (ne.act === 'setGoal') ev.goal = { x: ne.x, z: ne.z, r: 0.5 };
       if (ne.act === 'setSpeed') ev.speed = ne.speed;
       if (ne.act === 'setTask') ev.task = ne.task;
+      if (ne.act === 'lift') ev.to = ne.liftTo;
       if (ne.act === 'interact') {
         if (ne.person.startsWith('group:')) ev.group = ne.person.slice(6); else if (ne.person !== 'nearest') ev.human = ne.person;
         if (ne.init === 'human') ev.initiator = 'human';
@@ -754,11 +763,11 @@ function paneScript() {
       h('div', { class: 'body', style: 'font-size:12.5px;color:var(--muted);line-height:1.55' },
         h('div', {}, h('code', {}, 'env'), ' { preset, lighting, layout, width, doorWidth, size, floor, props, obstacles: [{type, x, z, rot}] }'),
         h('div', {}, h('code', {}, 'humans[]'), ' { id, task: ', Object.keys(HUMAN_TASKS).join(' | '), ', count, speed: [min,max], awareness 0–1, distracted 0–1, carry 0–1, walker 0–1, groupSize, model: mixed | man | woman | child | elder | family | xbot, startTime, interval, spawn/goal/area/exit: {x,z,r} or {x,z,w,d}, at, dir, serviceTime, waypoints: [[x,z]…], then, robot, followDist, interaction, voice }'),
-        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°}, goal: {x,z}, then, waypoints, target, maxSpeed, comfort, socialWeight, interaction, voice, sensors }'),
+        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°}, goal: {x,z,level}, autoLift, then, waypoints, target, maxSpeed, comfort, socialWeight, interaction, voice, sensors }'),
         h('div', {}, h('code', {}, 'sensors[]'), ' { id, type: ', Object.keys(SENSOR_TYPES).join(' | '), ', xyz: [fwd,left,up] m, rpy: [r,p,y]°, frame, enabled, rate, hfov°, samples, rangeMin, rangeMax, channels, vfov: [min,max]°, width, height, depthMin, depthMax } (leave out for the body\'s sensors)'),
         h('div', {}, h('code', {}, 'interaction'), ' { respond: ', Object.keys(RESPONSES).join(' | '), ', accept 0–1, initiate 0–1, range m, dialogue: ["R: …", "H: …", "R: [wait 15]"] (or several such lists), decline, talkGap, callDist, timeout, cooldown, responseTimeout }'),
         h('div', {}, h('code', {}, 'voice'), ' { variant: m1–m7 | f1–f5 | klatt | whisper…, pitch 0–99, rate wpm, lang } (espeak voice for scripted lines)'),
-        h('div', {}, h('code', {}, 'events[]'), ' { t | when: {robot, near:{x,z,r} | humanWithin | reached | time}, do: note | pause | end | setGoal | setSpeed | setTask | spawn | remove | interact | say, robot | group | human, text, goal, speed, task, humans, robotSpec, initiator, dialogue, respond, accept }'),
+        h('div', {}, h('code', {}, 'events[]'), ' { t | when: {robot, near:{x,z,r} | humanWithin | reached | time | waitingLift: landing | car}, delay, do: note | pause | end | setGoal | setSpeed | setTask | spawn | remove | interact | say | door | lift, robot | group | human, text, goal, speed, task, humans, robotSpec, initiator, dialogue, respond, accept, door, lift, to: level | robot | goal, open }'),
         h('div', {}, 'Yaw 0° faces +z, 90° faces +x. Distances in metres, times in seconds.'))));
 }
 

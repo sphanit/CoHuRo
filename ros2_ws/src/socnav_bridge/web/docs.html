@@ -2213,12 +2213,11 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <li><strong>People</strong> take stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on the stairs).</li>
 <li>
 <p><strong>Robots on wheels cannot take stairs.</strong> Only the humanoid body, or a robot with <code>"stairs": true</code> in the scenario, climbs. The others plan on a map where the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors:
-  1. drive to the landing in front of its doors;
-  2. call the car, or open its doors if it is already there;
-  3. drive in;
-  4. send the car to the goal's floor and ride;
-  5. get out and go on.</p>
-<p>Without such an elevator they wait.
+  1. drive to the landing in front of its doors and wait there;
+  2. drive in once the car stands at their floor with its doors open;
+  3. wait in the car until it is sent to the goal's floor, and ride;
+  4. get out and go on.</p>
+<p>The robot does not press the buttons itself. Someone has to call the car and send it: a script event (for example the robot asking a person for help, or calling the car when it finds the doors closed, using the <code>waitingLift</code> trigger below), <code>/sim/control</code> from ROS, or the Doors and elevators pane. Calling a car to the floor it already stands at opens its doors. With <code>"autoLift": true</code> in its scenario entry, the robot calls the car and sends it on its own. Without an elevator that serves both floors, the robot waits.
 - <strong>Elevators</strong> move at 1.2 m/s. They close their doors first (1.2 s) and take whoever is inside the car with them. The doors open on arrival. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
 </li>
 </ul>
@@ -2725,8 +2724,13 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <td>Robot reached goals</td>
 <td><code>{ "when": { "robot": "r1", "reached": 1 }, ... }</code></td>
 </tr>
+<tr>
+<td>Robot waiting for an elevator</td>
+<td><code>{ "when": { "robot": "r1", "waitingLift": "landing" }, ... }</code> (<code>"landing"</code>: outside; <code>"car"</code>: inside, waiting to be sent; <code>true</code>: either)</td>
+</tr>
 </tbody>
 </table></div>
+<p>Add <code>"delay": 3</code> to run the action 3 s after the trigger (a person answering a moment after the robot asks).</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2788,7 +2792,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 </tr>
 <tr>
 <td><code>lift</code></td>
-<td><code>lift</code> (its id), <code>to</code> (a level) and/or <code>open</code></td>
+<td><code>lift</code> (its id), <code>to</code> (a level, <code>"robot"</code>: the robot's floor, <code>"goal"</code>: its goal's floor) and/or <code>open</code></td>
 <td>Call an elevator to a floor; open or close its doors</td>
 </tr>
 </tbody>
@@ -2797,6 +2801,15 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 <div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;setTask&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;talkers&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;wander&quot;</span><span class="w"> </span><span class="p">},</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;note&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The group breaks up as the robot approaches.&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>Example: the robot asks for help at the elevator, and a moment later someone nearby calls it. Once the robot is in the car, it presses its goal's floor itself:</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;say&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Excuse me, could you call the elevator for me?&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;say&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Sure, here you go.&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;to&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robot&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;car&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;to&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;goal&quot;</span><span class="w"> </span><span class="p">}</span>
 <span class="p">]</span>
 </code></pre></div>
 

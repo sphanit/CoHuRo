@@ -549,10 +549,12 @@ export class Sim {
     d.open = v; this._regrid(d.levels || [d.level || 0]); return d;
   }
   doorOpen(id) { const d = this.doors.find(o => o.id === id); if (d) return d.open; const l = this.env.obstacles.find(o => o.id === id); return !!l?.open; }
-  // Elevators. callLift(id, level): send the car (doors close first, then it travels, then they open). liftDoors(id,
-  // open): open, close or toggle the doors of a car standing at a floor.
+  // Elevators. callLift(id, level): send the car (doors close first, then it travels, then they open); calling it to
+  // the floor it stands at opens its doors, like pressing the call button. liftDoors(id, open): open, close or toggle
+  // the doors of a car standing at a floor.
   callLift(id, level) {
     const L = this.lifts.find(l => l.id === id || rosId(l.id) === rosId(id)); if (!L || !L.levels.includes(level | 0)) return null;
+    if (L.phase === 'idle' && L.at === (level | 0)) { L.target = L.at; if (!L.open) { L.open = true; this._liftDoors(); } return L; }
     L.target = level | 0; return L;
   }
   liftDoors(id, open = 'toggle') {
@@ -1130,13 +1132,18 @@ export class Sim {
   }
 
   // A robot on wheels whose goal is on another floor takes an elevator that serves both: it drives to the landing in
-  // front of the doors, calls the car, drives in when the doors open at its floor, sends the car to the goal's floor
-  // and rides; on arrival _stepLifts puts it on the new floor and it plans on to its goal. Returns false when no
-  // elevator serves both floors (the robot then waits where it is).
+  // front of the doors and waits there until the car stands at its floor with its doors open, drives in, and waits in
+  // the car until it is sent to the goal's floor; on arrival _stepLifts puts it on the new floor and it plans on to
+  // its goal. Calling the car and choosing the floor are left to someone else (a script event, /sim/control, the
+  // page), so a scenario can have the robot ask for help or press the button itself; with autoLift: true in its spec
+  // the robot presses them on its own. r.liftState: 'landing' (waiting outside), 'car' (waiting inside), or null.
+  // Returns false when no elevator serves both floors (the robot then waits where it is).
   _liftStep(r, dt) {
     const to = r.goal[2], L = this.lifts.find(l => l.levels.includes(r.lv) && l.levels.includes(to));
+    r.liftState = null;
     if (!L) { this._drive(r, 0, 0, dt); r.waitLift = null; return false; }
     r.waitLift = L.id;
+    const auto = !!r.spec.autoLift;
     const [x0, z0, x1, z1] = L.cab, C = [(x0 + x1) / 2, (z0 + z1) / 2];
     const deep = r.x > x0 + r.r && r.x < x1 - r.r && r.z > z0 + r.r && r.z < z1 - r.r && (r.lv ?? 0) === L.at;
     // the landing: 1.2 m out from the doors
@@ -1144,11 +1151,11 @@ export class Sim {
     const P = [L.doorAt[0] + fx * (1.0 + r.r), L.doorAt[1] + fz * (1.0 + r.r)];
     let sub = null;
     if (r.lift) sub = null;                                                    // riding
-    else if (deep) { if (L.phase === 'idle' && L.target !== to) this.callLift(L.id, to); }   // in the car: go
+    else if (deep) { if (L.phase === 'idle' && L.target !== to) { if (auto) this.callLift(L.id, to); else r.liftState = 'car'; } }   // in the car: go
     else if (L.at === r.lv && L.phase === 'idle' && L.open) sub = C;          // doors open here: drive in
-    else {                                                                     // call it (or open it), wait outside
-      if (L.phase === 'idle' && L.target === L.at) { if (L.at !== r.lv) this.callLift(L.id, r.lv); else this.liftDoors(L.id, true); }
-      sub = P;
+    else {                                                                     // wait outside (calling it with autoLift)
+      if (auto && L.phase === 'idle' && L.target === L.at) this.callLift(L.id, r.lv);
+      sub = P; if (hyp(P[0] - r.x, P[1] - r.z) < 0.5) r.liftState = 'landing';
     }
     let v = 0, w = 0, target = null;
     if (sub) {
@@ -1374,7 +1381,7 @@ export class Sim {
       }
       // a goal on another floor, without legs: by elevator
       if (!r.climbs && r.goal && !r.done && (r.goal[2] ?? r.lv) !== r.lv) { this._liftStep(r, dt); this._placeLevel(r); continue; }
-      r.waitLift = null;
+      r.waitLift = null; r.liftState = null;
       if (r.path && !r.done && r.task !== 'follow') { r.replanT -= dt; if (r.replanT <= 0) this._robotReplan(r); }
       if (r.path && !r.done) {
         target = this._lookahead(r);
@@ -1434,20 +1441,26 @@ export class Sim {
 
   // Fire scenario script events whose trigger is met. Each fires once. Triggers: t (time), or when: { time },
   // { near: {x, z, r} } (robot within r of a point), { humanWithin: d } (anyone within d of the robot),
-  // { reached: n } (robot has reached n goals).
+  // { reached: n } (robot has reached n goals), { waitingLift: true | 'landing' | 'car' } (robot waiting for an
+  // elevator, outside or in the car). delay: seconds between the trigger and the action.
   _events() {
     for (const e of this.events) {
       if (e.fired) continue;
-      let go = false;
-      if (e.t != null) go = this.t >= e.t;
-      else if (e.when) {
-        const w = e.when, R = this.robots.find(r => r.id === w.robot) || this.robots[0];
-        if (w.time != null) go = this.t >= w.time;
-        else if (R && w.near) go = hyp(R.x - w.near.x, R.z - w.near.z) < (w.near.r ?? 2);
-        else if (R && w.humanWithin != null) go = this.humans.some(h => h.active && sameFloor(h, R) && hyp(h.x - R.x, h.z - R.z) < w.humanWithin);
-        else if (R && w.reached) go = R.m.goals >= (w.reached === true ? 1 : w.reached);
+      if (e.due == null) {
+        let go = false;
+        if (e.t != null) go = this.t >= e.t;
+        else if (e.when) {
+          const w = e.when, R = this.robots.find(r => r.id === w.robot) || this.robots[0];
+          if (w.time != null) go = this.t >= w.time;
+          else if (R && w.near) go = hyp(R.x - w.near.x, R.z - w.near.z) < (w.near.r ?? 2);
+          else if (R && w.humanWithin != null) go = this.humans.some(h => h.active && sameFloor(h, R) && hyp(h.x - R.x, h.z - R.z) < w.humanWithin);
+          else if (R && w.reached) go = R.m.goals >= (w.reached === true ? 1 : w.reached);
+          else if (R && w.waitingLift) go = w.waitingLift === true ? !!R.liftState : R.liftState === w.waitingLift;
+        }
+        if (!go) continue;
+        e.due = this.t + (e.delay || 0);
       }
-      if (!go) continue;
+      if (this.t < e.due) continue;
       e.fired = true; this._apply(e);
     }
   }
@@ -1471,17 +1484,22 @@ export class Sim {
         break;
       case 'setTask':
         if (tgtR) { tgtR.task = e.task; Object.assign(tgtR.spec, e); tgtR.done = false; this._robotPickGoal(tgtR, true); }
-        if (tgtG) { const spec = { ...tgtG.spec, ...e, id: tgtG.spec.id, count: tgtG.members.length }; delete spec.do; delete spec.t; delete spec.when; delete spec.group; delete spec.fired;
+        if (tgtG) { const spec = { ...tgtG.spec, ...e, id: tgtG.spec.id, count: tgtG.members.length }; delete spec.do; delete spec.t; delete spec.when; delete spec.group; delete spec.fired; delete spec.delay; delete spec.due;
           const pos = tgtG.members.map(h => [h.x, h.z]); this.removeGroup(tgtG.spec.id); const G = this.addGroup(spec); G.members.forEach((h, i) => { if (pos[i] && spec.task !== 'chat' && spec.task !== 'queue') { h.x = pos[i][0]; h.z = pos[i][1]; h.home = pos[i]; h.start = 0; } }); }
         break;
       // doors and elevators: { do: 'door', door: id, open: true | false | 'toggle' },
-      // { do: 'lift', lift: id, to: level } and { do: 'lift', lift: id, open: true | false | 'toggle' }
+      // { do: 'lift', lift: id, to: level | 'robot' (the robot's floor) | 'goal' (its goal's floor) } and
+      // { do: 'lift', lift: id, open: true | false | 'toggle' }
       case 'door': if (!this.setDoor(e.door ?? e.id, e.open ?? 'toggle')) this.notes.push({ t: this.t, text: `No door "${e.door ?? e.id}"` }); break;
-      case 'lift': { const id = e.lift ?? e.id ?? this.lifts[0]?.id; if (e.to != null) this.callLift(id, e.to); if (e.open != null) this.liftDoors(id, e.open); break; }
+      case 'lift': {
+        const id = e.lift ?? e.id ?? this.lifts[0]?.id, R = tgtR || this.robots[0];
+        const to = e.to === 'robot' ? R?.lv : e.to === 'goal' ? R?.goal?.[2] : e.to;
+        if (to != null) this.callLift(id, to); if (e.open != null) this.liftDoors(id, e.open); break;
+      }
       case 'spawn': if (e.humans) this.addGroup(e.humans); if (e.robotSpec) this.addRobot(e.robotSpec); break;
       case 'remove': if (e.group) this.removeGroup(e.group); if (e.robot) this.removeRobot(e.robot); break;
       case 'interact': {  // start a conversation: robot, human (id or "nearest") or group (its nearest free member)
-        const { do: _d, t: _t, when: _w, fired: _f, ...spec } = e;
+        const { do: _d, t: _t, when: _w, fired: _f, delay: _dl, due: _du, ...spec } = e;
         const res = this.talk.start({ ...spec, source: 'script' });
         if (res.error) this.notes.push({ t: this.t, text: 'Conversation not started: ' + res.error });
         break;

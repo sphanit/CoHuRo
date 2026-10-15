@@ -1027,13 +1027,12 @@ A custom layout can have more than one floor. The layout's own `walk`, `voids` a
 
 - **People** take stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on the stairs).
 - **Robots on wheels cannot take stairs.** Only the humanoid body, or a robot with `"stairs": true` in the scenario, climbs. The others plan on a map where the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors:
-  1. drive to the landing in front of its doors;
-  2. call the car, or open its doors if it is already there;
-  3. drive in;
-  4. send the car to the goal's floor and ride;
-  5. get out and go on.
+  1. drive to the landing in front of its doors and wait there;
+  2. drive in once the car stands at their floor with its doors open;
+  3. wait in the car until it is sent to the goal's floor, and ride;
+  4. get out and go on.
 
-  Without such an elevator they wait.
+  The robot does not press the buttons itself. Someone has to call the car and send it: a script event (for example the robot asking a person for help, or calling the car when it finds the doors closed, using the `waitingLift` trigger below), `/sim/control` from ROS, or the Doors and elevators pane. Calling a car to the floor it already stands at opens its doors. With `"autoLift": true` in its scenario entry, the robot calls the car and sends it on its own. Without an elevator that serves both floors, the robot waits.
 - **Elevators** move at 1.2 m/s. They close their doors first (1.2 s) and take whoever is inside the car with them. The doors open on arrival. Landing doors block the doorway unless the car is at that floor with its doors open.
 
 **On the stairs.** People, and robots that climb, take one step per tread: about 1.7 steps a second going up and 2 going down, fewer for slow walkers. On the INRIA hall stairs (29 cm treads) that is about 0.5 m/s up and 0.6 m/s down, and less on steeper flights with shallower treads. A flight has as many steps of about 17.5 cm as fit its height, each as deep as its length allows. How people move on them is described in [The characters](#the-characters).
@@ -1201,6 +1200,9 @@ The key is the file name unless the JSON has a `"key"`.
 | Robot near a point | `{ "when": { "robot": "r1", "near": { "x": 0, "z": 0, "r": 2 } }, ... }` |
 | Person close to a robot | `{ "when": { "robot": "r1", "humanWithin": 1.5 }, ... }` |
 | Robot reached goals | `{ "when": { "robot": "r1", "reached": 1 }, ... }` |
+| Robot waiting for an elevator | `{ "when": { "robot": "r1", "waitingLift": "landing" }, ... }` (`"landing"`: outside; `"car"`: inside, waiting to be sent; `true`: either) |
+
+Add `"delay": 3` to run the action 3 s after the trigger (a person answering a moment after the robot asks).
 
 | Action (`do`) | Fields | Effect |
 |---|---|---|
@@ -1214,7 +1216,7 @@ The key is the file name unless the JSON has a `"key"`.
 | `interact` | `robot`, `human` (id or `nearest`) or `group`, `initiator`, `dialogue`, `respond`, `accept`, `decline`, ... | Start a conversation (see [Conversations and speech](#conversations-and-speech)) |
 | `say` | `robot`, `human` or `group` (its member nearest the robot), `text` | Say a line, spoken with text to speech |
 | `door` | `door` (its id), `open`: `true`, `false` or `"toggle"` | Open or close a door |
-| `lift` | `lift` (its id), `to` (a level) and/or `open` | Call an elevator to a floor; open or close its doors |
+| `lift` | `lift` (its id), `to` (a level, `"robot"`: the robot's floor, `"goal"`: its goal's floor) and/or `open` | Call an elevator to a floor; open or close its doors |
 
 Example: when the robot gets within 1.5 m of anyone, everyone in `talkers` turns into walkers and a note explains why:
 
@@ -1222,6 +1224,17 @@ Example: when the robot gets within 1.5 m of anyone, everyone in `talkers` turns
 "events": [
   { "when": { "robot": "r1", "humanWithin": 1.5 }, "do": "setTask", "group": "talkers", "task": "wander" },
   { "when": { "robot": "r1", "humanWithin": 1.5 }, "do": "note", "text": "The group breaks up as the robot approaches." }
+]
+```
+
+Example: the robot asks for help at the elevator, and a moment later someone nearby calls it. Once the robot is in the car, it presses its goal's floor itself:
+
+```json
+"events": [
+  { "when": { "robot": "r1", "waitingLift": "landing" }, "do": "say", "robot": "r1", "text": "Excuse me, could you call the elevator for me?" },
+  { "when": { "robot": "r1", "waitingLift": "landing" }, "delay": 3, "do": "say", "group": "lab", "text": "Sure, here you go." },
+  { "when": { "robot": "r1", "waitingLift": "landing" }, "delay": 4, "do": "lift", "robot": "r1", "to": "robot" },
+  { "when": { "robot": "r1", "waitingLift": "car" }, "delay": 1, "do": "lift", "robot": "r1", "to": "goal" }
 ]
 ```
 

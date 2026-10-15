@@ -1,6 +1,6 @@
 {
   "name": "INRIA: C104 floor and ground floor",
-  "description": "The C104 floor rebuilt from its SLAM maps (map frame kept: sim x = map x, sim z = -map y), with a ground floor below. The service robot (on wheels) takes the elevator from the lab down to the cafeteria; the humanoid walks up the stairs from the entrance hall to R7. Offices, R7, the cafeteria and the seminar room are busy; people go up and down the stairs. Doors and the elevator can be operated from View \u2192 Doors and elevators.",
+  "description": "The C104 floor rebuilt from its SLAM maps (map frame kept: sim x = map x, sim z = -map y), with a ground floor below. The service robot (on wheels) heads from the lab down to the cafeteria and waits at the elevator until someone calls it and sends it down; the humanoid walks up the stairs from the entrance hall to R7. Offices, R7, the cafeteria and the seminar room are busy; people go up and down the stairs. Doors and the elevator can be operated from View \u2192 Doors and elevators.",
   "seed": 3,
   "duration": 240,
   "env": {
