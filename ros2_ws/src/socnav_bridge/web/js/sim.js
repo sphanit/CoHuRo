@@ -12,7 +12,7 @@
 //   - One call to Sim.step(dt) advances everything by dt seconds (DT = 1/30 s by default) in this order:
 //     scripted events -> conversations -> humans -> robots -> metrics -> trajectory recording -> end checks.
 //   - All randomness comes from seeded generators (makeRng), so a scenario + seed always replays identically.
-import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y, onLevel, blocks, floorOf, stairT } from './env.js';
+import { buildEnv, inRects, inObstacle, seatsOf, SEAT_Y, onLevel, blocks, floorOf, stairT, stairU, stairSteps } from './env.js';
 import { Interactions, estimateSpeech, rosId } from './interact.js';
 import { resolveSensors, BODY_HEIGHT } from './sensors.js';
 export { parseDialogue, dialogueText, estimateSpeech, rosId, RESPONSES, PHASES, TALK_DEFAULTS } from './interact.js';
@@ -489,6 +489,20 @@ export class Sim {
 
   // ----- floors, doors and elevators -----
   // The grid of an agent's floor.
+  // Top speed on a flight of stairs, or within 0.4 m of one and heading along it: one step per tread, about 1.7 steps
+  // a second going up and 2 going down, less for slower walkers (v0: their speed on the flat). A 29 cm tread is
+  // climbed at about 0.5 m/s. (ex, ez): the walking direction. null when not on or at a flight.
+  _stairCap(a, ex, ez, v0) {
+    for (const s of this.env.stairs) {
+      const [x0, z0, x1, z1] = s.rect, lv = a.lv ?? 0, along = ex * s.dir[0] + ez * s.dir[1];
+      if (s.dir[0] ? a.z < z0 || a.z > z1 : a.x < x0 || a.x > x1) continue;
+      const u = stairU(s, a.x, a.z);
+      if (u < -0.4 || u > s.len + 0.4 || (u < 0 ? lv !== s.top : u > s.len ? lv !== s.bottom : lv !== s.top && lv !== s.bottom)) continue;
+      if ((u < 0 || u > s.len) && Math.abs(along) < 0.5) continue;   // crossing the landing past the end
+      return stairSteps(s).run * (along > 0 ? 2.0 : 1.7) * Math.min(1, v0 / 1.3);
+    }
+    return null;
+  }
   // Within pad of a flight of stairs.
   _onStairs(x, z, pad = 0) { for (const s of this.env.stairs) { const r = s.rect; if (x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad) return true; } return false; }
   gridOf(a) { return (a?.kind === 'robot' && !a.climbs ? this.wgrids : this.grids).get(a?.lv ?? 0) || this.grid; }
@@ -899,7 +913,9 @@ export class Sim {
         ex = dx / d; ez = dz / d;
         const fin = h.goal ? goalDist(h) : d;
         // Slow down over the last metre before the goal. (The else branch: no speed wanted, so brake to a stop.)
-        const sp = h.desired * Math.min(1, 0.35 + fin / 1.2);
+        let sp = h.desired * Math.min(1, 0.35 + fin / 1.2);
+        // On stairs: one step per tread (see _stairCap).
+        if (this.env.stairs.length) { const c = this._stairCap(h, ex, ez, h.v0); if (c != null) sp = Math.min(sp, c); }
         fx = (ex * sp - h.vx) / 0.5; fz = (ez * sp - h.vz) / 0.5;
       } else { fx = -h.vx / 0.3; fz = -h.vz / 0.3; }
       // (hx, hz): unit heading, from the velocity when walking, else from the body yaw.
@@ -1365,6 +1381,8 @@ export class Sim {
         // Slow down near the goal so the robot does not overshoot.
         const dg = goalDist(r);
         vcap = Math.min(vcap, 0.15 + dg * 0.8);
+        // a robot with legs on stairs: one step per tread, like people
+        if (r.climbs && this.env.stairs.length) { const c = this._stairCap(r, Math.sin(r.yaw), Math.cos(r.yaw), r.vmax); if (c != null) vcap = Math.min(vcap, c); }
       }
       let v = 0, w = 0;
       if (target && vcap > 0) [v, w] = this._plan(r, target, vcap, dt);

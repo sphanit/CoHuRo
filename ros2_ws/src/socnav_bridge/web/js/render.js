@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -18,7 +19,7 @@ import { CANON, PARENT, HEIGHT, frames, strideSpeed, gesture } from './motion.js
 import { instantiate, spinWheels, modelMeta } from './urdf.js';
 import { worldObject } from './world.js';
 import { initMaterials, MAT, makeObstacle, makeRobot, makeChair, liftCar, stairFlight } from './props.js';
-import { inRects, subtractRects, SLAB, floorOf } from './env.js';
+import { inRects, subtractRects, SLAB, floorOf, stairU, stairSteps, stairTread } from './env.js';
 import { sensorWorld, cameraIntrinsics, toWorld, lidarGrid } from './sensors.js';
 
 // Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
@@ -27,6 +28,7 @@ const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vect
 const _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3(), _r5 = new THREE.Vector3(), _r6 = new THREE.Vector3();
 const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3();
+const _feet = { l: new THREE.Vector3(), r: new THREE.Vector3() }, _pitch = { l: 0, r: 0 };   // foot targets on stairs (_stairPose)
 // Pedestrian skeleton (the animation library's): joints the renderer turns on top of the animation, by canonical name
 const UAL_NAMES = { Head: 'Head', Neck: 'neck_01', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r' };
 const LIB_HIP = 0.917;  // hip height (m) of the animation library's mannequin, which its clips were made for
@@ -215,6 +217,7 @@ const INDOOR = {
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };  // 0 below a, 1 above b
 
 // boundary segments of a union of axis-aligned rectangles (coordinate compression)
 // Returns the wall segments around the walkable area: { o: 'h' (along x) | 'v' (along z), c: its fixed coordinate,
@@ -257,6 +260,10 @@ export class Renderer {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The GPU the browser draws with (View -> Render quality shows it), and whether it is software WebGL (no GPU).
+    const gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'), name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    this.gpu = String(name).replace(/^ANGLE \([^,]*,\s*(.+?),\s*[^,]*\)$/, '$1').replace(/\/PCIe.*$|\s*\(0x[0-9a-f]+\)|\s*Direct3D.*$/gi, '').trim();
+    this.gpuSoftware = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 600); this.camera.layers.enable(DETAIL);
     this.camera.position.set(-14, 13, 18);
@@ -293,9 +300,16 @@ export class Renderer {
     this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 12 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.gtao.blendIntensity = 0.85;
-    // cut-outs (hair cards) and transparent overlays are left out of the occlusion pass, which would see whole cards
-    this.gtao.overrideVisibility = function () {
-      this.scene.traverse(o => { this._visibilityCache.set(o, o.visible); if (o.isPoints || o.isLine || o.material?.alphaTest > 0 || o.material?.transparent) o.visible = false; });
+    // The occlusion is computed from the scene render's own depth (normals rebuilt from it), instead of drawing the
+    // whole scene a second time for a normal and depth buffer: that second draw cost as much as the first. The
+    // composer's two buffers alternate between frames, so each gets a depth texture and the pass reads the one the
+    // scene was just drawn into. (Glass and the overlays on the floor write no depth, so they are seen through, as before.)
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) rt.depthTexture = new THREE.DepthTexture(2, 2);
+    this.gtao.setGBuffer(this.composer.renderTarget1.depthTexture);
+    const gtaoRender = this.gtao.render.bind(this.gtao);
+    this.gtao.render = (r, write, read, ...a) => {
+      this.gtao.gtaoMaterial.uniforms.tDepth.value = this.gtao.pdMaterial.uniforms.tDepth.value = read.depthTexture;
+      gtaoRender(r, write, read, ...a);
     };
     this.bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.25, 0.5, 0.92);
     this.smaa = new SMAAPass(2, 2);
@@ -622,7 +636,61 @@ export class Renderer {
       if (o.type === 'sign') this.cutHide.push(m);
     }
     await this._lighting(env);
+    this._mergeStatic();
     this._frameCamera(env);
+  }
+
+  // Merges the world's static meshes into one mesh per floor, material and role, so a building is drawn in a few
+  // hundred draw calls instead of thousands (and each mesh is drawn again for the shadow map and the ambient
+  // occlusion pass, so the calls, not the GPU, were what limited the frame rate). Kept as they are: doors and elevator
+  // cars (they move), transparent materials (drawn sorted), meshes on other layers or with several materials. Walls cut
+  // down in the orbit view (this.cut) are merged by the height they are scaled from and their cut ratio, and lintels
+  // and signs hidden then (this.cutHide) apart from the rest, so the cutaway still works on the merged meshes.
+  _mergeStatic() {
+    const keep = new Set([...this.doorMeshes.values(), ...this.liftCars.values()]), cut = new Set(this.cut), hide = new Set(this.cutHide);
+    const containers = new Set([this.world, ...this.levelGroups.values()]), batches = new Map(), inv = new THREE.Matrix4(), m = new THREE.Matrix4();
+    this.world.updateMatrixWorld(true);
+    this.world.traverse(o => {
+      if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent || o.layers.mask !== 1 || o.morphTargetInfluences) return;
+      // its floor (or the world), and its role: the innermost cut-down or hidden-in-cutaway object it belongs to
+      let c = o, role = null;
+      for (; c && !containers.has(c); c = c.parent) {
+        if (keep.has(c) || !c.visible) return;
+        role ??= cut.has(c) ? c : hide.has(c) ? 'hide' : null;
+      }
+      if (!c) return;
+      inv.copy(c.matrixWorld).invert();
+      const pivot = role && role !== 'hide' ? _va.setFromMatrixPosition(role.matrixWorld).applyMatrix4(inv).y : 0;
+      const g = o.geometry, attrs = Object.keys(g.attributes).sort().map(k => `${k}${g.attributes[k].itemSize}${g.attributes[k].normalized}${g.attributes[k].array.constructor.name}`).join();
+      const key = [c.id, o.material.id, o.castShadow, o.receiveShadow, role === 'hide' ? 'hide' : role ? `cut${pivot.toFixed(3)}/${role.userData.cutH}/${role.userData.fullH}` : '', attrs].join('|');
+      if (!batches.has(key)) batches.set(key, { c, role, pivot, list: [] });
+      batches.get(key).list.push(o);
+    });
+    const cutOut = this.cut.filter(x => !x.isMesh), hideOut = this.cutHide.filter(x => !x.isMesh), merged = new Set();
+    for (const { c, role, pivot, list } of batches.values()) {
+      if (list.length < 2) continue;
+      inv.copy(c.matrixWorld).invert();
+      const geos = list.map(o => {
+        const g = o.geometry.clone();
+        for (const k of Object.keys(g.attributes)) if (g.attributes[k].isInterleavedBufferAttribute) g.setAttribute(k, g.attributes[k].clone());
+        if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+        g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld).premultiply(_mb.makeTranslation(0, -pivot, 0)));
+        if (m.determinant() < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; }
+        return g;
+      });
+      const geo = mergeGeometries(geos);
+      geos.forEach(g => g.dispose());
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, list[0].material);
+      mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.position.y = pivot;
+      if (role === 'hide') hideOut.push(mesh);
+      else if (role) { mesh.userData.cutH = role.userData.cutH; mesh.userData.fullH = role.userData.fullH; cutOut.push(mesh); }
+      c.add(mesh);
+      for (const o of list) { o.removeFromParent(); merged.add(o); }
+    }
+    // the cut and hidden lists: merged meshes, the groups (some of their meshes may be left), meshes left as they were
+    this.cut = [...cutOut, ...this.cut.filter(x => x.isMesh && !merged.has(x))];
+    this.cutHide = [...hideOut, ...this.cutHide.filter(x => x.isMesh && !merged.has(x))];
   }
 
   // Walls along the boundary of the walkable area (indoors: full height, with skirting; outdoors: a low kerb with
@@ -913,6 +981,15 @@ export class Renderer {
     // The body is picked from the category by the person's tint, so the same person always gets the same character.
     const list = this.bodies[cat], base = list ? list[Math.floor(((hue * 7.31) % 1) * list.length)] : this.bodies.man[0];
     const root = SkeletonUtils.clone(base.scene);
+    // One skeleton for all of a person's parts (body, clothes, shoes, hair, eyes...), which the clone gives one each:
+    // three.js computes and uploads a skeleton's bone matrices once per render, so 8 copies cost 8 times as much.
+    let skel = null;
+    root.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const s = o.skeleton, same = skel && s.bones.length === skel.bones.length && s.bones.every((b, i) => b === skel.bones[i])
+        && s.boneInverses.every((m, i) => m.elements.every((v, j) => Math.abs(v - skel.boneInverses[i].elements[j]) < 1e-6));
+      if (same) o.skeleton = skel; else skel ??= s;
+    });
     const holder = new THREE.Group(); holder.add(root);
     // stature: men about 1.76 m and women 1.64 m (older people 5 cm less), children their own height, the mannequin
     // 1.72 m; all varied by h.height
@@ -965,6 +1042,10 @@ export class Renderer {
     }
     // the arms' rest pose, captured before any clip moves them (see _wave and typing in _overlay)
     const armRest = arms ? { l: this._armRest(holder, arms.l, by('middle_01_l')), r: this._armRest(holder, arms.r, by('middle_01_r')) } : null;
+    // the legs, for walking on stairs (see _stairPose): bones and their rest pose, with the feet flat
+    const leg = sd => [by('thigh_' + sd), by('calf_' + sd), by('foot_' + sd)];
+    const legs = [leg('l'), leg('r')].every(c => c.every(Boolean)) && by('ball_l') && by('ball_r') ? this._legRest(holder, { l: leg('l'), r: leg('r') }, { l: by('ball_l'), r: by('ball_r') }, by('ball_leaf_l')) : null;
+    if (legs && base.clips.walk && base.strike == null) base.strike = this._strikePhase(root, holder, base.clips.walk, legs);
     let sit = null;
     if (seated) {
       sit = this._seatFit(root, mixer, h.seat);
@@ -974,15 +1055,27 @@ export class Renderer {
     const stoop = cat === 'elder' && !seated ? (h.walker ? 0.2 : 0.09) : 0;
     // bones the per-frame code turns on top of the animation; their animated pose is kept apart, see update()
     // (the right arm also waves, to call a robot over, when the hands are free)
-    const touched = [neck, head, ...(phone ? arm : []), ...(arms && (box || walker || typing || seated) ? arms.l : []), ...(arms ? arms.r : []), ...(stoop && spine ? [spine] : [])].filter(Boolean);
+    // (on stairs, the legs, the spine and a hand on the rail too)
+    const touched = [neck, head, ...(phone ? arm : []), ...(arms ? arms.l : []), ...(arms ? arms.r : []), ...(spine ? [spine] : []), ...(legs ? [...legs.l, ...legs.r] : [])].filter(Boolean);
     const pose = new Map(touched.map(b => [b, b.quaternion.clone()]));
     // someone on their phone holds the head still over it: neck and head in their rest alignment, not the clip's
     const still = phone ? [neck, head].filter(Boolean).map(b => [b, b.quaternion.clone()]) : null;
     // head orientation relative to the body in the rest pose: rigs differ in how the head bone's axes sit
     root.updateMatrixWorld(true);
     const headRest = head ? holder.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(head.getWorldQuaternion(new THREE.Quaternion())) : null;
+    // Frustum culling: three.js would size a skinned mesh's bounds from its first pose, so each part gets a sphere
+    // round the whole body instead (standing, seated with the legs forward, or an arm raised), in the part's own
+    // frame. People off screen are then skipped by the view, the shadow map and each sensor camera.
+    const tall = k * base.height;
+    root.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const inv = o.matrixWorld.clone().invert();
+      o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, tall / 2, 0).applyMatrix4(inv), 0.8 * tall / o.matrixWorld.getMaxScaleOnAxis());
+      o.frustumCulled = true;
+    });
     return { holder, root, mixer, A, base, k, head, neck, arm: phone ? arm : null, pose, headRest, still, speed: 0, gaze: 0, gest: { agree: 0, shake: 0 }, gestT: 0, phone, owned,
       arms, spine, box, walker, typing, stoop, seated, sit, armRest, extra, child: cat === 'child', t: hue * 50, talkW: 0, waveW: 0, typeW: typing ? 1 : 0, canWave: !!arms && !phone && !box && !walker,
+      legs, stairDir: 0, stairDrop: 0, stairLook: 0, stairAlign: 0, stairStill: 0, railW: 0, railK: null,
       palm: arms ? { l: by('middle_01_l'), r: by('middle_01_r') } : null, tips: arms ? { l: by('middle_03_l'), r: by('middle_03_r') } : null, thighs: { l: [by('thigh_l'), by('calf_l')], r: [by('thigh_r'), by('calf_r')] } };
   }
 
@@ -1011,7 +1104,7 @@ export class Renderer {
     const up = _vc.set(0, 1, 0), side = _vd.set(1, 0, 0).applyQuaternion(av.holder.quaternion);  // the person's left
     const engaged = !!h.talk && h.talk.phase !== 'approach';  // in a conversation: looks up from the phone, stops typing
     av.gaze += (h.gaze - av.gaze) * Math.min(1, dt * 4);
-    let pitch = h.phone && !engaged ? 0.45 : 0, yaw = av.gaze;
+    let pitch = (h.phone && !engaged ? 0.45 : 0) + av.stairLook, yaw = av.gaze;   // (on stairs: looking at the steps)
     av.gestT += dt;
     for (const g of ['agree', 'shake']) {
       const tgt = h.gesture === g ? 0.9 : 0; av.gest[g] += (tgt - av.gest[g]) * Math.min(1, dt * 3);
@@ -1200,6 +1293,158 @@ export class Renderer {
     this._aim(fa, hand, _r3.subVectors(target, _r2).normalize(), w);
   }
 
+  // ---------- stairs ----------
+  // The legs in their rest pose (feet flat), in the person's frame: the ankle's and the ball's height above the sole,
+  // how far the ball and the toes are ahead of the ankle and the heel behind it, the leg's length, each hip's side
+  // offset and each foot's rotation. balls: the ball-of-foot bones.
+  _legRest(holder, legs, balls, toe) {
+    const ball = balls.l;
+    holder.updateMatrixWorld(true);
+    const hq = holder.getWorldQuaternion(new THREE.Quaternion()).invert(), at = b => holder.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+    const [th, ca, ft] = legs.l, A = at(ft), toes = (toe ? at(toe) : at(ball)).z - A.z;
+    return { ...legs, len: at(th).distanceTo(at(ca)) + at(ca).distanceTo(A), ankle: A.y, ball: at(ball).z - A.z, ballY: at(ball).y, toe: toes, heel: 0.3 * toes, balls,
+      hip: { l: at(legs.l[0]).x, r: at(legs.r[0]).x },
+      q: { l: hq.clone().multiply(ft.getWorldQuaternion(new THREE.Quaternion())), r: hq.clone().multiply(legs.r[2].getWorldQuaternion(new THREE.Quaternion())) } };
+  }
+  // Phase (0-1) of a walk clip where the left foot is furthest ahead of the right (its heel strike): the stair gait
+  // starts each cycle there, so the clip's arms swing with the steps. The bones are put back afterwards.
+  _strikePhase(root, holder, clip, legs) {
+    const saved = []; root.traverse(o => { if (o.isBone) saved.push([o, o.quaternion.clone(), o.position.clone()]); });
+    const mixer = new THREE.AnimationMixer(root); mixer.clipAction(clip).play();
+    let best = -Infinity, ph = 0;
+    for (let i = 0; i < 48; i++) {
+      mixer.setTime(i / 48 * clip.duration); root.updateMatrixWorld(true);
+      const d = holder.worldToLocal(legs.l[2].getWorldPosition(_va)).z - holder.worldToLocal(legs.r[2].getWorldPosition(_vb)).z;
+      if (d > best) { best = d; ph = i / 48; }
+    }
+    mixer.stopAllAction(); mixer.uncacheRoot(root);
+    for (const [o, q, p] of saved) { o.quaternion.copy(q); o.position.copy(p); }
+    root.updateMatrixWorld(true);
+    return ph;
+  }
+  // Height of the tread (or floor beyond the ends) of flight s under a point.
+  _treadAt(s, x, z) { return stairTread(s, Math.floor(stairU(s, x, z) / stairSteps(s).run)); }
+  // Where a person (or a humanoid robot) a is on a flight of stairs, before their clips run. Returns null off stairs,
+  // else the flight, the gait's weight w (0 a metre before the flight, 1 from 0.3 m before it, and only when heading
+  // along it), the direction (1 down, -1 up), the position u along the descent, and each foot's step and phase.
+  // The feet take one tread each, in turn: a foot stands on its tread while the body passes over it (from 0.6 tread
+  // before to 0.6 after), then swings two treads on; both stand together for a fifth of the cycle. The walk clip's
+  // phase follows the left foot's (it is pulled there on the way in), so arms and legs stay in step.
+  _stairState(a, av, x, z, vx, vz, dt) {
+    if (!this.env?.stairs?.length || !av.legs || av.seated || !av.A.walk) return null;
+    const lv = a.lv ?? 0;
+    for (const s of this.env.stairs) {
+      const [x0, z0, x1, z1] = s.rect, [dx, dz] = s.dir;
+      if (dx ? z < z0 || z > z1 : x < x0 || x > x1) continue;
+      const u = stairU(s, x, z);
+      if (u < -1 || u > s.len + 1 || (u < 0 ? lv !== s.top : u > s.len ? lv !== s.bottom : lv !== s.top && lv !== s.bottom)) continue;
+      const sp = Math.hypot(vx, vz), along = vx * dx + vz * dz;
+      if (Math.abs(along) > 0.05) av.stairDir = Math.sign(along);
+      const sig = av.stairDir || (u < s.len / 2 ? 1 : -1);
+      // off the flight, only for someone walking towards or away from it (not across the landing, nor standing there),
+      // eased in and out over a fifth of a second
+      const aligned = u >= 0 && u <= s.len ? 1 : sp > 0.1 ? smooth(0.5, 0.85, Math.abs(along) / sp) : 0;
+      av.stairAlign += (aligned - av.stairAlign) * Math.min(1, dt * 5);
+      // standing still on the flight: a foot in the air finishes its step
+      av.stairStill += ((sp < 0.08 ? 1 : 0) - av.stairStill) * Math.min(1, dt * 4);
+      const w = smooth(-1, -0.3, Math.min(u, s.len - u)) * av.stairAlign;
+      if (w < 1e-3) return null;
+      const { run } = stairSteps(s), tau = sig * (u / run - 0.5), feet = {};
+      for (const [k, q] of [['l', 0], ['r', 1]]) {
+        const rel = (tau - q + 0.6) / 2, m = Math.floor(rel), f = rel - m, J = 2 * m + q;
+        const p = (f - 0.6) / 0.4;
+        feet[k] = { j: sig * J, j2: sig * (J + 2), f, swing: f >= 0.6, p: p + (1 - p) * av.stairStill };
+      }
+      // the walk clip: at the left foot's phase, from its heel strike
+      const W = av.A.walk, dur = W.getClip().duration, now = W.time / dur, want = ((av.base.strike ?? 0) + feet.l.f) % 1;
+      const d = ((want - now + 1.5) % 1) - 0.5, pull = w > 0.99 ? 1 : 1 - Math.exp(-dt * 15 * w);
+      W.time = (((now + d * pull) % 1 + 1) % 1) * dur;
+      if (w > 0.99) W.timeScale = 0;
+      return { s, w, sig, u, feet };
+    }
+    return null;
+  }
+  // Poses a person on stairs after their clips ran (see _stairState): the body follows the treads, lowered when a leg
+  // would have to stretch further than it can; each foot is put on its tread by two-bone IK (thigh and calf, the knee
+  // bending forward), flat while it stands and rolling onto the ball before it lifts; a swinging foot goes up before it
+  // goes forward when climbing (clearing the step's edge) and forward before down when descending. The trunk leans
+  // into the climb, the head looks down at the steps, and a hand near the rail holds it.
+  _stairPose(a, av, S, dt) {
+    const { s, w, sig, u, feet } = S, L = av.legs, H = av.holder, q = H.quaternion, { run } = stairSteps(s);
+    const [dx, dz] = s.dir, up = sig < 0, side = _t1.set(1, 0, 0).applyQuaternion(q);   // the person's left
+    // the ground under the body: straight between the middles of the treads, flat on the floors beyond the ends
+    const t = u / run - 0.5, i0 = Math.floor(t), yg = stairTread(s, i0) + (stairTread(s, i0 + 1) - stairTread(s, i0)) * (t - i0);
+    H.position.y += (yg - H.position.y) * w;
+    // ankle on step j: going up, the toes 3 cm short of the next riser; going down, the heel against the riser behind
+    const ankleU = j => (sig > 0 ? j * run : (j + 1) * run) + sig * (up ? Math.max(L.heel + 0.01, run - 0.03 - L.toe) : L.heel + 0.02);
+    const ankleY = j => stairTread(s, j) + L.ankle;
+    const tgt = _feet, pitch = _pitch;
+    for (const k of ['l', 'r']) {
+      const F = feet[k], push = up ? 0.55 : 0.35;
+      let fu, fy, pt;
+      if (!F.swing) {   // standing; the heel rises over the last part, the foot turning on its ball
+        pt = push * smooth(0.42, 0.6, F.f); fu = ankleU(F.j); fy = ankleY(F.j) + L.ball * Math.sin(pt);
+      } else {
+        const p = F.p, h = up ? smooth(0.2, 1, p) : smooth(0, 0.7, p), v = up ? smooth(0, 0.5, p) : smooth(0.3, 1, p);
+        fu = ankleU(F.j) + (ankleU(F.j2) - ankleU(F.j)) * h;
+        fy = ankleY(F.j) + L.ball * Math.sin(push) * (1 - smooth(0, 0.3, p)) + (ankleY(F.j2) - ankleY(F.j)) * v + (up ? 0.06 : 0.05) * Math.sin(Math.PI * p);
+        // toes up while climbing past the edge; going down, a little down before landing (forefoot first)
+        pt = push * (1 - smooth(0, 0.3, p)) + (up ? -0.3 * Math.sin(Math.PI * p) : 0.25 * Math.sin(Math.PI * smooth(0.3, 1, p)));
+      }
+      const lat = 0.9 * L.hip[k];
+      tgt[k].set(H.position.x + dx * (fu - u) + side.x * lat, fy, H.position.z + dz * (fu - u) + side.z * lat);
+      pitch[k] = pt;
+    }
+    // lower the body when a foot is further from its hip than the leg reaches (fast), back up slowly
+    H.updateMatrixWorld(true);
+    let need = 0;
+    for (const k of ['l', 'r']) {
+      const hip = L[k][0].getWorldPosition(_s3), T = tgt[k], R = L.len * 0.97, dh = Math.hypot(hip.x - T.x, hip.z - T.z), dv = hip.y - T.y;
+      need = Math.max(need, dh < R ? dv - Math.sqrt(R * R - dh * dh) : dv);
+    }
+    av.stairDrop = Math.max(need, av.stairDrop - dt * 0.4);
+    H.position.y -= av.stairDrop * w; H.updateMatrixWorld(true);
+    // trunk and head
+    if (av.spine) this._turn(av.spine, _qc.setFromAxisAngle(side, w * (up ? 0.14 : 0.04)));
+    av.stairLook = w * (up ? 0.2 : 0.35);
+    // legs: knee forward (and a little out), then the foot's rotation: its rest pose turned by its pitch
+    for (const k of ['l', 'r']) {
+      const [th, ca, ft] = L[k];
+      this._reach(th, ca, ft, tgt[k], _s2.set(Math.sign(L.hip[k]) * 0.15, 0, 1).normalize().applyQuaternion(q), w);
+      _qa.copy(q).multiply(_qe.setFromAxisAngle(_t2.set(1, 0, 0), pitch[k])).multiply(L.q[k]);
+      ft.quaternion.slerp(_qb.copy(ft.parent.getWorldQuaternion(_qc)).invert().multiply(_qa), w); ft.updateMatrixWorld(true);
+      // Nothing under a step: part clip and part steps (w < 1, stepping on or off at an angle), a foot can end up
+      // lower than the tread it is over. Lift it onto the tread, keeping how it is turned.
+      const A = ft.getWorldPosition(_s3), B = L.balls[k].getWorldPosition(_s4);
+      const lift = Math.max(this._treadAt(s, A.x, A.z) + L.ankle - A.y, this._treadAt(s, B.x, B.z) + L.ballY - B.y);
+      if (lift > 0.002) {
+        ft.getWorldQuaternion(_qe);   // (_reach uses _qa to _qc)
+        this._reach(th, ca, ft, A.setY(A.y + lift), _s2.set(Math.sign(L.hip[k]) * 0.15, 0, 1).normalize().applyQuaternion(q), 1);
+        ft.quaternion.copy(_qb.copy(ft.parent.getWorldQuaternion(_qc)).invert().multiply(_qe)); ft.updateMatrixWorld(true);
+      }
+    }
+    // a hand on the nearer rail, a little ahead, when it is within reach (hands free, not a child)
+    let hold = 0, rail = null;
+    if (av.arms && av.canWave && !av.child && !a.wave) {
+      const [x0, z0, x1, z1] = s.rect, tan = (s.yTop - s.yBot) / s.len, uh = clamp(u + sig * 0.25, 0.15, s.len - 0.15);
+      const ox = dx > 0 ? x0 : x1, oz = dz > 0 ? z0 : z1, ry = s.yTop - uh * tan + Math.hypot(1, tan) + 0.05;   // rail top + wrist
+      const lateral = dx ? H.position.z : H.position.x, lo = (dx ? z0 : x0) + 0.07, hi = (dx ? z1 : x1) - 0.07;
+      const rl = lateral - lo < hi - lateral ? lo : hi;   // the nearer rail (wrist a little inside it)
+      rail = dx ? _s4.set(ox + dx * uh, ry, rl) : _s4.set(rl, ry, oz + dz * uh);
+      if (!av.railK || av.railW < 0.05) {   // the hand on that side
+        const dl = av.arms.l[0].getWorldPosition(_s3).distanceTo(rail), dr = av.arms.r[0].getWorldPosition(_s3).distanceTo(rail);
+        av.railK = dl < dr ? 'l' : 'r';
+      }
+      const R0 = av.armRest[av.railK], d = av.arms[av.railK][0].getWorldPosition(_s3).distanceTo(rail);
+      hold = d < 0.92 * (R0.a + R0.b) ? w : 0;
+    }
+    av.railW += (hold - av.railW) * Math.min(1, dt * 4);
+    if (av.railW > 0.01 && rail) {
+      const sg = av.railK === 'l' ? 1 : -1;
+      this._reach(...av.arms[av.railK], rail, _s2.set(sg * 0.7, -1, -0.2).normalize().applyQuaternion(q), av.railW);
+    }
+  }
+
   // Create 3D objects for new people and robots and remove those that left. Robots get a body (procedural model,
   // humanoid avatar, or URDF model loaded in the background), a dashed path line, a goal marker and a trail.
   sync(sim) {
@@ -1379,12 +1624,14 @@ export class Renderer {
       if (A.walk) A.walk.timeScale = clamp(s / (av.base.walkSpeed * av.k), 0.45, 1.8);
       if (A.run) A.run.timeScale = clamp(s / (av.base.runSpeed * av.k), 0.6, 1.5);
       if (A.fast) A.fast.timeScale = clamp(s / (av.base.fastSpeed * av.k), 0.6, 1.5);
+      const stair = this._stairState(h, av, x, z, h.vx, h.vz, dt);   // on stairs: the walk clip follows the steps
       // The overlay below turns some bones on top of the animation. The mixer only writes a bone when its animated
       // value changed, so on a frame where the pose is static (paused, trial ended) it would keep last frame's
       // turn and the next turn would stack on top: the head spins. Put the clean pose back before the mixer runs.
       for (const [b, q] of av.pose) b.quaternion.copy(q);
       av.mixer.update(dt);
       for (const [b, q] of av.pose) q.copy(b.quaternion);
+      if (stair) this._stairPose(h, av, stair, dt); else { av.stairLook = 0; av.railW = 0; av.stairDrop = 0; }
       this._overlay(h, av, dt);
       // personal space: ellipse elongated in walking direction, red when a robot intrudes
       let near = 9; for (const r of sim.robots) if (Math.abs((r.y || 0) - (h.y || 0)) < 1.6) near = Math.min(near, Math.hypot(r.x - h.x, r.z - h.z) - r.r - h.r);
@@ -1428,7 +1675,13 @@ export class Renderer {
         obj.talkW += ((obj.A.speak && speaking ? 1 : 0) - obj.talkW) * Math.min(1, dt * 4);
         obj.A.idle.setEffectiveWeight((1 - move) * (1 - obj.talkW)); obj.A.speak?.setEffectiveWeight((1 - move) * obj.talkW);
         obj.A.walk.setEffectiveWeight(move); obj.A.run.setEffectiveWeight(0);
-        obj.A.walk.timeScale = clamp(s / (obj.base.walkSpeed * obj.k), 0.4, 1.6); obj.mixer.update(dt);
+        obj.A.walk.timeScale = clamp(s / (obj.base.walkSpeed * obj.k), 0.4, 1.6);
+        // on stairs, the humanoid steps from tread to tread like people (see _stairState)
+        const stair = this._stairState(r, obj, x, z, Math.sin(r.yaw) * r.v, Math.cos(r.yaw) * r.v, dt);
+        for (const [b, q] of obj.pose) b.quaternion.copy(q);
+        obj.mixer.update(dt);
+        for (const [b, q] of obj.pose) q.copy(b.quaternion);
+        if (stair) this._stairPose(r, obj, stair, dt); else obj.stairDrop = 0;
       }
       // path + goal
       const pos = obj.path.geometry.attributes.position; let n = 0;

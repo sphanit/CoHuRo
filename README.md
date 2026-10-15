@@ -13,7 +13,7 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 
 | | |
 |---|---|
-| 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes and use walking frames |
+| 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes, use walking frames and climb stairs tread by tread |
 | 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
 | 📡 **Sensors** | 2D and 3D lidars rendered against the 3D scene (like Gazebo's GPU lidar), RGB and RGB-D cameras, found in URDFs; ray overlay; POV through the robot's camera |
 | 💬 **Conversations** | Robots and people ask, accept or decline and talk, with speech bubbles and text to speech |

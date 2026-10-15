@@ -197,8 +197,8 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td>🖥️</td>
-<td><a href="#the-interface">The interface</a></td>
-<td>Menus, windows, cameras, keys</td>
+<td><a href="#the-interface">The interface</a> · <a href="#rendering-speed">Rendering speed</a></td>
+<td>Menus, windows, cameras, keys; frame rate and GPU</td>
 </tr>
 <tr>
 <td>🎬</td>
@@ -361,11 +361,59 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <li><strong>Overlays</strong>: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, name labels, and sensor rays (what each robot's lidars and cameras see; off by default, see <a href="#seeing-what-they-measure">Sensors</a>).</li>
 <li><strong>Floor</strong> (worlds with <a href="#several-floors-stairs-elevators-and-doors">several floors</a>): show all floors, or one floor and the floors below it, so you can look into a lower floor from above. <kbd>PageUp</kbd> / <kbd>PageDown</kbd> step through them. Clicks on the floor (placing people, robots, goals, obstacles) go to the floor shown.</li>
 <li><strong>Doors and elevators…</strong> (worlds that have them): opens a window listing every door, with a button to open or close it, and every elevator, with buttons to call it to a floor and to open or close its doors. A click on a door in the view does the same.</li>
-<li><strong>Render quality</strong>: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples.</li>
+<li><strong>Render quality</strong>: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples. Under the choices, the menu shows the frame rate and the GPU the browser draws with (see <a href="#rendering-speed">Rendering speed</a>).</li>
 </ul>
 <p>In the orbit and top views, indoor walls are cut down to about 1.15 m so you can see in, but only while the camera is above the ceiling. Bring the camera down into a room (scroll in, or the person or robot views) and the walls and glass reach the ceiling again.
 - <strong>Inspector panel</strong> shows or hides the inspector. <strong>Hide or restore windows</strong> does the same as <kbd>E</kbd>.</p>
 <figure><img loading="lazy" alt="The overlays in the Top camera" src="docs/img/overlays.jpg" /><figcaption>Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal</figcaption></figure>
+<h3 id="rendering-speed">Rendering speed</h3>
+<p>The page draws with the GPU (WebGL 2). What usually limits the frame rate is not the GPU's speed but the number of separate objects it is asked to draw. Each one costs the browser time on the CPU, and each is drawn up to three times a frame: for the view, the sun's shadow map and ambient occlusion. So the renderer:</p>
+<ul>
+<li><strong>merges the static world</strong> into one mesh per floor and material once it is built: walls, floors, ceilings, furniture and stairs. The two-floor INRIA building, about 2,200 pieces, is drawn with about 250. Doors and elevator cars (they move) and glass (see-through) stay separate. Walls cut down in the orbit view are merged by cut height, so the cutaway still works.</li>
+<li><strong>skips people outside the view</strong>, and outside the shadow map's and each sensor camera's view;</li>
+<li><strong>gives each person one skeleton</strong> for their body, clothes, hair and eyes, instead of one copy each, so their bone matrices are computed and uploaded once a frame instead of eight times;</li>
+<li><strong>computes ambient occlusion from the depth of the view just drawn</strong>, instead of drawing the scene a second time for it.</li>
+</ul>
+<p>Frame times on a laptop RTX 2000 Ada, 1600 × 900, medium quality, measured with <a href="#toolsbench_rendermjs"><code>tools/bench_render.mjs</code></a> (CPU and GPU work, the GPU waited for):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Before</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>INRIA, two floors, 54 people</td>
+<td>36–42 ms (23–28 fps), 9,017 draw calls</td>
+<td>13–15 ms (60 fps, up to 65–75), about 1,500 draw calls</td>
+</tr>
+<tr>
+<td>Plaza, 22 people</td>
+<td>10 ms, 1,597 draw calls</td>
+<td>6.5 ms, 606 draw calls</td>
+</tr>
+<tr>
+<td>Office, 21 people</td>
+<td>10 ms, 1,542 draw calls</td>
+<td>6–7 ms, 402 draw calls</td>
+</tr>
+<tr>
+<td>Station, 26 people</td>
+<td>11 ms, 1,235 draw calls</td>
+<td>7–8 ms, 594 draw calls</td>
+</tr>
+</tbody>
+</table></div>
+<p>Lidars and cameras render the same scene, so they got faster too: a 2D lidar sweep in the INRIA building went from 15.6 ms to 3.6 ms (see <a href="#seeing-what-they-measure">Cost</a> for the others). Nothing looks different and sensors measure the same; only the work is organised differently.</p>
+<p><strong>Which GPU the browser uses.</strong> View → Render quality shows the frame rate and the GPU. If it says <em>no GPU (software)</em>, the browser has hardware acceleration off or blocked: turn on <em>Use graphics acceleration when available</em> in its settings, then check <code>chrome://gpu</code>. Laptops with two GPUs (Intel or AMD, plus NVIDIA):</p>
+<ul>
+<li><strong>Linux, NVIDIA in on-demand mode</strong>: the browser draws on the integrated GPU. Start it on the NVIDIA GPU with <code>__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia google-chrome http://localhost:8080</code> (or <code>prime-run google-chrome …</code> where that exists). Close every other Chrome window first, or add <code>--user-data-dir=/tmp/socnav-chrome</code>, because a new window otherwise joins the running browser on the old GPU.</li>
+<li><strong>Linux, NVIDIA in performance mode</strong> (<code>prime-select query</code> says <code>nvidia</code>): everything already draws on the NVIDIA GPU.</li>
+<li><strong>Windows</strong>: Settings → System → Display → Graphics, set the browser to <em>High performance</em>.</li>
+</ul>
+<p>Still slow: View → Render quality → Low (no ambient occlusion or bloom), fewer people, a smaller window, and keep the tab visible.</p>
 <h3 id="keyboard-shortcuts">Keyboard shortcuts</h3>
 <div class="table"><table>
 <thead>
@@ -629,7 +677,7 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <li><strong>Starts at</strong>: a delay before the group starts moving.</li>
 </ul>
 <h3 id="the-characters">The characters</h3>
-<p>The pedestrians (seven men, seven women, four children and four older people, plus two of the men and women who are older too; two of them higher-detail "hero" characters) and the mannequin are MakeHuman characters, generated in Blender with the MPFB extension from MakeHuman's CC0 assets (body shapes, skins, hair, clothes with normal maps, shoes). They are rigged on the skeleton of the Universal Animation Library (Quaternius, CC0) and walk with its clips (a formal walk for the suited characters). Sitting (idle, and talking at a table) is also the library's. Standing, talking (people chatting in groups), jogging and running are this project's own clips (<code>tools/people/make_clips.py</code>), keyed on the same skeleton: planted feet that roll from heel to toe and are reached by inverse kinematics, so they don't slide; weight shifting from leg to leg while standing, with hand gestures, nods and glances in conversation; a forward lean, flight phase and counter-rotating chest when running. People blend from walking to jogging above about 1.75 m/s and to a full run above about 3 m/s; every clip plays at the speed its feet were made for, scaled to the person's size and pace. Nods and head shakes, looking at robots, holding a phone, carrying a box, pushing a walking frame and typing are this project's own procedural motion (<code>web/js/motion.js</code> and <code>web/js/render.js</code>, the hands placed by two-bone inverse kinematics), laid over the clips; older people walk with a slight stoop.</p>
+<p>The pedestrians (seven men, seven women, four children and four older people, plus two of the men and women who are older too; two of them higher-detail "hero" characters) and the mannequin are MakeHuman characters, generated in Blender with the MPFB extension from MakeHuman's CC0 assets (body shapes, skins, hair, clothes with normal maps, shoes). They are rigged on the skeleton of the Universal Animation Library (Quaternius, CC0) and walk with its clips (a formal walk for the suited characters). Sitting (idle, and talking at a table) is also the library's. Standing, talking (people chatting in groups), jogging and running are this project's own clips (<code>tools/people/make_clips.py</code>), keyed on the same skeleton: planted feet that roll from heel to toe and are reached by inverse kinematics, so they don't slide; weight shifting from leg to leg while standing, with hand gestures, nods and glances in conversation; a forward lean, flight phase and counter-rotating chest when running. People blend from walking to jogging above about 1.75 m/s and to a full run above about 3 m/s; every clip plays at the speed its feet were made for, scaled to the person's size and pace. Nods and head shakes, looking at robots, holding a phone, carrying a box, pushing a walking frame and typing are this project's own procedural motion (<code>web/js/motion.js</code> and <code>web/js/render.js</code>, the hands placed by two-bone inverse kinematics), laid over the clips; older people walk with a slight stoop. On stairs, people step from tread to tread: each foot is put on its own tread by inverse kinematics, flat while it carries weight and rolling onto its ball as it pushes off; a swinging foot lifts before it moves forward going up (clearing the step's edge) and moves forward before it drops going down. The walk clip is kept in step with the feet so the arms swing with them, the body is lowered when a leg would otherwise have to stretch too far, and people lean into the climb, look down at the steps and hold the rail when it is within reach.</p>
 <p>Men are about 1.76 m tall and women about 1.64 m (older people 5 cm less, children their own height), each varied a little. Seated people are fitted to their seat from their own body: when someone sits, the renderer poses them in the seated clip, finds the underside of their hips on the mesh and puts it on the seat, with the hips over its middle. This works for any body size, including characters you add. While seated, their hands are kept on top of their thighs rather than inside them, and above the desk or table in front of them; forearms rest on the surface at the depth of the sleeve. People at a desk type with the keyboard within easy reach of their arms, and stop typing while they speak. Seats at round tables are as far from the table's edge as desk chairs are from the desk (21 cm). Calling a robot over, the right hand waves beside the head with the palm forward; the arm is posed from its rest pose with a fixed elbow direction, so the hand never flips over.</p>
 <p>Every character also gets texture work baked in Blender with Cycles on the finished figure: ambient occlusion (eye sockets and eyelids, under collars and hems, between the fingers), the hair's colour on the scalp under it, skin pores, fine creases and roughness, and detailed eyes with natural iris colours. The two hero characters (<code>man_hero</code>, <code>woman_hero</code>) add 2K textures and a subdivided body and clothes. In the browser all skin is shaded with a soft, reddish fall-off of light past the shadow line (an approximation of light scattering under the skin), and hair is drawn as a cut-out that writes depth (so its cards hide each other correctly) plus a blended pass for its soft edges.</p>
 <p>Every person also gets their own clothing colours, picked from a palette of everyday colours by their random tint (so a scenario looks the same each run): the main top, a second top (a shirt under a jacket) and the trousers or skirt each change colour, keeping the fabric's shading, weave and folds, while prints, piping, buttons and a white shirt under a jacket keep theirs. About a third keep the outfit's own colours, and a matching top and bottom (a suit) stay matched. The palettes are <code>CLOTH</code> in <code>web/js/render.js</code>.</p>
@@ -1169,7 +1217,7 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 </ul>
 <p><strong>Cameras</strong> render the same 3D scene from the sensor, with the screen's lighting, tone mapping and colours but without its ambient occlusion and bloom. The robot's own body and the overlays are hidden. Depth is the distance along the camera's viewing axis in metres, NaN outside the depth range.</p>
 <p><strong>Rates</strong> are in simulation time, so a sensor at 10 Hz gives 10 measurements per simulated second at any speed setting. Each sensor starts at its own point of its period, so they don't all measure in the same frame (real sensors aren't synchronised either).</p>
-<p><strong>Cost</strong>: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while it is connected, and for the Camera images window only while it is open. Times measured on a laptop RTX 2000 in the busy plaza with 10 people:</p>
+<p><strong>Cost</strong>: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while it is connected, and for the Camera images window only while it is open. Times measured on a laptop RTX 2000 in the Sensors scenario (and, for the large building, the INRIA world):</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -1180,11 +1228,11 @@ ros2<span class="w"> </span>launch<span class="w"> </span>socnav_bridge<span cla
 <tbody>
 <tr>
 <td>One 2D lidar sweep</td>
-<td>3–6 ms</td>
+<td>about 2.5 ms (3.6 ms in the INRIA building)</td>
 </tr>
 <tr>
-<td>One Mid-360 sweep</td>
-<td>about 9 ms</td>
+<td>One 16-channel 3D lidar sweep</td>
+<td>about 8 ms</td>
 </tr>
 <tr>
 <td>One RGB-D image for ROS (colour and depth, read back from the GPU)</td>
@@ -2174,6 +2222,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 - <strong>Elevators</strong> move at 1.2 m/s. They close their doors first (1.2 s) and take whoever is inside the car with them. The doors open on arrival. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
 </li>
 </ul>
+<p><strong>On the stairs.</strong> People, and robots that climb, take one step per tread: about 1.7 steps a second going up and 2 going down, fewer for slow walkers. On the INRIA hall stairs (29 cm treads) that is about 0.5 m/s up and 0.6 m/s down, and less on steeper flights with shallower treads. A flight has as many steps of about 17.5 cm as fit its height, each as deep as its length allows. How people move on them is described in <a href="#the-characters">The characters</a>.</p>
 <p><strong>Regions and goals on other floors.</strong> Add <code>"level": -1</code> to a region (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>at</code>), a robot's <code>start</code> or <code>goal</code>, or a waypoint (<code>[x, z, level]</code>). Without it, they are on floor 0.</p>
 <p><strong>In the view.</strong> View → Floor shows one floor and those below it. Each person and robot is drawn at their height, and the elevator car moves between floors.</p>
 <p><strong>On ROS 2.</strong> <code>/map</code> is the occupancy of floor 0. Poses are published in 2D as before, so a robot on another floor appears at its x, y on the same map. Doors and elevators are controlled with <code>/sim/control</code>: <code>door &lt;id&gt; open|close|toggle</code>, <code>lift &lt;id&gt; &lt;level&gt;</code> (call), <code>lift &lt;id&gt; open|close|toggle</code>.</p>
@@ -2185,7 +2234,8 @@ ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<spa
 - two voids over the entrance hall, edged with glass balustrades;
 - a staircase in the stairwell and another by the elevator;
 - an elevator that serves both floors;
-- a ground floor with reception, a cafeteria, a seminar room and the downstairs hall with the exit.</p>
+- a ground floor with reception, a cafeteria, a seminar room and the downstairs hall with the exit;
+- couches in the downstairs hall, the ground-floor lobby and the corridor beside the elevator, where some people sit.</p>
 <p>The scenario <strong>INRIA: C104 floor and ground floor</strong> sends a wheeled robot down by elevator and a humanoid up the stairs.</p>
 </div>
 <h3 id="importing-a-world-mesh">Importing a world mesh</h3>
@@ -3051,6 +3101,10 @@ node<span class="w"> </span>tools/check_animation.mjs<span class="w"> </span>doo
 <td>Checks people's heads and bones in every scenario</td>
 </tr>
 <tr>
+<td><a href="#toolsbench_rendermjs"><code>tools/bench_render.mjs</code></a></td>
+<td>Measures frame times, draw calls and the GPU used</td>
+</tr>
+<tr>
 <td><a href="#toolsbuild_docspy"><code>tools/build_docs.py</code></a></td>
 <td>Rebuilds the in-app documentation page from this file</td>
 </tr>
@@ -3505,6 +3559,15 @@ python3<span class="w"> </span>tools/people/trim_ual.py<span class="w"> </span>U
 </code></pre></div>
 
 <p>Builds the project's own standing, talking, jogging and running clips on the library's skeleton. These are keyed like an animator would, not captured: the feet follow paths on the floor and are reached by inverse kinematics, the hips, spine, head and arms are keyed as angles, and every clip loops exactly. The numbers (stride, lean, arm swing and so on) are at the bottom of the file.</p>
+<h3 id="measuring">Measuring</h3>
+<h4 id="toolsbench_rendermjs"><code>tools/bench_render.mjs</code></h4>
+<div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/bench_render.mjs<span class="w">                        </span><span class="c1"># INRIA, office and station</span>
+node<span class="w"> </span>tools/bench_render.mjs<span class="w"> </span>inria_c104<span class="w"> </span>plaza<span class="w">       </span><span class="c1"># these scenarios</span>
+<span class="nv">GPU</span><span class="o">=</span>nvidia<span class="w"> </span>node<span class="w"> </span>tools/bench_render.mjs<span class="w">             </span><span class="c1"># on the NVIDIA GPU of a laptop with two GPUs (Linux)</span>
+<span class="nv">QUALITY</span><span class="o">=</span>high<span class="w"> </span><span class="nv">W</span><span class="o">=</span><span class="m">1920</span><span class="w"> </span><span class="nv">H</span><span class="o">=</span><span class="m">1080</span><span class="w"> </span>node<span class="w"> </span>tools/bench_render.mjs
+</code></pre></div>
+
+<p>Loads each scenario in headless Chrome on the GPU, lets it run for a few seconds, then times 120 frames (<code>FRAMES</code>): posing everyone (<code>update</code>), and drawing with the GPU's work finished (<code>draw</code>). It prints the medians, the frame rate they allow, the page's own frame rate (60 at most where the display syncs), and the draw calls and triangles of one frame. The first line names the GPU the browser used. <code>GPU=swiftshader</code> measures software WebGL instead. Use it before and after changes to the renderer or to large worlds. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>).</p>
 <h3 id="documentation">Documentation</h3>
 <h4 id="toolsbuild_docspy"><code>tools/build_docs.py</code></h4>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/build_docs.py
@@ -3563,7 +3626,7 @@ node<span class="w"> </span>tools/docs_screenshots.mjs<span class="w"> </span>he
 </tr>
 <tr>
 <td>Slow on a laptop</td>
-<td>Low quality, fewer people, and keep the tab visible</td>
+<td>Check the GPU the page uses (View → Render quality, see <a href="#rendering-speed">Rendering speed</a>), then Low quality, fewer people, and keep the tab visible</td>
 </tr>
 <tr>
 <td>A URDF robot shows as a small black base</td>

@@ -267,10 +267,23 @@ export function subtractRects(rects, holes) {
   return out;
 }
 // Where a point is on a flight of stairs s: t = 0 at the top end, 1 at the bottom end.
-export function stairT(s, x, z) {
+export function stairT(s, x, z) { return Math.min(1, Math.max(0, stairU(s, x, z) / s.len)); }
+// Metres from the top end of flight s along its descent (negative before it, more than s.len past its bottom end).
+export function stairU(s, x, z) {
   const [x0, z0, x1, z1] = s.rect, [dx, dz] = s.dir;
-  const t = dx > 0 ? (x - x0) / (x1 - x0) : dx < 0 ? (x1 - x) / (x1 - x0) : dz > 0 ? (z - z0) / (z1 - z0) : (z1 - z) / (z1 - z0);
-  return Math.min(1, Math.max(0, t));
+  return dx > 0 ? x - x0 : dx < 0 ? x1 - x : dz > 0 ? z - z0 : z1 - z;
+}
+// The steps of a flight: n steps of `rise` (about 17.5 cm) by `run` deep. Step i (0 at the top) spans
+// [i * run, (i + 1) * run] along the descent, and its tread is (i + 1) * rise below the top floor; the last one is
+// level with the bottom floor.
+export function stairSteps(s) {
+  const drop = s.yTop - s.yBot, n = Math.max(2, Math.round(drop / 0.175));
+  return { n, rise: drop / n, run: s.len / n };
+}
+// Height of the tread of step i of flight s (the floors beyond its ends for i < 0 and i >= n).
+export function stairTread(s, i) {
+  const { n, rise } = stairSteps(s);
+  return i < 0 ? s.yTop : i >= n - 1 ? s.yBot : s.yTop - (i + 1) * rise;
 }
 
 // True if (x, z) lies in any of the rectangles [x0, z0, x1, z1].

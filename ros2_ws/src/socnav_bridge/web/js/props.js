@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceMaterial, boxUV } from './materials.js';
-import { seatSpots } from './env.js';
+import { seatSpots, stairSteps } from './env.js';
 
 // Shorthand for a plain PBR material.
 const M = (color, roughness = 0.6, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -17,7 +17,7 @@ export function initMaterials(assets) {
     bark: surfaceMaterial('bark', assets, { color: 0x8a7a68 }), leaves: surfaceMaterial('foliage', assets, { color: 0xffffff, roughness: 0.85 }),
     soil: M(0x3a2c20, 1, 0), terracotta: M(0xa65b3a, 0.8, 0), ceramic: M(0xe8e4dc, 0.3, 0), cardboard: M(0xb48a5a, 0.9, 0),
     orange: M(0xe06a1b, 0.45, 0.4), blue: M(0x1f4f8f, 0.45, 0.5), yellow: M(0xe8b923, 0.6, 0),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xcfe3ea, roughness: 0.05, metalness: 0, transmission: 0.0, transparent: true, opacity: 0.25 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xcfe3ea, roughness: 0.05, metalness: 0, transmission: 0.0, transparent: true, opacity: 0.25, depthWrite: false }),
     screen: M(0x0a0d12, 0.25, 0.3, { emissive: 0x4a8ad8, emissiveIntensity: 0.6 }),
     lampGlow: M(0xffffff, 0.3, 0, { emissive: 0xfff1d6, emissiveIntensity: 0 }),
     fabric: M(0x3d4a5c, 0.95, 0), fabricRed: M(0x8c2f2f, 0.95, 0), belt: M(0x1d3c7a, 0.7, 0),
@@ -209,7 +209,7 @@ function glassWall(w, d, h) {
     return g;
   }
   const pane = new THREE.Mesh(new THREE.BoxGeometry(w, H - 0.1, Math.min(d, 0.02)), MAT.glass); pane.position.y = H / 2; g.add(pane);
-  MAT.frost ??= new THREE.MeshStandardMaterial({ color: 0xf4f6f7, roughness: 0.6, transparent: true, opacity: 0.55 });
+  MAT.frost ??= new THREE.MeshStandardMaterial({ color: 0xf4f6f7, roughness: 0.6, transparent: true, opacity: 0.55, depthWrite: false });
   for (const y of [1.05, 1.5]) g.add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, Math.min(d, 0.02) + 0.004), MAT.frost).translateY(y));
   for (const y of [0.025, H - 0.025]) g.add(mesh(new THREE.BoxGeometry(w, 0.05, d), alu, 0, y, 0));
   const n = Math.max(1, Math.round(w / 1.2));
@@ -355,7 +355,7 @@ export function liftCar(l) {
 // a glass balustrade with a handrail on each side, and, where the flight is cut out of a floor (not in a void), a
 // balustrade along its sides on the upper floor too.
 export function stairFlight(st, inVoid = false) {
-  const g = new THREE.Group(), drop = st.yTop - st.yBot, n = Math.max(2, Math.round(drop / 0.175)), rise = drop / n, run = st.len / n;
+  const g = new THREE.Group(), drop = st.yTop - st.yBot, { n, rise, run } = stairSteps(st);
   // local frame: u along the descent (from the top end), v across, y up; rotated so u follows st.dir
   const [x0, z0, x1, z1] = st.rect, [dx, dz] = st.dir;
   const ox = dx > 0 ? x0 : dx < 0 ? x1 : (x0 + x1) / 2, oz = dz > 0 ? z0 : dz < 0 ? z1 : (z0 + z1) / 2;
@@ -364,7 +364,7 @@ export function stairFlight(st, inVoid = false) {
   for (let i = 0; i < n; i++) {
     const topY = st.yTop - (i + 1) * rise, h = Math.max(0.05, topY - st.yBot + 0.02);
     g.add(mesh(new THREE.BoxGeometry(run, h, st.wid), stone, (i + 0.5) * run, st.yBot - 0.02 + h / 2, 0));
-    g.add(mesh(new THREE.BoxGeometry(0.04, 0.012, st.wid), nose, i * run + 0.02, topY + 0.006, 0));
+    if (i < n - 1) g.add(mesh(new THREE.BoxGeometry(0.04, 0.012, st.wid), nose, (i + 1) * run - 0.02, topY + 0.006, 0));   // on the edge stepped over
   }
   const len = Math.hypot(st.len, drop), ang = Math.atan2(drop, st.len);
   for (const sv of [-1, 1]) {

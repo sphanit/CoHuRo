@@ -1234,6 +1234,7 @@ function viewItems() {
     { label: 'Camera images (colour and depth)', checked: isOpen('camera'), run: () => openCameraView() },
     '-', { header: 'Render quality' },
     ...[['low', 'Low (fast)'], ['medium', 'Medium'], ['high', 'High (soft shadows, AO)']].map(([q, l]) => ({ label: l, checked: R.quality === q, run: () => R.setQuality(q) })),
+    { header: `${Math.round(fps)} fps on ${R.gpuSoftware ? 'no GPU (software)' : R.gpu}` },
     '-',
     { label: 'Inspector panel', checked: !$('#readout').hidden, run: () => { $('#readout').hidden = !$('#readout').hidden; } },
     { label: 'Hide or restore windows', kbd: 'E', run: toggleAllWindows },
@@ -1544,6 +1545,7 @@ async function boot() {
   window.addEventListener('resize', fit); fit();
   R.setQuality(window.innerWidth < 820 ? 'low' : 'medium');
   R.onWarn = msg => toast(msg, 7000);
+  if (R.gpuSoftware) toast('The browser is drawing without a GPU (software WebGL), so the frame rate will be low. Turn on hardware acceleration in the browser settings; see Rendering speed in the documentation.', 12000);
   R.levelOf = r => voice.level('robot:' + r.id);  // robot lights pulse with their voice
   R.sensors = sensorHub;                          // the sensor-ray overlay draws the hub's results
   speech.probe();
@@ -1626,7 +1628,7 @@ function wire() {
   });
 }
 
-let uiT = 0, last = performance.now();
+let uiT = 0, last = performance.now(), fps = 60;
 // Wall-clock time since the last frame, capped at 0.1 s so a stalled tab does not make the simulation jump.
 function frameDt() { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; return dt; }
 // Fixed time step: real time (times the speed setting) accumulates in acc and is spent in steps of DT, at most 40
@@ -1668,6 +1670,7 @@ document.addEventListener('visibilitychange', onVisibility);
 function loop() {
   requestAnimationFrame(loop);
   const dt = frameDt();
+  if (dt > 0) fps += (1 / dt - fps) * 0.05;   // frame rate, smoothed (View -> Render quality)
   advance(dt);
   const alpha = running ? Math.min(1, acc / DT) : 1;
   R.update(sim, alpha, running ? dt * speed : 0);
