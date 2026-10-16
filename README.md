@@ -16,6 +16,7 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 | 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes, use walking frames and climb stairs tread by tread |
 | 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
 | 📡 **Sensors** | 2D and 3D lidars rendered against the 3D scene (like Gazebo's GPU lidar), RGB and RGB-D cameras, found in URDFs; ray overlay; POV through the robot's camera |
+| 🏢 **Worlds** | Built-in environments, imported meshes and custom layouts with several floors, stairs, elevators and doors, such as the INRIA C104 building traced from its SLAM maps |
 | 💬 **Conversations** | Robots and people ask, accept or decline and talk, with speech bubbles and text to speech |
 | 📊 **Metrics** | Minimum gap, time in Hall's proxemic zones, contacts, freezing, group intrusions, batch comparisons |
 | 🔌 **ROS 2** | `/clock`, `/tf`, `/map`, odometry, lidar, people ground truth, `cmd_vel`, goals, speech topics |
@@ -165,7 +166,7 @@ ros2 topic echo /interaction/state
 
 Robots carry sensors (2D and 3D lidars, RGB and RGB-D cameras): found in a URDF robot's description when it is imported, or set per robot in the Robots window. See "Sensors" in DOCUMENTATION.md; the `sensors` scenario has all four kinds.
 
-Scenario keys: `plaza, frontal, overtake, crossing, corner, doorway, groups, queue, crowd, follow, guide, warehouse, office, station, sensors, ros_nav2, talk_plaza, talk_office, talk_ros, sandbox, apartment_tb3, lab_urdf` (plus any you add to `web/scenarios/index.json`).
+Scenario keys: `plaza, frontal, overtake, crossing, corner, doorway, groups, queue, crowd, follow, guide, warehouse, office, station, sensors, ros_nav2, talk_plaza, talk_office, talk_ros, sandbox, apartment_tb3, lab_urdf, inria_c104` (plus any you add to `web/scenarios/index.json`).
 
 ## Coordinates
 
@@ -195,7 +196,7 @@ To run the page on another machine, open `http://<bridge-host>:8080`. It connect
 
 - Simulation time runs in the browser. Keep the tab visible: browsers throttle background tabs, and `/clock` pauses with them, so ROS stays consistent but slows down.
 - The speed selector (0.25× to 8×) speeds up `/clock` too. Nav2 is fine up to about 2× on a typical machine.
-- The robot moves kinematically (unicycle with acceleration limits); there is no physics. Lidar is a 2D scan at the robot's centre, and people appear in it as circles.
+- The robot moves kinematically (unicycle with acceleration limits); there is no physics. In the page, lidars and cameras are rendered against the 3D scene. In the headless runner, and while the tab is hidden, lidars use a simpler model in which people are upright cylinders.
 - Only one browser tab drives ROS at a time: the last one to connect.
 - Speech plays in the browser, through the speakers of the machine the page is open on. Scripted lines wait for their audio to finish, so conversations keep pace with the voices; without sound they last their estimated length.
 - Credits: three.js (MIT); urdf-loader (Apache-2.0); TurtleBot3 description by ROBOTIS (Apache-2.0). Characters made from MakeHuman assets (CC0), animated with the Universal Animation Library by Quaternius (CC0). HDR skies and wood floor from Poly Haven (CC0). See `THIRD_PARTY_NOTICES.md`.

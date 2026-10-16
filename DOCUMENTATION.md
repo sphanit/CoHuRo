@@ -117,23 +117,23 @@ In the orbit and top views, indoor walls are cut down to about 1.15 m so you can
 
 ### Rendering speed
 
-The page draws with the GPU (WebGL 2). What usually limits the frame rate is not the GPU's speed but the number of separate objects it is asked to draw. Each one costs the browser time on the CPU, and each is drawn up to three times a frame: for the view, the sun's shadow map and ambient occlusion. So the renderer:
+The page draws with the GPU (WebGL 2). What usually limits the frame rate is not the GPU's speed but the number of separate objects it is asked to draw. Each one costs the browser time on the CPU, and each is drawn up to three times a frame: for the view, the sun's shadow map and ambient occlusion. So the renderer keeps that number low:
 
-- **merges the static world** into one mesh per floor and material once it is built: walls, floors, ceilings, furniture and stairs. The two-floor INRIA building, about 2,200 pieces, is drawn with about 250. Doors and elevator cars (they move) and glass (see-through) stay separate. Walls cut down in the orbit view are merged by cut height, so the cutaway still works.
-- **skips people outside the view**, and outside the shadow map's and each sensor camera's view;
-- **gives each person one skeleton** for their body, clothes, hair and eyes, instead of one copy each, so their bone matrices are computed and uploaded once a frame instead of eight times;
-- **computes ambient occlusion from the depth of the view just drawn**, instead of drawing the scene a second time for it.
+- **The static world is merged** into one mesh per floor and material once it is built: walls, floors, ceilings, furniture and stairs. The two-floor INRIA building, about 2,200 pieces, is drawn with about 250. Doors and elevator cars (they move) and glass (see-through) stay separate. Walls cut down in the orbit view are merged by cut height, so the cutaway lowers each group as one.
+- **People outside the view are skipped**, and so are people outside the shadow map's and each sensor camera's view.
+- **Each person has one skeleton.** A person is several meshes bound to the same bones: body, clothes, shoes, hair, eyes. They all share one skeleton, so the person's bone matrices are computed and uploaded to the GPU once a frame.
+- **Ambient occlusion is computed from the depth of the view just drawn**, so the scene is not drawn a second time for it.
 
 Frame times on a laptop RTX 2000 Ada, 1600 × 900, medium quality, measured with [`tools/bench_render.mjs`](#toolsbench_rendermjs) (CPU and GPU work, the GPU waited for):
 
-| Scenario | Before | Now |
+| Scenario | Frame time | Draw calls |
 |---|---|---|
-| INRIA, two floors, 54 people | 36–42 ms (23–28 fps), 9,017 draw calls | 13–15 ms (60 fps, up to 65–75), about 1,500 draw calls |
-| Plaza, 22 people | 10 ms, 1,597 draw calls | 6.5 ms, 606 draw calls |
-| Office, 21 people | 10 ms, 1,542 draw calls | 6–7 ms, 402 draw calls |
-| Station, 26 people | 11 ms, 1,235 draw calls | 7–8 ms, 594 draw calls |
+| INRIA, two floors, 54 people | 13–15 ms (60 fps, up to 65–75) | about 1,500 |
+| Plaza, 22 people | 6.5 ms | 606 |
+| Office, 21 people | 6–7 ms | 402 |
+| Station, 26 people | 7–8 ms | 594 |
 
-Lidars and cameras render the same scene, so they got faster too: a 2D lidar sweep in the INRIA building went from 15.6 ms to 3.6 ms (see [Cost](#seeing-what-they-measure) for the others). Nothing looks different and sensors measure the same; only the work is organised differently.
+Lidars and cameras render the same scene and gain from the same work: a 2D lidar sweep in the INRIA building takes about 3.6 ms (see [Cost](#seeing-what-they-measure) for the others).
 
 **Which GPU the browser uses.** View → Render quality shows the frame rate and the GPU. If it says *no GPU (software)*, the browser has hardware acceleration off or blocked: turn on *Use graphics acceleration when available* in its settings, then check `chrome://gpu`. Laptops with two GPUs (Intel or AMD, plus NVIDIA):
 
@@ -1041,7 +1041,7 @@ A custom layout can have more than one floor. The layout's own `walk`, `voids` a
 
 **In the view.** View → Floor shows one floor and those below it. Each person and robot is drawn at their height, and the elevator car moves between floors.
 
-**On ROS 2.** `/map` is the occupancy of floor 0. Poses are published in 2D as before, so a robot on another floor appears at its x, y on the same map. Doors and elevators are controlled with `/sim/control`: `door <id> open|close|toggle`, `lift <id> <level>` (call), `lift <id> open|close|toggle`.
+**On ROS 2.** `/map` is the occupancy of floor 0. Poses are published in 2D, so a robot on another floor appears at its x, y on the same map. Doors and elevators are controlled with `/sim/control`: `door <id> open|close|toggle`, `lift <id> <level>` (call), `lift <id> open|close|toggle`.
 
 > [!NOTE]
 > The INRIA world (World → Place → ★ INRIA) is built this way. Its first floor is traced from the C104 and elevator-area SLAM maps, in their own map frame (`x = map x`, `z = -map y`), so `/map` matches the real map. It has:
