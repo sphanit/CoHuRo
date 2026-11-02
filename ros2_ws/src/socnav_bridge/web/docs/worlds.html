@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Worlds · SocNav Sim docs</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 18px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
+nav.side .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><i></i>SocNav Sim<small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html" class="on">Worlds</a>
+<div class="subs"><a href="#built-in-places">Built-in places</a><a href="#obstacles">Obstacles</a><a href="#the-walkable-area-walk">The walkable area: walk</a><a href="#several-floors-stairs-and-elevators">Several floors, stairs and elevators</a><a href="#the-inria-world">The INRIA world</a><a href="#importing-a-world-mesh">Importing a world mesh</a><a href="#adding-a-world-to-the-library">Adding a world to the library</a></div>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="3">Part 3 · Building scenarios</p>
+<h1 id="worlds">Worlds</h1>
+<p>Below the scenario settings, the <strong>World</strong> window chooses where the scenario takes place: its <code>Place</code>, lighting, floor material and obstacles. In a scenario file all of this is the <code>env</code> object.</p>
+<p>A world is made of three things:</p>
+<ol>
+<li><strong>The walkable area</strong>: where people and robots can be. Everything outside it is solid, and indoor places draw walls along its edge. The built-in places compute it from their options; a custom layout lists it as rectangles in <a href="#the-walkable-area-walk"><code>walk</code></a>.</li>
+<li><strong>Obstacles</strong> standing on it: furniture, columns, partitions, doors (<a href="#obstacles">Obstacles</a>).</li>
+<li><strong>Looks</strong>: lighting, the floor material, a ceiling or open sky, and the decoration of the built-in places (buildings around the plaza, doors along the hallways, the station's departure board).</li>
+</ol>
+<h2 id="built-in-places">Built-in places</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Key (<code>preset</code>)</th>
+<th>Options (JSON)</th>
+<th>Lighting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>City plaza</td>
+<td><code>plaza</code></td>
+<td>Size: <code>size</code> [w, d] (default [30, 20] m)</td>
+<td>Day, sunset, overcast, night (street lamps)</td>
+</tr>
+<tr>
+<td>Hallways</td>
+<td><code>corridor</code></td>
+<td><code>layout</code>: <code>straight</code>, <code>L</code>, <code>T</code>, <code>cross</code>; <code>width</code> (3 m); <code>length</code> (24 m, JSON only)</td>
+<td>Bright, warm, dim</td>
+</tr>
+<tr>
+<td>Rooms with doorway</td>
+<td><code>doorway</code></td>
+<td><code>doorWidth</code> (1.2 m): two 9 × 8 m rooms joined by one door</td>
+<td>Bright, warm, dim</td>
+</tr>
+<tr>
+<td>Train station hall</td>
+<td><code>station</code></td>
+<td>40 × 24 m, 9 m ceiling</td>
+<td>Bright, warm, dim</td>
+</tr>
+<tr>
+<td>Open-plan office</td>
+<td><code>office</code></td>
+<td>24 × 16 m</td>
+<td>Bright, warm, dim</td>
+</tr>
+<tr>
+<td>Warehouse</td>
+<td><code>warehouse</code></td>
+<td>30 × 20 m, 8 m ceiling</td>
+<td>Bright, warm, dim</td>
+</tr>
+<tr>
+<td>Custom layout / mesh</td>
+<td><code>custom</code></td>
+<td>Your own walkable area, floors and mesh (below)</td>
+<td>Indoor or outdoor sets</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>Floor</code> (<code>floor</code>) overrides the floor material: <code>paving</code> (stone), <code>concrete</code>, <code>tiles</code> (polished), <code>vinyl</code>, <code>carpet</code> (tiles) or <code>wood</code> (oak boards). <code>Furniture</code> (<code>props</code>, default true) turns the preset's own furniture on or off; obstacles you add are always kept. <code>Lighting</code> (<code>lighting</code>) is one of the place's moods; the first one listed is the default. Worlds from the library appear in the <code>Place</code> list marked ★ (see <a href="#adding-a-world-to-the-library">Adding a world to the library</a>).</p>
+<h2 id="obstacles">Obstacles</h2>
+<p>Pick a type from the palette in the World window and click the floor to place it. <code>Rotation</code> applies to new placements, and <code>Remove by clicking</code> deletes the nearest obstacle.</p>
+<p>The first edit converts the preset's furniture into an explicit list in the scenario (<code>env.obstacles</code>), so every item can then be moved or deleted.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Footprint</th>
+<th>Type</th>
+<th>Footprint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pillar</code></td>
+<td>circle r 0.4</td>
+<td><code>column</code></td>
+<td>0.8 × 0.8</td>
+</tr>
+<tr>
+<td><code>tree</code></td>
+<td>circle r 0.55</td>
+<td><code>plant</code></td>
+<td>circle r 0.35</td>
+</tr>
+<tr>
+<td><code>bench</code></td>
+<td>1.8 × 0.6</td>
+<td><code>planter</code></td>
+<td>2.4 × 1.0</td>
+</tr>
+<tr>
+<td><code>table</code></td>
+<td>circle r 0.6 (with chairs)</td>
+<td><code>desk</code></td>
+<td>3.2 × 2.4 desk pod</td>
+</tr>
+<tr>
+<td><code>shelf</code></td>
+<td>8.0 × 1.1 racking</td>
+<td><code>crate</code></td>
+<td>1.2 × 1.0 pallet</td>
+</tr>
+<tr>
+<td><code>counter</code></td>
+<td>4.0 × 0.8</td>
+<td><code>kiosk</code></td>
+<td>circle r 0.5</td>
+</tr>
+<tr>
+<td><code>lamp</code></td>
+<td>circle r 0.15 (lights up at night)</td>
+<td><code>bin</code></td>
+<td>circle r 0.25</td>
+</tr>
+<tr>
+<td><code>wall</code></td>
+<td>3.0 × 0.2 partition</td>
+<td><code>barrier</code></td>
+<td>2.0 × 0.15 queue barrier</td>
+</tr>
+<tr>
+<td><code>glass</code></td>
+<td>2.0 × 0.1 full-height glass wall; <code>"h": 1.1</code> makes a glass balustrade</td>
+<td><code>board</code></td>
+<td>1.8 × 0.6 whiteboard on wheels</td>
+</tr>
+<tr>
+<td><code>stairs</code></td>
+<td>1.4 × 4.0 decorative flight rising along its depth; <code>"down": true</code> for a stairwell going down (for stairs people walk, see <a href="#several-floors-stairs-and-elevators">Several floors</a>)</td>
+<td><code>elevator</code></td>
+<td>2.2 × 2.0 decorative lift doors in a wall block</td>
+</tr>
+<tr>
+<td><code>kitchen</code></td>
+<td>3.0 × 0.65 kitchenette with a fridge</td>
+<td><code>door</code></td>
+<td>1.0 × 0.12 door that opens and closes (below)</td>
+</tr>
+<tr>
+<td><code>workdesk</code></td>
+<td>1.4 × 1.3 one desk and its chair</td>
+<td><code>cabinet</code></td>
+<td>0.9 × 0.45 tall cabinet</td>
+</tr>
+<tr>
+<td><code>sofa</code></td>
+<td>2.0 × 0.85, seats along it</td>
+<td><code>sign</code></td>
+<td>blocks nothing: a <code>label</code> plate on a wall or over a doorway</td>
+</tr>
+</tbody>
+</table></div>
+<p>In JSON: <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>.</p>
+<ul>
+<li><code>x</code>, <code>z</code> are the centre and <code>rot</code> the rotation in degrees. Circles take an optional <code>r</code>; boxes take optional <code>w</code> (along x before rotation) and <code>d</code> (along z).</li>
+<li>Doors, elevators, kitchens, cabinets, sofas and signs face +z before their rotation; <code>door</code>, <code>sign</code> and <code>elevator</code> take a <code>label</code>.</li>
+<li><code>level</code> puts it on another floor (default 0). Obstacles listed under a floor in <code>levels[]</code> get that floor's level.</li>
+<li>An unknown <code>type</code> becomes a <code>pillar</code>.</li>
+</ul>
+<p>People with the <code>sit</code> task can sit at desk pods (4 chairs), work desks (1), round tables (3), benches (one place per 0.6 m) and sofas (one per 0.7 m).</p>
+<p><strong>Doors.</strong> A <code>door</code> stands in a doorway and swings open away from its front. It blocks the doorway while closed; people and robots replan when it opens or closes.</p>
+<div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">4.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-18.15</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.9</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span>
+<span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">15.2</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-11.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rot&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;double&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;style&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;glass&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Name used to open and close it (the label when not given)</td>
+</tr>
+<tr>
+<td><code>open</code></td>
+<td>Open when the scenario starts (default closed)</td>
+</tr>
+<tr>
+<td><code>double</code></td>
+<td>Two leaves</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td><code>glass</code> for glass leaves in an aluminium frame (default wood)</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>Sign beside the door</td>
+</tr>
+</tbody>
+</table></div>
+<p>Give the door a doorway: a rectangle of the walkable area through the wall where the door stands (see <a href="#the-walkable-area-walk">The walkable area</a>). A closed door blocks it; an open door leaves it free. Open or close it from View → Doors and elevators, by clicking it, with a script event (<code>{ "t": 20, "do": "door", "door": "R3", "open": true }</code>), or from ROS (<code>/sim/control "door R3 open"</code>).</p>
+<h2 id="the-walkable-area-walk">The walkable area: <code>walk</code></h2>
+<p>Choose <code>Custom layout / mesh</code> as the <code>Place</code> (<code>"preset": "custom"</code>) to draw your own building. Its floor plan is <code>walk</code>: a list of rectangles whose <strong>union is where people and robots can be</strong>. Everything outside every rectangle is solid: people and robots never go there, planners route around it, lidars see it as a wall, and <code>/map</code> marks it occupied.</p>
+<p>Each rectangle is <code>[x min, z min, x max, z max]</code> in metres (see <a href="scenario-files.html#coordinates">Coordinates</a>). Rectangles that overlap or touch join into one space, so rooms, corridors and L, T or U shapes are built from a few of them:</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-9</span><span class="p">,</span><span class="w"> </span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mf">-1.5</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">1.5</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;walls&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;outdoor&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;ceiling&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.2</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;floor&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;vinyl&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;lighting&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bright&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;desk&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-3</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>This is the Robotics lab world (<code>lab_urdf</code> scenario): an 18 × 12 m room, <code>[-9, -6, 9, 6]</code>, with a 3 m wide corridor, <code>[9, -1.5, 15, 1.5]</code>, leaving its east wall.</p>
+<figure><img loading="lazy" alt="The walkable area of a custom layout" src="img/walk.svg" /><figcaption>Left: the two rectangles of walk. Right: their union is the floor, walls run along its outline (none where the corridor meets the room), and everything outside is solid</figcaption></figure>
+<p>How it is used:</p>
+<ul>
+<li><strong>Walls</strong> are drawn along the outline of the union (with <code>"walls": true</code>, the default without a mesh). Where two rectangles meet there is no wall, so a corridor opens into a room.</li>
+<li><strong>Two rooms with a wall between them</strong> are two rectangles with a gap, the wall's thickness, between them, joined by a third, narrow rectangle through the gap: the doorway. Put a <a href="#obstacles"><code>door</code></a> in it to open and close it.</li>
+<li><strong>Obstacles</strong> stand on the walkable area and block their footprint. Placing an obstacle outside it has no effect on movement.</li>
+<li><strong>Floors and walls are on a 10 cm grid</strong> for movement and planning, so make passages a little wider than a body (at least about 0.8 m for people, more for robots), and leave gaps of at least 0.2 m between rectangles that should be separated by a wall.</li>
+<li><strong>Stairs and elevator cars</strong> add their own rectangles to the floors they serve; they don't need to be in <code>walk</code> (see <a href="#several-floors-stairs-and-elevators">Several floors</a>).</li>
+<li><strong>Without <code>walk</code></strong>, a custom layout is a 20 × 16 m room (<code>[-10, -8, 10, 8]</code>), or, with a world mesh, the mesh's footprint. With a mesh, <code>walk</code> restricts where people and robots may go inside it, for example to one floor of a scanned building.</li>
+<li><strong>Only custom layouts read <code>walk</code>.</strong> The built-in places compute their own from their options, and switching the <code>Place</code> to a built-in one removes it.</li>
+</ul>
+<p>In the World window, the <strong>Walkable area</strong> list under <code>Custom layout / mesh</code> is this list: four numbers per rectangle, <code>+ Rectangle</code> to add one (it starts next to the last), <code>×</code> to remove one. The other fields of a custom layout:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>walk</code></td>
+<td>a 20 × 16 m room</td>
+<td>Rectangles <code>[x min, z min, x max, z max]</code> in metres. Their union is walkable; everything else is solid.</td>
+</tr>
+<tr>
+<td><code>walls</code></td>
+<td>true without a mesh</td>
+<td>Draw walls around the walkable area</td>
+</tr>
+<tr>
+<td><code>outdoor</code></td>
+<td>false</td>
+<td>Sky, sun and city surroundings instead of a ceiling and indoor lights</td>
+</tr>
+<tr>
+<td><code>ceiling</code></td>
+<td>3 (0 outdoors)</td>
+<td>Ceiling height for indoor layouts (m)</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td></td>
+<td>A world mesh: see <a href="#importing-a-world-mesh">Importing a world mesh</a></td>
+</tr>
+<tr>
+<td><code>floor</code>, <code>lighting</code>, <code>obstacles</code></td>
+<td></td>
+<td>As for the built-in places</td>
+</tr>
+<tr>
+<td><code>storey</code>, <code>levelLabel</code>, <code>voids</code>, <code>levels</code>, <code>stairs</code>, <code>lifts</code></td>
+<td></td>
+<td>More floors: see below</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="several-floors-stairs-and-elevators">Several floors, stairs and elevators</h2>
+<p>A custom layout can have more than one floor. The layout's own <code>walk</code>, <code>voids</code> and <code>obstacles</code> are floor 0. <code>levels</code> adds floors above or below it, <code>storey</code> metres apart, each with its own <code>walk</code>. Level -1 is the floor below, 1 the floor above.</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;ceiling&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">2.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;storey&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;levelLabel&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;First floor&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-12</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">,</span><span class="w"> </span><span class="mf">6.4</span><span class="p">,</span><span class="w"> </span><span class="mf">-8.6</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;voids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">,</span><span class="w"> </span><span class="mf">2.75</span><span class="p">,</span><span class="w"> </span><span class="mf">-7.3</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;glass&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-1.6</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-10.45</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">8.7</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;h&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;levels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;level&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Ground floor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-12</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">-7.3</span><span class="p">]],</span><span class="w"> </span><span class="nt">&quot;obstacles&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;sofa&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-7.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rot&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">180</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;stairs&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">6.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-10.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x1&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z1&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-8.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;down&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;+x&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;top&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;bottom&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;lifts&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Elevator&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;cab&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">20.75</span><span class="p">,</span><span class="w"> </span><span class="mi">-11</span><span class="p">,</span><span class="w"> </span><span class="mf">23.05</span><span class="p">,</span><span class="w"> </span><span class="mf">-9.2</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;face&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;-x&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;door&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;levels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;at&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>storey</code></td>
+<td>Floor-to-floor height (default 3.3 m). A lower floor's walls and ceiling stop 0.25 m under the floor above (the slab).</td>
+</tr>
+<tr>
+<td><code>levelLabel</code></td>
+<td>Name of floor 0 in the View menu (default <code>Level 0</code>)</td>
+</tr>
+<tr>
+<td><code>voids</code></td>
+<td>Rectangles of a floor with no floor in them: open to the floor below, which shows through. They are cut out of that floor's walkable area, so nobody walks into one (except on a flight of stairs that goes down through it). Edge them with glass balustrades (<code>"type": "glass", "h": 1.1</code>).</td>
+</tr>
+<tr>
+<td><code>levels[]</code></td>
+<td><code>{ level, label, walk, voids, obstacles }</code> for each other floor. <code>level</code> is a whole number other than 0; <code>label</code> defaults to <code>Level &lt;n&gt;</code>.</td>
+</tr>
+<tr>
+<td><code>stairs[]</code></td>
+<td>A flight: its rectangle <code>x0, z0, x1, z1</code>, the way it goes <code>down</code> (<code>+x</code>, <code>-x</code>, <code>+z</code>, <code>-z</code>; default <code>+x</code>), the floors it joins (<code>top</code>, default 0; <code>bottom</code>, default <code>top - 1</code>) and an optional <code>id</code>. The rectangle is walkable on both floors, so leave the top end open onto the upper floor's <code>walk</code> and the bottom end onto the lower one's. Rails keep everyone from stepping on or off at the sides, and close the end that leads nowhere on each floor.</td>
+</tr>
+<tr>
+<td><code>lifts[]</code></td>
+<td>An elevator: <code>id</code> and <code>label</code>, the car's rectangle <code>cab</code> [x min, z min, x max, z max], the side its doors are on (<code>face</code>: <code>+x</code>, <code>-x</code>, <code>+z</code>, <code>-z</code>; default <code>-x</code>), the door width <code>door</code> (1.2 m), the wall thickness <code>gap</code> between car and landing (0.2 m), the floors it serves <code>levels</code>, the floor the car starts at <code>at</code> (default the highest), and <code>speed</code> (1.2 m/s). Each floor gets a landing door 2.4 m high; the car is big enough for a robot and a few people.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="who-goes-where">Who goes where</h3>
+<p>People and robots each have a floor. Someone on another floor is ignored: forces, planners, metrics, sensors and conversations only consider those at about the same height. On a flight of stairs the height changes along the flight, and the floor changes half way.</p>
+<ul>
+<li><strong>People</strong> take the stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on a flight). They don't use elevators, and never choose a spot inside an elevator car as a random goal.</li>
+<li><strong>Robots</strong> with legs (the humanoid, or <code>"stairs": true</code>) take the stairs too. Robots on wheels take an elevator, and who presses its buttons is set by their <code>autoLift</code>: nobody (a script, ROS or you do it), the robot itself, or people it asks for help. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</li>
+</ul>
+<h3 id="elevators">Elevators</h3>
+<p>A car moves at 1.2 m/s (<code>speed</code>). It closes its doors first (1.2 s), takes whoever is inside with it, and opens its doors on arrival. Calling a car to the floor it already stands at opens its doors. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
+<p>Elevators and doors are operated from View → Doors and elevators, by clicking a door, with the <code>door</code> and <code>lift</code> <a href="scenario-files.html#events">script events</a>, or from ROS with <code>/sim/control</code>: <code>door &lt;id&gt; open|close|toggle</code>, <code>lift &lt;id&gt; &lt;level&gt;</code> (call or send the car), <code>lift &lt;id&gt; open|close|toggle</code>.</p>
+<h3 id="on-the-stairs">On the stairs</h3>
+<p>People, and robots that climb, take one step per tread: about 1.7 steps a second going up and 2 going down, fewer for slow walkers. On the INRIA hall stairs (29 cm treads) that is about 0.5 m/s up and 0.6 m/s down, and less on steeper flights with shallower treads. A flight has as many steps of about 17.5 cm as fit its height, each as deep as its length allows. How people move on them is described in <a href="characters.html#how-they-move">How they move</a>.</p>
+<h3 id="placing-things-on-other-floors">Placing things on other floors</h3>
+<p>Add <code>"level": -1</code> to a region (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>at</code>), a robot's <code>start</code> or <code>goal</code>, or a waypoint (<code>[x, z, level]</code>). Without it, they are on floor 0. In the page, show a floor with View → Floor (or <kbd>PageUp</kbd> / <kbd>PageDown</kbd>): clicks then place things on that floor, and each person and robot is drawn at their own height.</p>
+<p>On ROS 2, <code>/map</code> is the occupancy of floor 0. Poses are 2D, so a robot on another floor appears at its x, y on the same map.</p>
+<h2 id="the-inria-world">The INRIA world</h2>
+<p>The INRIA world (World → Place → ★ INRIA) is a complete example of a building with two floors. Its first floor (<code>levelLabel</code>: First floor, level 0) is traced from the C104 and elevator-area SLAM maps, in their own map frame (<code>x = map x</code>, <code>z = -map y</code>), so <code>/map</code> matches the real map. It has:</p>
+<ul>
+<li>offices R1–R7 and toilets with doors (ids <code>R1</code>…<code>R7</code>, <code>R4b</code>, <code>Toilet</code>), and a double glass <code>corridor_door</code>;</li>
+<li>a lounge with a curved glass wall;</li>
+<li>two voids over the entrance hall, edged with glass balustrades;</li>
+<li>a staircase in the stairwell (<code>stairs_hall</code>) and another by the elevator (<code>stairs_lobby</code>);</li>
+<li>an elevator (<code>lift</code>) that serves both floors;</li>
+<li>a ground floor (level -1) with reception, a cafeteria, a seminar room and the downstairs hall with the exit;</li>
+<li>couches in the downstairs hall, the ground-floor lobby and the corridor beside the elevator, where some people sit.</li>
+</ul>
+<p>The scenario <strong>INRIA: C104 floor and ground floor</strong> (<code>inria_c104</code>, 54 people, 38 of them seated) sends two robots between the floors:</p>
+<ul>
+<li>the humanoid <code>r2</code> walks up the stairs from the entrance hall to R7;</li>
+<li>the wheeled robot <code>r1</code> drives from the lab to the cafeteria below. It cannot press the elevator buttons (<code>"autoLift": "ask"</code>), so at the elevator it asks the people passing through the lobby for help; one of them calls the car, and sends it down once the robot is inside.</li>
+</ul>
+<p>The offices, R7, the cafeteria and the seminar room are busy, and people walk back and forth between the floors on both staircases.</p>
+<h2 id="importing-a-world-mesh">Importing a world mesh</h2>
+<p><code>File → Import world mesh…</code>, or <code>Import mesh…</code> in the World window (with <code>Place</code> set to <code>Custom layout / mesh</code>), takes a 3D model of a real place: a building scan, a CAD export or a game-engine level. <code>Or a file path</code> uses a file served next to the page instead.</p>
+<ul>
+<li><strong>Formats</strong>: GLB, glTF with embedded data, OBJ, STL.</li>
+<li><strong>Placement</strong>: GLB and glTF are Y-up. STL and most CAD and ROS meshes are Z-up, so tick <code>Z is up</code> (it's set automatically for STL). <code>Scale</code> converts units, for example 0.001 for millimetres. <code>Rotation</code> and <code>Position</code> place it.</li>
+<li><strong>Floor</strong>: the mesh is lowered so its floor surface sits at height 0. The floor is found by casting rays down and taking the median hit.</li>
+<li><strong>Occupancy</strong>: the mesh is sliced between 0.1 m and 1.8 m above the floor and rasterized into a 10 cm occupancy grid. Walls, furniture, door frames and table tops become obstacles for people and robots, and the same grid is published as <code>/map</code> on ROS.</li>
+<li><strong>Walkable area</strong>: defaults to the mesh's footprint. Add rectangles under <code>Walkable area</code> (<code>walk</code>) to restrict it, for example to one floor of a building. The mesh's occupancy applies to floor 0 only.</li>
+</ul>
+<p>Imported meshes are kept in this browser and referenced as <code>import:&lt;file name&gt;</code> in the scenario. For a permanent world, put the file in <code>web/worlds/</code> and reference it by path (<code>"url": "worlds/my_lab.glb"</code>).</p>
+<p>In JSON the mesh is <code>env.model</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>url</code></td>
+<td>(required)</td>
+<td>A path relative to the page (<code>worlds/lab.glb</code>), or <code>import:&lt;name&gt;</code> for a file imported in this browser</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>1</td>
+<td>Units to metres</td>
+</tr>
+<tr>
+<td><code>rotation</code></td>
+<td>0</td>
+<td>Degrees about the vertical axis</td>
+</tr>
+<tr>
+<td><code>position</code></td>
+<td>[0, 0, 0]</td>
+<td>Offset [x, y, z] in metres</td>
+</tr>
+<tr>
+<td><code>zUp</code></td>
+<td>false</td>
+<td>The file is Z-up (CAD, STL, ROS meshes)</td>
+</tr>
+<tr>
+<td><code>ground</code></td>
+<td>true</td>
+<td>Lower the mesh so its floor surface is at height 0; <code>false</code> keeps its own heights</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="adding-a-world-to-the-library">Adding a world to the library</h2>
+<p>Add the world to <code>web/worlds/index.json</code>. It then appears in the World window's <code>Place</code> list, marked ★:</p>
+<div class="hl"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;my_lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;My lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;worlds/my_lab.glb&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scale&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;lighting&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bright&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_wide&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Wide corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;layout&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;T&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;width&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>The <code>env</code> can be any environment: a preset with options, a custom layout or a mesh.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="conversations.html"><small>Previous</small>Conversations and speech</a><a class="next" href="scenario-files.html"><small>Next</small>Scenario files</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

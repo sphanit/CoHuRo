@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-labelledby="t d">
+  <title id="t">The walkable area of a custom layout</title>
+  <desc id="d">Left: the two rectangles of walk, a room from (-9, -6) to (9, 6) and a corridor from (9, -1.5) to (15, 1.5), seen from above. Right: what the simulator makes of them: their union is the walkable floor, walls are drawn along its outline, there is no wall where the corridor meets the room, and everything outside is solid. A desk stands on the floor as an obstacle.</desc>
+  <defs>
+    <style>
+      .h { font: 600 16px 'Barlow Condensed','Arial Narrow','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing: .05em; fill: #e7eaed; }
+      .t { font: 500 13.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .c { font: 500 12.5px 'JetBrains Mono',Menlo,Consolas,monospace; }
+    </style>
+    <pattern id="solid" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="9" height="9" fill="#151a1f"/><path d="M0 0V9" stroke="#29313a" stroke-width="3"/>
+    </pattern>
+    <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#35d6ff"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb02e"/></marker>
+  </defs>
+  <rect x="1" y="1" width="958" height="358" rx="18" fill="#0d1013" stroke="#29313a"/>
+
+  <!-- left: the rectangles (13 px per metre; x = -9 at 60, z = -6 at 110) -->
+  <rect x="24" y="24" width="444" height="312" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="44" y="54" class="h">"WALK": TWO RECTANGLES</text>
+  <text x="44" y="74" class="m">[x min, z min, x max, z max] in metres, seen from above</text>
+  <rect x="60" y="110" width="234" height="156" fill="rgba(53,214,255,.08)" stroke="#35d6ff" stroke-width="2" stroke-dasharray="7 5"/>
+  <rect x="294" y="168.5" width="78" height="39" fill="rgba(179,125,255,.12)" stroke="#b37dff" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="177" y="186" class="c" fill="#35d6ff" text-anchor="middle">[-9, -6, 9, 6]</text>
+  <text x="177" y="204" class="m" text-anchor="middle">room, 18 × 12 m</text>
+  <text x="302" y="230" class="c" fill="#b37dff">[9, -1.5, 15, 1.5]</text>
+  <text x="302" y="246" class="m">corridor, 6 × 3 m</text>
+  <circle cx="60" cy="110" r="4" fill="#e7eaed"/><text x="68" y="103" class="c" fill="#8c97a2">(-9, -6)</text>
+  <circle cx="294" cy="266" r="4" fill="#e7eaed"/><text x="286" y="284" class="c" fill="#8c97a2" text-anchor="end">(9, 6)</text>
+  <g transform="translate(400 282)">
+    <path d="M0 0H34" stroke="#35d6ff" stroke-width="2" marker-end="url(#ac)"/><text x="38" y="5" class="c" fill="#35d6ff">x</text>
+    <path d="M0 0V30" stroke="#ffb02e" stroke-width="2" marker-end="url(#aa)"/><text x="-4" y="44" class="c" fill="#ffb02e">z</text>
+  </g>
+
+  <!-- right: the result (same scale; x = -9 at 548) -->
+  <rect x="492" y="24" width="444" height="312" rx="14" fill="#12161a" stroke="#29313a"/>
+  <text x="512" y="54" class="h">WHAT THE SIMULATOR MAKES OF IT</text>
+  <text x="512" y="74" class="m">their union is the floor; everything else is solid</text>
+  <rect x="512" y="90" width="404" height="200" rx="6" fill="url(#solid)"/>
+  <path d="M548 110H782V168.5H860V207.5H782V266H548Z" fill="#17252a" stroke="#ffb02e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M782 171V205" stroke="#17252a" stroke-width="7"/>
+  <rect x="579" y="133.5" width="42" height="31" rx="3" fill="#3a434d" stroke="#56616c"/>
+  <text x="600" y="182" class="m" text-anchor="middle">obstacle</text>
+  <text x="665" y="214" class="t" fill="#3ad1c4" text-anchor="middle">walkable</text>
+  <text x="826" y="150" class="m" text-anchor="middle">no wall</text>
+  <path d="M812 155L786 182" stroke="#8c97a2" stroke-width="1.2"/>
+  <text x="900" y="252" class="m" text-anchor="end">solid</text>
+  <rect x="512" y="309" width="16" height="5" fill="#ffb02e"/><text x="534" y="316" class="m">walls along the outline</text>
+  <rect x="680" y="305" width="14" height="12" fill="url(#solid)" stroke="#29313a"/><text x="700" y="316" class="m">solid: blocks people, robots, lidars</text>
+</svg>

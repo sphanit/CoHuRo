@@ -761,14 +761,14 @@ function paneScript() {
       h('button', { class: 'btn', onclick: () => file.click() }, 'Load file…'), file),
     h('details', { class: 'card' }, h('summary', {}, h('span', { class: 'meta', style: 'color:var(--fg)' }, 'Field reference')),
       h('div', { class: 'body', style: 'font-size:12.5px;color:var(--muted);line-height:1.55' },
-        h('div', {}, h('code', {}, 'env'), ' { preset, lighting, layout, width, doorWidth, size, floor, props, obstacles: [{type, x, z, rot}] }'),
-        h('div', {}, h('code', {}, 'humans[]'), ' { id, task: ', Object.keys(HUMAN_TASKS).join(' | '), ', count, speed: [min,max], awareness 0–1, distracted 0–1, carry 0–1, walker 0–1, groupSize, model: mixed | man | woman | child | elder | family | xbot, startTime, interval, spawn/goal/area/exit: {x,z,r} or {x,z,w,d}, at, dir, serviceTime, waypoints: [[x,z]…], then, robot, followDist, interaction, voice }'),
-        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°}, goal: {x,z,level}, autoLift, then, waypoints, target, maxSpeed, comfort, socialWeight, interaction, voice, sensors }'),
+        h('div', {}, h('code', {}, 'env'), ' { preset: ', Object.keys(ENV_PRESETS).join(' | '), ', lighting, floor, props, obstacles: [{type, x, z, rot, r | w, d, level, label}]; plaza: size: [w,d]; corridor: layout, width, length; doorway: doorWidth; custom: walk: [[x min, z min, x max, z max]…] (the walkable area: their union; everything else is solid), walls, outdoor, ceiling, model: {url, scale, rotation, position, zUp, ground}, storey, levelLabel, voids, levels: [{level, label, walk, voids, obstacles}], stairs, lifts }'),
+        h('div', {}, h('code', {}, 'humans[]'), ' { id, task: ', Object.keys(HUMAN_TASKS).join(' | '), ', count, speed: [min,max], awareness 0–1, distracted 0–1, carry 0–1, walker 0–1, groupSize, model: mixed | man | woman | child | elder | family | xbot, startTime, interval, spawn/goal/area/exit/at: {x,z,r} or {x,z,w,d} (+ level), pause, face, dir, spacing, serviceTime, waypoints: [[x,z]…], then, robot, followDist, interaction, voice }'),
+        h('div', {}, h('code', {}, 'robots[]'), ' { id, type: ', Object.keys(ROBOT_TYPES).join(' | '), ', planner: ', Object.keys(PLANNERS).join(' | '), ', task: ', Object.keys(ROBOT_TASKS).join(' | '), ', start: {x,z,yaw°,level}, goal: {x,z,level}, stairs, autoLift: false | true | "ask", liftHelp: {range, every, ask, send, reply, thanks}, then, waypoints, area, target, followDist, maxSpeed, maxAccel, maxTurn, radius, comfort, socialWeight, interaction, voice, sensors }'),
         h('div', {}, h('code', {}, 'sensors[]'), ' { id, type: ', Object.keys(SENSOR_TYPES).join(' | '), ', xyz: [fwd,left,up] m, rpy: [r,p,y]°, frame, enabled, rate, hfov°, samples, rangeMin, rangeMax, channels, vfov: [min,max]°, width, height, depthMin, depthMax } (leave out for the body\'s sensors)'),
-        h('div', {}, h('code', {}, 'interaction'), ' { respond: ', Object.keys(RESPONSES).join(' | '), ', accept 0–1, initiate 0–1, range m, dialogue: ["R: …", "H: …", "R: [wait 15]"] (or several such lists), decline, talkGap, callDist, timeout, cooldown, responseTimeout }'),
-        h('div', {}, h('code', {}, 'voice'), ' { variant: m1–m7 | f1–f5 | klatt | whisper…, pitch 0–99, rate wpm, lang } (espeak voice for scripted lines)'),
+        h('div', {}, h('code', {}, 'interaction'), ' { respond: ', Object.keys(RESPONSES).join(' | '), ', accept 0–1, initiate 0–1, range m, dialogue: ["R: …", "H: …", "R: [wait 15]"] (or several such lists), decline, talkGap, callDist, turnGap, timeout, cooldown, responseTimeout, approachTimeout, joinTimeout }'),
+        h('div', {}, h('code', {}, 'voice'), ' { model (Piper voice), engine, variant: m1–m7 | f1–f5 | klatt | whisper… (espeak), pitch 0–99, rate wpm, lang } (voice for scripted lines)'),
         h('div', {}, h('code', {}, 'events[]'), ' { t | when: {robot, near:{x,z,r} | humanWithin | reached | time | waitingLift: landing | car}, delay, do: note | pause | end | setGoal | setSpeed | setTask | spawn | remove | interact | say | door | lift, robot | group | human, text, goal, speed, task, humans, robotSpec, initiator, dialogue, respond, accept, door, lift, to: level | robot | goal, open }'),
-        h('div', {}, 'Yaw 0° faces +z, 90° faces +x. Distances in metres, times in seconds.'))));
+        h('div', {}, 'Yaw 0° faces +z, 90° faces +x. Distances in metres, times in seconds. Every field is explained under Help → Documentation → Scenario files.'))));
 }
 
 // Metrics rows of a run, tagged with the scenario name. COLS: the columns shown in the Results tables.
@@ -1311,7 +1311,7 @@ function helpItems() {
   return [
     { label: 'Documentation', kbd: 'F1', run: () => openWin('docs', menuBtn('help')) },
     { label: 'Scenario library', checked: isOpen('library'), run: () => isOpen('library') ? closeWin('library') : openWin('library', menuBtn('help')) },
-    { label: 'Keyboard shortcuts', run: () => toast('Space play/pause · R restart · 1–4 cameras · T talk window · M sound on/off · E hide/restore windows · Esc close windows or cancel a tool · Enter finish waypoints · F1 documentation', 9000) },
+    { label: 'Keyboard shortcuts', run: () => toast('Space play/pause · R restart · 1–4 cameras · T talk window · M sound on/off · E hide/restore windows · PageUp/PageDown floor above/below · Esc close windows or cancel a tool · Enter finish waypoints · Ctrl S save scenario · F1 documentation', 9000) },
     { label: 'About', run: () => toast('SocNav Sim: social navigation simulator with URDF robots and a ROS 2 bridge. three.js (MIT), urdf-loader (Apache-2.0), TurtleBot3 (Apache-2.0), MakeHuman characters (CC0), Universal Animation Library by Quaternius (CC0), Poly Haven skies and textures (CC0).', 9000) },
   ];
 }
@@ -1394,22 +1394,13 @@ async function onWorldFile(files) {
 }
 
 // ---------- documentation ----------
-let docsLoaded = false;
-// Help -> Documentation: docs.html (built from DOCUMENTATION.md by tools/build_docs.py) is fetched once and its
-// <main> shown in the window, with a row of links to its sections.
-async function paneDocs() {
+// Help -> Documentation: the documentation site (web/docs/, built from the pages in docs/ by tools/build_docs.py),
+// shown in the window. Its pages link to each other, and its sidebar has a link to open it in a tab of its own.
+function paneDocs() {
   const p = $('[data-pane="docs"]');
-  if (docsLoaded) return;
-  p.replaceChildren(h('p', { class: 'sub' }, 'Loading documentation…'));
-  try {
-    const r = await fetch('docs.html'); if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = new DOMParser().parseFromString(await r.text(), 'text/html'), main = d.querySelector('main') || d.body;
-    const toc = h('nav', { class: 'doc-toc' }, [...main.querySelectorAll('h2')].map(h2 => h('a', { href: '#' + h2.id, onclick: e => { e.preventDefault(); p.querySelector('#' + CSS.escape(h2.id))?.scrollIntoView({ behavior: 'smooth' }); } }, h2.textContent)));
-    const body = h('article', { class: 'doc' }); body.innerHTML = main.innerHTML;
-    body.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); p.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); }));
-    p.replaceChildren(toc, body, h('p', { class: 'sub', style: 'padding:0 24px 16px' }, h('a', { href: 'docs.html', target: '_blank', style: 'color:var(--accent)' }, 'Open the documentation in its own tab')));
-    p.style.padding = '0'; docsLoaded = true;
-  } catch (e) { p.replaceChildren(h('p', { class: 'sub' }, 'The documentation file (docs.html) could not be loaded: ' + e.message)); }
+  if (p.querySelector('iframe')) return;
+  p.style.padding = '0';
+  p.replaceChildren(h('iframe', { src: 'docs/index.html', title: 'Documentation', class: 'docframe' }));
 }
 
 // ---------- libraries: robots, worlds and scenarios that ship next to the page ----------

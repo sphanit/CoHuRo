@@ -442,7 +442,7 @@ class RobotIO:
 
 class SocNavBridge(Node):
     def __init__(self):
-        # Parameters (all also listed under "bridge node" in DOCUMENTATION.md):
+        # Parameters (all also listed under "bridge node" in docs/tools.md):
         #   host, ws_port, http_port  where to listen; http_port 0 disables the web server
         #   web_root                  folder with index.html (default: the installed web/ folder)
         #   root_robot                which robot gets the un-namespaced topics ('auto' = the first in the scenario)

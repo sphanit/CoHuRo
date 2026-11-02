@@ -2059,8 +2059,14 @@ export class Renderer {
     // ty: the height of the floor (or stair, or elevator car) the robot or person is on
     const yaw = target.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), ty = target.y || 0;
     if (m === 'follow') {
-      // (2.5 m up stays under the ceiling of a lower floor)
-      const want = new THREE.Vector3(target.x - fx * 4.2, ty + 2.5, target.z - fz * 4.2);
+      // 4.2 m behind and 2.5 m up (under the ceiling of a lower floor). Indoors, closer and lower when a wall is
+      // nearer behind: the camera stays inside the walkable area of the robot's floor instead of in the wall.
+      let back = 4.2;
+      if (!this.env.outdoor) {
+        const F = this.env.floors?.length ? floorOf(this.env, target.lv ?? 0) : null, area = F?.area || this.env.walk;
+        for (let d = 0.3; d <= 4.2; d += 0.15) if (!inRects(area, target.x - fx * d, target.z - fz * d)) { back = Math.max(0.8, d - 0.35); break; }
+      }
+      const want = new THREE.Vector3(target.x - fx * back, ty + 1.2 + back * 0.31, target.z - fz * back);
       c.position.lerp(want, k); c.lookAt(target.x + fx * 2, ty + 0.6, target.z + fz * 2);
     } else if (target.kind === 'robot' && this.povCameraOf(target)) {
       // Through the robot's camera: its mount position and orientation, and its vertical field of view.

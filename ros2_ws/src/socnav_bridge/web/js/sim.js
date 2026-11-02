@@ -62,7 +62,7 @@ const typeDef = (t, spec) => ROBOT_TYPES[t] || { label: t, r: spec?.radius ?? 0.
 //   stop_wait     Sim._plan: pure pursuit, but stops while anyone is close in front
 //   naive         Sim._pursuit: pure pursuit only; people are not even avoided by the global path
 //   external      Sim._external: velocity commands from ROS 2 /cmd_vel; nothing is planned here
-// To add one, see "Adding a planner" in DOCUMENTATION.md.
+// To add one, see "Adding a planner" in docs/extending.md.
 export const PLANNERS = {
   dwa_social:   'Social DWA (proxemics-aware)',
   social_force: 'Social force',
@@ -281,8 +281,8 @@ export class Grid {
   // Global path for a disc of radius rad from (ax, az) to (bx, bz): A* on the coarse grid, then string pulling.
   // blk: optional dynamic blockers [x, z, radius] (standing people, conversation circles, queues, parked robots;
   // see Sim._blockers) treated as obstacles. Returns waypoints [[x, z], ...] ending at the goal; the start point
-  // itself is not included.
-  path(ax, az, bx, bz, rad, blk = null) {
+  // itself is not included. backedOut: this is the retry from a roomier start (see the end).
+  path(ax, az, bx, bz, rad, blk = null, backedOut = false) {
     [ax, az] = this.nearestFree(ax, az, rad); [bx, bz] = this.nearestFree(bx, bz, rad);
     // blockers that contain the start or goal are ignored (we must be able to leave / arrive)
     if (blk) blk = blk.filter(b => hyp(ax - b[0], az - b[1]) > b[2] && hyp(bx - b[0], bz - b[1]) > b[2]);
@@ -328,9 +328,18 @@ export class Grid {
         if (cost < gs[n]) { gs[n] = cost; from[n] = c; heap.push(n, cost + h(n)); }
       }
     }
-    // No path: retry without the dynamic blockers (people may be boxing us in); failing that, head straight for
-    // the goal and let the local planner do what it can.
-    if (!found) return blk ? this.path(ax, az, bx, bz, rad) : [[bx, bz]];
+    // No path: retry without the dynamic blockers (people may be boxing us in). Failing that, the start may be
+    // wedged in a tight spot (pushed into a door frame, say) where no cell around it is open: back out to the nearest
+    // roomier point first and plan on from there. Failing that, head straight for the goal and let the local planner
+    // do what it can.
+    if (!found) {
+      if (blk) return this.path(ax, az, bx, bz, rad);
+      if (!backedOut) {
+        const [sx, sz] = this.nearestFree(ax, az, rad + 0.2);
+        if (hyp(sx - ax, sz - az) > 0.05) return [[sx, sz], ...this.path(sx, sz, bx, bz, rad, null, true)];
+      }
+      return [[bx, bz]];
+    }
     // Walk the parent links back from the goal; the last cell is replaced by the exact goal position.
     const cells = []; for (let c = g; c !== -1; c = from[c]) cells.push([this.ox + (c % W) * pr, this.oz + ((c / W) | 0) * pr]);
     cells.reverse(); cells[cells.length - 1] = [bx, bz];
@@ -425,8 +434,9 @@ function sampleRegion(sim, reg, rad = 0.3, tries = 300) {
     if (!reg) { x = bx0 + rng() * (bx1 - bx0); z = bz0 + rng() * (bz1 - bz0); }
     else if (reg.w != null || reg.d != null) { x = reg.x + (rng() - 0.5) * (reg.w ?? 1); z = reg.z + (rng() - 0.5) * (reg.d ?? 1); }
     else { const a = rng() * TAU, r = Math.sqrt(rng()) * (reg.r ?? 0); x = reg.x + Math.cos(a) * r; z = reg.z + Math.sin(a) * r; }
-    // (never on a flight of stairs: nobody should stop or start there)
-    if (grid.clear(x, z) > rad + 0.15 && !sim._occupied(x, z, rad, lv) && !sim._onStairs(x, z, 0.3)) return [x, z, lv];
+    // (never on a flight of stairs, where nobody should stop or start, nor in an elevator car, which would carry
+    // them off to another floor)
+    if (grid.clear(x, z) > rad + 0.15 && !sim._occupied(x, z, rad, lv) && !sim._onStairs(x, z, 0.3) && !sim._inCab(x, z, 0.4)) return [x, z, lv];
   }
   return reg ? [...grid.nearestFree(reg.x, reg.z, rad), lv] : [0, 0, lv];
 }
@@ -505,6 +515,8 @@ export class Sim {
   }
   // Within pad of a flight of stairs.
   _onStairs(x, z, pad = 0) { for (const s of this.env.stairs) { const r = s.rect; if (x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad) return true; } return false; }
+  // Within pad of an elevator car (on any floor).
+  _inCab(x, z, pad = 0) { for (const L of this.env.lifts) { const c = L.cab; if (x > c[0] - pad && x < c[2] + pad && z > c[1] - pad && z < c[3] + pad) return true; } return false; }
   gridOf(a) { return (a?.kind === 'robot' && !a.climbs ? this.wgrids : this.grids).get(a?.lv ?? 0) || this.grid; }
   // Height of a floor (m).
   levelY(lv) { return (lv || 0) * this.env.storey; }
@@ -891,6 +903,7 @@ export class Sim {
       h.faceYaw = null;
       if (h.seat) { h.desired = 0; h.faceYaw = h.seat.yaw; continue; }
       if (h.talk && this.talk.controlHuman(h, dt)) continue;  // in a conversation with a robot
+      if (h.helpLift && this._helpLift(h, dt)) continue;      // operating an elevator for a robot
       // 'hold': stay at (or walk back to) a fixed slot, e.g. in a circle or standing still; face the circle centre.
       if (h.state === 'hold') {
         const d = hyp(h.slot[0] - h.x, h.slot[1] - h.z);
@@ -1143,7 +1156,7 @@ export class Sim {
     r.liftState = null;
     if (!L) { this._drive(r, 0, 0, dt); r.waitLift = null; return false; }
     r.waitLift = L.id;
-    const auto = !!r.spec.autoLift;
+    const auto = r.spec.autoLift === true;
     const [x0, z0, x1, z1] = L.cab, C = [(x0 + x1) / 2, (z0 + z1) / 2];
     const deep = r.x > x0 + r.r && r.x < x1 - r.r && r.z > z0 + r.r && r.z < z1 - r.r && (r.lv ?? 0) === L.at;
     // the landing: 1.2 m out from the doors
@@ -1157,6 +1170,7 @@ export class Sim {
       if (auto && L.phase === 'idle' && L.target === L.at) this.callLift(L.id, r.lv);
       sub = P; if (hyp(P[0] - r.x, P[1] - r.z) < 0.5) r.liftState = 'landing';
     }
+    if (r.spec.autoLift === 'ask') this._askLift(r, L, to, dt);
     let v = 0, w = 0, target = null;
     if (sub) {
       r.replanT -= dt;
@@ -1168,6 +1182,83 @@ export class Sim {
     }
     this._drive(r, v, w, dt, target);
     return true;
+  }
+
+  // autoLift: 'ask'. A robot that cannot press the buttons asks the people around it: waiting at the landing it asks
+  // someone to call the car, waiting in the car to send it to its floor. The nearest free person within range answers
+  // and does it (_helpLift). With nobody to help, it asks again every `every` seconds, and as soon as someone comes
+  // within range. spec.liftHelp: { range: 6 m, every: 15 s, ask, send, reply, thanks } (the lines it says).
+  _askLift(r, L, to, dt) {
+    const o = { range: 6, every: 15, ...r.spec.liftHelp };
+    if (r.liftHelper && r.liftHelper.helpLift?.r !== r) r.liftHelper = null;
+    r.liftAskT = (r.liftAskT ?? 0) - dt;
+    // nothing to ask: not waiting, someone is already helping, the car is on its way, or the robot is speaking
+    if (!r.liftState || r.liftHelper || this.speaking(r) || (r.liftState === 'landing' && L.target === r.lv && L.phase !== 'idle')) return;
+    const h = this._liftHelperFor(r, o.range);
+    // ask when it is time, or when someone has just come within range (a few seconds after the last time)
+    if (r.liftAskT > 0 && !(h && r.liftAskT < o.every - 4)) return;
+    const floor = this.env.floors.find(f => f.level === to)?.label || `level ${to}`;
+    this.say(r, r.liftState === 'car' ? o.send ?? `Could you press the button for the ${floor.toLowerCase()} for me, please?` : o.ask ?? 'Excuse me, could you call the elevator for me? I cannot press the button.');
+    r.liftAskT = o.every;
+    if (!h) return;
+    h.helpLift = { r, L, to, lv: r.lv ?? 0, phase: 'reply', t: 0, wait: 1.2, saved: h.goal ? [...h.goal] : null,
+      reply: o.reply ?? 'Sure, I will get it for you.', thanks: o.thanks ?? 'Thank you!' };
+    r.liftHelper = h;
+  }
+  // The nearest person within range on the robot's floor who is free to help: walking about (not seated, standing in
+  // a circle or queue, talking, on their phone, a child, in a walking group, on the stairs or in an elevator).
+  _liftHelperFor(r, range) {
+    let best = null, bd = range;
+    for (const h of this.humans) {
+      if (!h.active || h.seat || h.talk || h.helpLift || h.lift || h.state !== 'move' || h.queue || h.chat || h.phone || h.model === 'child' || this.t < h.start) continue;
+      if ((h.sg?.members.length || 1) > 1 || (h.lv ?? 0) !== (r.lv ?? 0) || this._onStairs(h.x, h.z, 0.2)) continue;
+      const d = hyp(h.x - r.x, h.z - r.z) - h.r - r.r;
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  }
+  // Where someone stands to press an elevator's buttons: on the landing, beside the doors, on the side with more room.
+  _liftButton(L, lv) {
+    const [fx, fz] = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] }[L.face], g = this.grids.get(lv) || this.grid;
+    const out = 0.45, side = L.door / 2 + 0.35;
+    const spots = [1, -1].map(k => [L.doorAt[0] + fx * out - fz * side * k, L.doorAt[1] + fz * out + fx * side * k]);
+    const best = spots.sort((a, b) => g.clear(b[0], b[1]) - g.clear(a[0], a[1]))[0];
+    return g.nearestFree(best[0], best[1], 0.3);
+  }
+  // A person helping a robot at an elevator (see _askLift): answer, walk to the buttons, call the car to the robot's
+  // floor, and once the robot is in the car send it to the robot's goal floor. Then back to what they were doing.
+  // Gives up after 60 s, or when the robot no longer needs the elevator.
+  _helpLift(h, dt) {
+    const H = h.helpLift, r = H.r, L = H.L;
+    H.t += dt; H.wait -= dt;
+    if (!this.robots.includes(r) || r.liftHelper !== h || !r.waitLift || H.t > 60 || (h.lv ?? 0) !== H.lv) { this._endHelp(h); return false; }
+    h.faceYaw = Math.atan2(r.x - h.x, r.z - h.z);
+    if (H.phase === 'reply') {             // stop, turn to the robot and answer
+      h.desired = 0;
+      if (H.wait <= 0) { this.say(h, H.reply); H.phase = 'go'; H.btn = this._liftButton(L, H.lv); this._setGoal(h, H.btn[0], H.btn[1], H.lv); }
+      return true;
+    }
+    if (H.phase === 'go') {                // to the buttons
+      const d = hyp(H.btn[0] - h.x, H.btn[1] - h.z);
+      h.desired = d < 0.2 ? 0 : Math.min(h.v0, 0.3 + d);
+      if (d > 2) h.faceYaw = null;
+      if (d < 0.45) { H.phase = 'press'; H.wait = 0.8; }
+      return true;
+    }
+    h.desired = 0;
+    if (H.wait > 0) return true;
+    if (H.phase === 'press') {             // call the car (opens its doors if it is already here), then wait for the robot
+      if (r.liftState === 'car' && L.phase === 'idle') { this.callLift(L.id, H.to); this.say(r, H.thanks); H.phase = 'leave'; H.wait = 1.5; }
+      else if (!H.called && L.phase === 'idle' && !(L.at === r.lv && L.open)) { this.callLift(L.id, r.lv); H.called = true; }
+      return true;
+    }
+    this._endHelp(h);                      // leave: done
+    return false;
+  }
+  _endHelp(h) {
+    const H = h.helpLift; h.helpLift = null;
+    if (H.r.liftHelper === h) H.r.liftHelper = null;
+    if (H.saved) this._setGoal(h, H.saved[0], H.saved[1], H.saved[2]); else { h.goal = null; h.path = null; }
   }
 
   // Goal from outside (RViz 2D Goal Pose, a script). Position only, in sim coordinates; level: its floor (the
@@ -1214,8 +1305,15 @@ export class Sim {
   _lookahead(r, L = 3) {
     if (!r.path || !r.path.length) return null;
     const g = this.gridOf(r);
-    while (r.pi < r.path.length - 1 && (hyp(r.path[r.pi][0] - r.x, r.path[r.pi][1] - r.z) < 0.5 ||
-           wpHere(r, r.path[r.pi]) && wpHere(r, r.path[r.pi + 1]) && g.los(r.x, r.z, r.path[r.pi + 1][0], r.path[r.pi + 1][1], r.r, r.blk))) r.pi++;
+    // Move on to the next waypoint when it is in clear sight, or when this one is within 0.5 m and the next is at
+    // least in sight. (Skipping on distance alone could aim a robot pushed against a door frame straight through the
+    // wall at the next waypoint, where it would turn on the spot for ever.)
+    while (r.pi < r.path.length - 1) {
+      const p = r.path[r.pi], q = r.path[r.pi + 1], here = wpHere(r, p) && wpHere(r, q);
+      if (here && g.los(r.x, r.z, q[0], q[1], r.r, r.blk)) { r.pi++; continue; }
+      if (hyp(p[0] - r.x, p[1] - r.z) < 0.5 && (!here || g.los(r.x, r.z, q[0], q[1], r.r * 0.6))) { r.pi++; continue; }
+      break;
+    }
     const p = r.path[r.pi], d = hyp(p[0] - r.x, p[1] - r.z);
     if (d <= L || r.pi === r.path.length - 1) return p;
     return [r.x + (p[0] - r.x) / d * L, r.z + (p[1] - r.z) / d * L];
@@ -1257,16 +1355,19 @@ export class Sim {
       const cvx = Math.sin(r.yaw) * r.v, cvz = Math.cos(r.yaw) * r.v;
       const dx = t[0] - r.x, dz = t[1] - r.z, d = hyp(dx, dz) || 1;
       let fx = (dx / d * vcap - cvx) / 0.6, fz = (dz / d * vcap - cvz) / 0.6;
+      // The pushes below are tuned for robots of about 1 m/s. The pull above scales with the robot's speed, so for a
+      // slower robot they are scaled down with it; otherwise walls alone would turn a 0.2 m/s robot away from a doorway.
+      const ks = Math.min(1, r.vmax);
       for (const h of [...H, ...others]) {
         for (const k of [0, 0.8]) {
           const hx = h.x + (h.vx ?? Math.sin(h.yaw) * h.v) * k, hz = h.z + (h.vz ?? Math.cos(h.yaw) * h.v) * k;
           const ax = r.x - hx, az = r.z - hz, e = hyp(ax, az) || 1e-3;
-          const f = (k ? 0.6 : 1) * 2.2 * r.sw * Math.exp((r.r + h.r + 0.2 * r.comfort - e) / (0.45 * r.comfort));
+          const f = ks * (k ? 0.6 : 1) * 2.2 * r.sw * Math.exp((r.r + h.r + 0.2 * r.comfort - e) / (0.45 * r.comfort));
           fx += ax / e * f; fz += az / e * f;
         }
       }
       const clr = grid.clear(r.x, r.z);
-      if (clr < 1.0) { const [gx, gz] = grid.grad(r.x, r.z); const f = 2 * Math.exp((r.r - clr) / 0.2); fx += gx * f; fz += gz * f; }
+      if (clr < 1.0) { const [gx, gz] = grid.grad(r.x, r.z); const f = ks * 2 * Math.exp((r.r - clr) / 0.2); fx += gx * f; fz += gz * f; }
       const vx = cvx + fx * 0.5, vz = cvz + fz * 0.5, sp = Math.min(vcap, hyp(vx, vz));
       const e = wrap(Math.atan2(vx, vz) - r.yaw);
       return [sp * Math.max(0, Math.cos(e)) * (Math.abs(e) > 1.2 ? 0 : 1), clamp(2.4 * e, -r.wmax, r.wmax)];
@@ -1396,7 +1497,12 @@ export class Sim {
       else if (r.facePerson) { const e = wrap(Math.atan2(r.facePerson.x - r.x, r.facePerson.z - r.z) - r.yaw); w = clamp(1.5 * e, -r.wmax, r.wmax); }
       r.facePerson = null;
       // replan if stuck
-      if (!r.done && r.path && r.v < 0.05) { r.stuck += dt; if (r.stuck > 3) { r.stuck = 0; this._robotReplan(r); } } else r.stuck = 0;
+      if (!r.done && r.path && r.v < 0.05) {
+        r.stuck += dt;
+        if (r.stuck > 3) { r.stuck = 0; r.stuckN = (r.stuckN || 0) + 1; if (r.stuckN >= 2) { r.stuckN = 0; this._backOff(r); } this._robotReplan(r); }
+      } else { r.stuck = 0; if (r.v > 0.15) r.stuckN = 0; }
+      // Backing off (see _backOff): reverse slowly and straight.
+      if (r.backOff > 0) { r.backOff -= dt; v = -Math.min(0.25, 0.5 * r.vmax); w = 0; target = null; }
       this._drive(r, v, w, dt, target);
       this._placeLevel(r);
     }
@@ -1407,6 +1513,21 @@ export class Sim {
       if (!sameFloor(a, b)) continue;
       if (d < rr && d > 1e-6) { const p = (rr - d) / 2; a.x -= dx / d * p; a.z -= dz / d * p; b.x += dx / d * p; b.z += dz / d * p; }
     }
+  }
+
+  // Stuck through two replans (about 6 s), the social planners back off: 1.5 s in reverse, unless someone is right
+  // behind. That breaks a stand-off, such as a robot and a person face to face in a doorway each waiting for the
+  // other, or a robot pressed into a corner where every move forward would bring it closer to the wall: social DWA
+  // never reverses by itself.
+  _backOff(r) {
+    if (r.planner !== 'dwa_social' && r.planner !== 'social_force') return;
+    const bx = -Math.sin(r.yaw), bz = -Math.cos(r.yaw);
+    for (const a of [...this.humans, ...this.robots]) {
+      if (a === r || a.active === false || !sameFloor(a, r)) continue;
+      const dx = a.x - r.x, dz = a.z - r.z, d = hyp(dx, dz);
+      if (d < r.r + a.r + 0.7 && dx * bx + dz * bz > 0) return;
+    }
+    r.backOff = 1.5;
   }
 
   // Social navigation metrics, accumulated per robot every step and reported by summary():
@@ -1422,7 +1543,7 @@ export class Sim {
       const partner = this.talk.partnerOf(r);
       m.time += dt; m.path += hyp(r.x - r.px, r.z - r.pz); m.speedSum += Math.abs(r.v) * dt;
       if (partner) m.talk += dt;
-      if (busy) { m.active += dt; if (Math.abs(r.v) < 0.05 && r.task !== 'follow' && !r.talk) m.freeze += dt; }
+      if (busy) { m.active += dt; if (Math.abs(r.v) < 0.05 && r.task !== 'follow' && !r.talk && !r.waitLift) m.freeze += dt; }   // (waiting for an elevator is not freezing)
       let minGap = Infinity;
       for (const h of this.humans) {
         if (!h.active || !sameFloor(h, r)) continue;
