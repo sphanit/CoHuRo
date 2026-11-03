@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceMaterial, boxUV } from './materials.js';
-import { seatSpots, stairSteps, doorLeaves, DOOR_SWING } from './env.js';
+import { seatSpots, stairSteps, doorLeaves, DOOR_SWING, WALL_T } from './env.js';
 
 // Shorthand for a plain PBR material.
 const M = (color, roughness = 0.6, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -294,12 +294,12 @@ function kitchen(w, d) {
 // the simulation's o.open); render.js animates k from the simulation's door state.
 function door(w, d, label, o = {}) {
   const g = new THREE.Group(), glass = o.style === 'glass', H = 2.15, leaves = [], zs = o.swing === 'front' ? 1 : -1;
-  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.06, H, 0.3), MAT.offwhite, sx * (w / 2 + 0.03), H / 2, 0));
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.075, H, 0.3), MAT.offwhite, sx * (w / 2 + 0.0225), H / 2, 0));   // (1.5 cm into the opening: not in the plane of the walls beside it)
   // (up to 3.05 m: under the slab of a floor above, hidden above a top floor's ceiling)
   const lintel = mesh(boxUV(w + 0.5, 3.05 - H, 0.6, 3), MAT.offwhite, 0, (H + 3.05) / 2, 0); lintel.userData.cutHide = true; g.add(lintel);
   for (const { side, w: lw0, fixed } of doorLeaves({ ...o, w })) {
     const lw = lw0 - 0.01;
-    const pivot = new THREE.Group(); pivot.position.set(side * w / 2, 0, 0); g.add(pivot);
+    const pivot = new THREE.Group(); pivot.position.set(side * w / 2, 0, 0); pivot.userData.moving = true; g.add(pivot);
     const leaf = new THREE.Group(); leaf.position.x = -side * lw / 2; pivot.add(leaf);
     if (glass) {
       leaf.add(new THREE.Mesh(new THREE.BoxGeometry(lw - 0.08, H - 0.12, 0.012), MAT.glass).translateY(H / 2));
@@ -318,16 +318,21 @@ function door(w, d, label, o = {}) {
   return g;
 }
 // An elevator's landing door (front on +z, towards the landing): steel portal 2.4 m high, two leaves that slide apart
-// into the wall, a call button and the elevator's name above.
-function liftDoor(w, d, label) {
+// into the wall, a call button and the elevator's name above. btn: where the call panel goes on the wall beside the
+// door, [x, z] with z the wall's face (env.js callPanelSpot); without it, 0.4 m beside the jamb, 0.25 m out.
+function liftDoor(w, d, label, btn) {
   const g = new THREE.Group(), H = 2.4;
-  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.1, H + 0.1, d + 0.1), MAT.darkMetal, sx * (w / 2 + 0.05), (H + 0.1) / 2, 0));
+  // The jambs stand 2 cm into the opening and 2 cm proud of the landing's wall (the walls render.js draws round the
+  // doorway and the car, WALL_T thick), so no face of theirs lies in a wall's plane: coplanar faces flicker.
+  const jb = -(d / 2 + 0.05), jf = Math.max(d / 2 + 0.05, WALL_T - d / 2) + 0.02;
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.12, H + 0.1, jf - jb), MAT.darkMetal, sx * (w / 2 + 0.04), (H + 0.1) / 2, (jf + jb) / 2));
   const lintel = mesh(boxUV(w + 0.5, 3.05 - H, d + 0.5, 3), MAT.offwhite, 0, (H + 3.05) / 2, 0); lintel.userData.cutHide = true; g.add(lintel);
-  g.add(mesh(new THREE.BoxGeometry(w + 0.2, 0.1, d + 0.1), MAT.darkMetal, 0, H + 0.05, 0));
+  g.add(mesh(new THREE.BoxGeometry(w + 0.2, 0.1, d + 0.1), MAT.darkMetal, 0, H + 0.04, 0));   // (its underside 1 cm below the lintel's)
   const leaves = [];
-  for (const sx of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(w / 2, H, 0.04), MAT.steel, sx * w / 4, H / 2, d / 2 - 0.03); g.add(l); leaves.push([l, sx]); }
-  g.add(mesh(new THREE.BoxGeometry(0.12, 0.3, 0.02), MAT.darkMetal, w / 2 + 0.4, 1.15, d / 2 + 0.26));
-  for (const y of [1.08, 1.22]) g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14).rotateX(Math.PI / 2), MAT.lampGlow, w / 2 + 0.4, y, d / 2 + 0.28));
+  for (const sx of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(w / 2, H, 0.04), MAT.steel, sx * w / 4, H / 2, d / 2 - 0.03); l.userData.moving = true; g.add(l); leaves.push([l, sx]); }
+  const [bx, bz] = btn || [w / 2 + 0.4, d / 2 + 0.25];
+  g.add(mesh(new THREE.BoxGeometry(0.12, 0.3, 0.02), MAT.darkMetal, bx, 1.15, bz + 0.01));
+  for (const y of [1.08, 1.22]) g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14).rotateX(Math.PI / 2), MAT.lampGlow, bx, y, bz + 0.025));
   if (label) { const p = plate(label, H + 0.25); p.position.z = d / 2 + 0.26; p.scale.setScalar(0.8); g.add(p); }
   g.userData.slide = true; g.userData.tall = true;
   g.userData.pose = k => { for (const [l, sx] of leaves) l.position.x = sx * (w / 4 + k * w / 2 * 0.96); };
@@ -442,7 +447,7 @@ export function makeObstacle(o, night) {
     case 'elevator': g = elevator(o.w, o.d, o.label); break;
     case 'kitchen': g = kitchen(o.w, o.d); break;
     case 'door': g = door(o.w, o.d, o.label, o); break;
-    case 'liftdoor': g = liftDoor(o.w, o.d, o.label); break;
+    case 'liftdoor': g = liftDoor(o.w, o.d, o.label, o.btn); break;
     case 'workdesk': g = workdesk(o.w, o.d); for (const [x, z, yaw] of seatSpots(o)) g.add(chair(x, z, yaw)); break;
     case 'cabinet': g = cabinet(o.w, o.d); break;
     case 'sofa': g = sofa(o.w, o.d); break;

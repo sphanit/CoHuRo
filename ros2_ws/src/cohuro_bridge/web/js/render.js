@@ -19,7 +19,7 @@ import { CANON, PARENT, HEIGHT, frames, strideSpeed, gesture } from './motion.js
 import { instantiate, spinWheels, modelMeta } from './urdf.js';
 import { worldObject } from './world.js';
 import { initMaterials, MAT, makeObstacle, makeRobot, makeChair, liftCar, stairFlight } from './props.js';
-import { inRects, subtractRects, SLAB, floorOf, stairU, stairSteps, stairTread } from './env.js';
+import { inRects, subtractRects, SLAB, floorOf, stairU, stairSteps, stairTread, boundary, WALL_T } from './env.js';
 import { sensorWorld, cameraIntrinsics, toWorld, lidarGrid } from './sensors.js';
 
 // Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
@@ -218,36 +218,6 @@ const INDOOR = {
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };  // 0 below a, 1 above b
-
-// boundary segments of a union of axis-aligned rectangles (coordinate compression)
-// Returns the wall segments around the walkable area: { o: 'h' (along x) | 'v' (along z), c: its fixed coordinate,
-// a..b: its extent, side: which side is walkable }. The coordinates of all rectangle edges split the plane into
-// cells; a wall runs wherever a walkable cell borders a non-walkable one, and runs on the same line are merged.
-export function boundary(walk) {
-  const xs = [...new Set(walk.flatMap(r => [r[0], r[2]]))].sort((a, b) => a - b);
-  const zs = [...new Set(walk.flatMap(r => [r[1], r[3]]))].sort((a, b) => a - b);
-  const W = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < zs.length - 1 && inRects(walk, (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2);
-  const segs = [];
-  for (let j = 0; j < zs.length; j++) {
-    let run = null;
-    for (let i = 0; i < xs.length - 1; i++) {
-      const a = W(i, j - 1), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
-      if (side && run && run.side === side && run.b === xs[i]) run.b = xs[i + 1];
-      else { if (run) segs.push(run); run = side ? { o: 'h', c: zs[j], a: xs[i], b: xs[i + 1], side } : null; }
-    }
-    if (run) segs.push(run);
-  }
-  for (let i = 0; i < xs.length; i++) {
-    let run = null;
-    for (let j = 0; j < zs.length - 1; j++) {
-      const a = W(i - 1, j), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
-      if (side && run && run.side === side && run.b === zs[j]) run.b = zs[j + 1];
-      else { if (run) segs.push(run); run = side ? { o: 'v', c: xs[i], a: zs[j], b: zs[j + 1], side } : null; }
-    }
-    if (run) segs.push(run);
-  }
-  return segs;
-}
 
 // The 3D view. Scene layout: `world` (floor, walls, furniture, city; rebuilt by setWorld), `dyn` (people and robots,
 // kept in step with the Sim by sync), `overlay` (personal space, paths, goals, regions, selection ring...).
@@ -590,6 +560,7 @@ export class Renderer {
     // Several floors: one group per level (hidden above the floor being viewed, see setViewLevel), the doors and
     // elevator cars that move (animated from the simulation in update).
     this.levelGroups = new Map(); this.doorMeshes = new Map(); this.liftCars = new Map();
+    this.camBoxes = new Map();   // what the follow camera keeps out of, per floor (see _camColliders)
   }
 
   // Build the static 3D world for an environment from env.js buildEnv: floor (per walkable rectangle indoors, one
@@ -634,6 +605,7 @@ export class Renderer {
       if (o.type === 'lamp') this.lamps.push(m);
       if (m.userData.tall && !env.outdoor) { m.userData.cutH = 1.15; m.userData.fullH = 2.8; this.cut.push(m); }   // cut down with the walls in the orbit and top views
       if (o.type === 'sign') this.cutHide.push(m);
+      this._camColliders(m, o.level || 0);
     }
     await this._lighting(env);
     this._mergeStatic();
@@ -700,7 +672,7 @@ export class Renderer {
   // the floor at height y0 up to H above it, into `parent`.
   _walls(env, walk = env.walk, y0 = 0, H = null, below = 0, parent = this.world) {
     const segs = boundary(walk), out = env.outdoor;
-    H ??= out ? 0.16 : env.ceiling; const t = out ? 0.35 : 0.25, top = H + below;
+    H ??= out ? 0.16 : env.ceiling; const t = out ? 0.35 : WALL_T, top = H + below;
     const wallMat = out ? MAT.granite : env.preset === 'warehouse' ? surfaceMaterial('corrugated', this.assets, { color: 0xc9d0d6, metalness: 0.5 })
       : surfaceMaterial(env.preset === 'station' ? 'plasterCool' : 'plaster', this.assets);
     const base = new THREE.MeshStandardMaterial({ color: env.preset === 'station' ? 0x6d6a66 : 0x3b3936, roughness: 0.5 });
@@ -750,6 +722,22 @@ export class Renderer {
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.5, Hc - 2.15, w + 0.02), wallMat); lintel.position.set(x, 2.15 + (Hc - 2.15) / 2, 0); this.world.add(lintel); this.cutHide.push(lintel);
       for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.52, 2.15, 0.06), MAT.offwhite); p.position.set(x, 1.075, s * (w / 2 + 0.03)); this.world.add(p); this.cutHide.push(p); }
     }
+  }
+
+  // The parts of an obstacle's model the follow camera must not pass through, as boxes (world axes, 12 cm larger all
+  // round, so the camera's near plane stays clear of them) on floor lv: those reaching more than 1.2 m above the
+  // floor (door lintels and frames, glass walls, tall furniture; the camera never goes lower), not the moving door
+  // leaves. Walls are kept out by the walkable area instead (_followClear).
+  _camColliders(m, lv) {
+    const y = (this.env.storey || 0) * lv, list = this.camBoxes.get(lv) || [];
+    m.updateMatrixWorld(true);
+    const walk = o => {
+      if (o.userData.moving) return;
+      if (o.isMesh) { const b = new THREE.Box3().setFromObject(o); if (!b.isEmpty() && b.max.y > y + 1.2) list.push(b.expandByScalar(0.12)); }
+      for (const c of o.children) walk(c);
+    };
+    walk(m);
+    if (list.length) this.camBoxes.set(lv, list);
   }
 
   // The group of one floor (see clearWorld).
@@ -2064,13 +2052,31 @@ export class Renderer {
     if (m === 'follow') {
       // 4.2 m behind and 2.5 m up (under the ceiling of a lower floor). Indoors, closer and lower when a wall is
       // nearer behind: the camera stays inside the walkable area of the robot's floor instead of in the wall.
-      let back = 4.2;
-      if (!this.env.outdoor) {
-        const F = this.env.floors?.length ? floorOf(this.env, target.lv ?? 0) : null, area = F?.area || this.env.walk;
-        for (let d = 0.3; d <= 4.2; d += 0.15) if (!inRects(area, target.x - fx * d, target.z - fz * d)) { back = Math.max(0.8, d - 0.35); break; }
+      // Then pulled in front of door lintels, glass walls and tall furniture in the way, and, as it trails behind
+      // (catching up over a quarter of a second), kept from cutting through them or a wall's corner: a camera passing
+      // through a surface flashes it across the whole view.
+      // In an elevator car (which nothing reaches but the car), from the top corner of the car farthest from them,
+      // under its ceiling and its doors' lintel, riding with it: behind them it would be left on the landing as the
+      // doors close and the car leaves, and sink through the floor with it.
+      let back = 4.2, area = null;
+      if (!this.env.outdoor) area = (this.env.floors?.length ? floorOf(this.env, target.lv ?? 0) : null)?.area || this.env.walk;
+      const car = this.env.lifts?.find(l => inRects([l.cab], target.x, target.z));
+      const want = _vb, look = _va;
+      if (car) {
+        const [x0, z0, x1, z1] = car.cab, i = 0.3;
+        want.set(target.x - x0 > x1 - target.x ? x0 + i : x1 - i, ty + 2.1, target.z - z0 > z1 - target.z ? z0 + i : z1 - i);
+        look.set(target.x, ty + 0.7, target.z);
+      } else {
+        if (area) for (let d = 0.3; d <= 4.2; d += 0.15) if (!inRects(area, target.x - fx * d, target.z - fz * d)) { back = Math.max(0.8, d - 0.35); break; }
+        want.set(target.x - fx * back, ty + 1.2 + back * 0.31, target.z - fz * back);
+        this._followClear(target, ty, want, area);
+        look.set(target.x + fx * 2, ty + 0.6, target.z + fz * 2);
       }
-      const want = new THREE.Vector3(target.x - fx * back, ty + 1.2 + back * 0.31, target.z - fz * back);
-      c.position.lerp(want, k); c.lookAt(target.x + fx * 2, ty + 0.6, target.z + fz * 2);
+      c.position.lerp(want, k); this._followClear(target, ty, c.position, area);
+      if (car) c.position.y = Math.min(c.position.y, ty + 2.2);
+      // (the point looked at moves as smoothly as the camera, so going into or out of a car does not jerk the view)
+      this._followLook = k >= 1 || !this._followLook ? look.clone() : this._followLook.lerp(look, k);
+      c.lookAt(this._followLook);
     } else if (target.kind === 'robot' && this.povCameraOf(target)) {
       // Through the robot's camera: its mount position and orientation, and its vertical field of view.
       const s = this.povCameraOf(target), p = sensorWorld(target, s), vf = cameraIntrinsics(s).vfov;
@@ -2083,6 +2089,30 @@ export class Renderer {
       c.position.set(target.x + fx * (target.r || 0.2), ty + eye, target.z + fz * (target.r || 0.2));
       c.lookAt(target.x + fx * 6, ty + eye * 0.85, target.z + fz * 6);
     }
+  }
+
+  // Moves a follow camera position P (in place) towards the point 1.2 m above the followed robot or person, to
+  // where the straight line between them leaves the walkable area of their floor (less 0.35 m, as in _camera), or
+  // enters an obstacle's box (_camColliders), whichever comes first; and below their floor's ceiling.
+  _followClear(target, ty, P, area) {
+    const O = _vc.set(target.x, ty + 1.2, target.z), dir = _vd.subVectors(P, O), len = dir.length();
+    if (len < 1e-3) return P;
+    let t = len;
+    if (area) {
+      const h = Math.hypot(dir.x, dir.z);
+      for (let s = 0.1; s <= h; s += 0.1) if (!inRects(area, O.x + dir.x * s / h, O.z + dir.z * s / h)) { t = Math.min(t, (s - 0.35) / h * len); break; }
+    }
+    dir.divideScalar(len);
+    const ray = this._camRay ??= new THREE.Ray();
+    ray.set(O, dir);
+    for (const b of this.camBoxes.get(target.lv ?? 0) || []) {
+      if (b.containsPoint(O) || !ray.intersectsBox(b)) continue;
+      const hit = ray.intersectBox(b, _ve); if (hit) t = Math.min(t, hit.distanceTo(O));
+    }
+    P.copy(O).addScaledVector(dir, Math.max(0.3, t));
+    const E = this.env, top = !(E.floors?.length > 1) || (target.lv ?? 0) >= E.floors[E.floors.length - 1].level;
+    P.y = Math.min(P.y, ty + (top ? E.ceiling || 3 : E.storey - SLAB) - 0.2);
+    return P;
   }
 
   render() { this.composer.render(); this._frameNo = (this._frameNo || 0) + 1; }

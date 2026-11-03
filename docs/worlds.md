@@ -202,6 +202,8 @@ People and robots each have a floor. Someone on another floor is ignored: forces
 
 A car moves at 1.2 m/s (`speed`). It closes its doors first (1.2 s), takes whoever is inside with it, and opens its doors on arrival. Calling a car to the floor it already stands at opens its doors. Landing doors block the doorway unless the car is at that floor with its doors open.
 
+Each landing's call panel is placed on the wall beside the door, flush with the wall's face, on the side with more wall. If there is no wall beside the door (the landing is open on both sides), it stands 0.4 m beside the door frame.
+
 Elevators and doors are operated from View → Doors and elevators, by clicking a door, with the `door` and `lift` [script events](scenario-files.md#events), or from ROS with `/sim/control`: `door <id> open|close|toggle|partial|<0 to 1>`, `lift <id> <level>` (call or send the car), `lift <id> open|close|toggle`.
 
 ### On the stairs

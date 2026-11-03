@@ -33,7 +33,7 @@ Click a robot or a person in the view to select it. A yellow ring marks the sele
 |---|---|---|
 | Orbit | <kbd>1</kbd> | Drag to rotate, right-drag or two fingers to pan, wheel to zoom |
 | Top | <kbd>2</kbd> | Top-down view of the whole world |
-| Follow | <kbd>3</kbd> | Chase camera behind the selected robot. Indoors it comes closer and lower when a wall is behind the robot. |
+| Follow | <kbd>3</kbd> | Chase camera behind the selected robot. Indoors it comes closer and lower when a wall, a door frame, a glass wall or tall furniture is behind the robot, so it never passes through them. In an elevator car it moves to the car's top corner farthest from the robot and rides with it. |
 | POV | <kbd>4</kbd> | Through the selected robot's camera, with its mount and field of view (see [Sensors](sensors.md#looking-through-a-camera)); a robot without a camera at a fixed eye height; a selected person's eyes |
 
 `View → Frame the whole world` resets the orbit camera.

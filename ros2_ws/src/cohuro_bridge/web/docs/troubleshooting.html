@@ -263,6 +263,10 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td>Every lidar sweep renders the scene once per 90° of its field of view, and every camera image once (twice for RGB-D). Lower <code>rate</code> or <code>samples</code> in the Sensors card, switch off sensors you don't need, or use Render quality Low.</td>
 </tr>
 <tr>
+<td>The follow camera flashes, or shows the inside of a wall</td>
+<td>It keeps out of walls, door frames, glass walls and furniture taller than 1.2 m, and rides inside elevator cars. Geometry it does not know about (a world mesh, a very thin obstacle) can still get between it and the robot: use the orbit or POV camera there.</td>
+</tr>
+<tr>
 <td>Camera images arrive slowly</td>
 <td>Each image is an extra render of the scene. Lower the image size or rate in the Sensors card, switch off cameras you don't need, or use Render quality Low.</td>
 </tr>

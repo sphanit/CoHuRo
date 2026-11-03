@@ -66,6 +66,8 @@ export const OBSTACLE_TYPES = {
 // spec.levels adds more, `storey` metres apart (level -1 is the floor below). SLAB: thickness of the floor between
 // two levels; a lower level's walls and ceiling stop under it.
 export const SLAB = 0.25;
+// Thickness of the indoor walls render.js draws outside the boundary of the walkable area.
+export const WALL_T = 0.25;
 
 // Shorthand for an obstacle placed at (x, z).
 const ob = (type, x, z, extra = {}) => ({ type, x, z, ...extra });
@@ -213,6 +215,11 @@ export function buildEnv(spec = {}) {
     f.area = [...f.walk, ...stairs.filter(s => s.top === f.level || s.bottom === f.level).map(s => s.rect),
       ...lifts.filter(l => l.levels.includes(f.level)).flatMap(l => [l.cab, l.doorway])];
   }
+  // Each landing door's call panel goes on the wall beside it (see callPanelSpot).
+  for (const o of obstacles) if (o.type === 'liftdoor') {
+    const f = floors.find(f => f.level === (o.level || 0)), spot = f && callPanelSpot(o, [...f.area, ...f.voids]);
+    if (spot) o.btn = spot;
+  }
   obstacles = obstacles.map(normObstacle);
 
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -223,6 +230,41 @@ export function buildEnv(spec = {}) {
     preset, label: P.label, outdoor, floor: spec.floor || (preset === 'custom' && outdoor ? 'paving' : P.floor), lighting, ceiling,
     walk, obstacles, dressing, bounds: [x0, z0, x1, z1], occ, storey, floors, stairs, lifts,
   };
+}
+
+// Where an elevator landing door's call panel goes, in the door's own frame (front +z, towards the landing): on the
+// wall beside the door, flush with the landing's wall face, on the side with more wall (outside the door's jambs).
+// open: the rectangles of the door's floor that walls are drawn around (its area and voids).
+// Returns [x, z], or null when there is no wall beside the door (props.js then keeps its default spot).
+function callPanelSpot(o, open) {
+  const a = (o.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  // the walls render.js draws round them (_walls: WALL_T thick outside each boundary segment, posts on convex corners)
+  const T = WALL_T, boxes = [];
+  for (const g of boundary(open)) {
+    const lo = Math.min(g.c, g.c + g.side * T), hi = Math.max(g.c, g.c + g.side * T);
+    boxes.push(g.o === 'h' ? [g.a, lo, g.b, hi] : [lo, g.a, hi, g.b]);
+    for (const [end, dir] of [[g.a, -1], [g.b, 1]]) {
+      const px = g.o === 'h' ? end + dir * 0.05 : g.c + g.side * 0.05, pz = g.o === 'h' ? g.c + g.side * 0.05 : end + dir * 0.05;
+      if (inRects(open, px, pz)) continue;
+      const ex = [Math.min(end, end + dir * T), Math.max(end, end + dir * T)];
+      boxes.push(g.o === 'h' ? [ex[0], lo, ex[1], hi] : [lo, ex[0], hi, ex[1]]);
+    }
+  }
+  const free = (lx, lz) => {   // (lx, lz) in the door's frame is neither wall nor beyond the walls (as three.js rotation.y)
+    const x = o.x + lx * c + lz * s, z = o.z - lx * s + lz * c;
+    return inRects(open, x, z) && !boxes.some(b => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]);
+  };
+  let best = null;
+  for (const side of [1, -1]) {
+    let face = null;   // the landing's wall face: the first walkable point in front of the car, beside the door
+    for (let lz = -o.d / 2 + 0.02; lz <= o.d / 2 + 0.6; lz += 0.01) if (free(side * (o.w / 2 + 0.15), lz)) { face = lz; break; }
+    if (face == null) continue;
+    let pier = 0;      // how much wall there is beside the jamb, just behind the face
+    while (pier < 0.8 && !free(side * (o.w / 2 + 0.1 + pier), face - 0.03)) pier += 0.02;
+    if (!best || pier > best.pier) best = { side, face, pier };
+  }
+  if (!best || best.pier < 0.14) return null;
+  return [+(best.side * (o.w / 2 + 0.1 + Math.min(0.3, best.pier / 2))).toFixed(3), +(best.face - 0.005).toFixed(3)];   // (the face is within the last 1 cm step)
 }
 
 // Fill in an obstacle's shape and size from its type; unknown types become pillars. custom marks obstacles that come
@@ -239,7 +281,7 @@ export function normObstacle(o) {
   if (o.level) n.level = o.level | 0;
   if (o.levels) n.levels = o.levels;
   if (o.type === 'door' || o.type === 'liftdoor') n.id = String(o.id ?? o.label ?? `door_${n.x}_${n.z}`);
-  for (const k of ['h', 'double', 'style', 'lift', 'auto', 'fixed', 'leaf', 'swing', 'hinge', 'partial']) if (o[k] != null) n[k] = o[k];
+  for (const k of ['h', 'double', 'style', 'lift', 'auto', 'fixed', 'leaf', 'swing', 'hinge', 'partial', 'btn']) if (o[k] != null) n[k] = o[k];
   if (o.type === 'door') n.open = doorOpening(n, o.open ?? false);
   if (o.type === 'liftdoor') n.open = !!o.open;
   return n;
@@ -333,6 +375,36 @@ export function stairTread(s, i) {
 export function inRects(rects, x, z) {
   for (const r of rects) if (x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) return true;
   return false;
+}
+
+// Boundary segments of a union of axis-aligned rectangles (coordinate compression), where render.js draws walls.
+// Returns the wall segments around the walkable area: { o: 'h' (along x) | 'v' (along z), c: its fixed coordinate,
+// a..b: its extent, side: which side is walkable }. The coordinates of all rectangle edges split the plane into
+// cells; a wall runs wherever a walkable cell borders a non-walkable one, and runs on the same line are merged.
+export function boundary(walk) {
+  const xs = [...new Set(walk.flatMap(r => [r[0], r[2]]))].sort((a, b) => a - b);
+  const zs = [...new Set(walk.flatMap(r => [r[1], r[3]]))].sort((a, b) => a - b);
+  const W = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < zs.length - 1 && inRects(walk, (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2);
+  const segs = [];
+  for (let j = 0; j < zs.length; j++) {
+    let run = null;
+    for (let i = 0; i < xs.length - 1; i++) {
+      const a = W(i, j - 1), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
+      if (side && run && run.side === side && run.b === xs[i]) run.b = xs[i + 1];
+      else { if (run) segs.push(run); run = side ? { o: 'h', c: zs[j], a: xs[i], b: xs[i + 1], side } : null; }
+    }
+    if (run) segs.push(run);
+  }
+  for (let i = 0; i < xs.length; i++) {
+    let run = null;
+    for (let j = 0; j < zs.length - 1; j++) {
+      const a = W(i - 1, j), b = W(i, j), side = a && !b ? 1 : !a && b ? -1 : 0;
+      if (side && run && run.side === side && run.b === zs[j]) run.b = zs[j + 1];
+      else { if (run) segs.push(run); run = side ? { o: 'v', c: xs[i], a: zs[j], b: zs[j + 1], side } : null; }
+    }
+    if (run) segs.push(run);
+  }
+  return segs;
 }
 
 // Signed distance-ish test: is point inside obstacle footprint (inflated by pad)?

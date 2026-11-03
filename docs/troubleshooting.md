@@ -9,6 +9,7 @@ Common problems, by topic. If yours isn't here, the browser's console (F12) and 
 | Black or empty view | Use a browser with WebGL 2 and hardware acceleration. Try `View → Render quality → Low`. |
 | Slow on a laptop | Check the GPU the page uses (View → Render quality, see [Rendering speed](rendering.md)), then Low quality, fewer people, and keep the tab visible. |
 | The page slows down with Sensor rays on or ROS connected | Every lidar sweep renders the scene once per 90° of its field of view, and every camera image once (twice for RGB-D). Lower `rate` or `samples` in the Sensors card, switch off sensors you don't need, or use Render quality Low. |
+| The follow camera flashes, or shows the inside of a wall | It keeps out of walls, door frames, glass walls and furniture taller than 1.2 m, and rides inside elevator cars. Geometry it does not know about (a world mesh, a very thin obstacle) can still get between it and the robot: use the orbit or POV camera there. |
 | Camera images arrive slowly | Each image is an extra render of the scene. Lower the image size or rate in the Sensors card, switch off cameras you don't need, or use Render quality Low. |
 
 ## People and robots
