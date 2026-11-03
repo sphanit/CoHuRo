@@ -6,7 +6,7 @@
     python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voice
 
 Piper goes into its own virtual environment, so its packages (numpy 2, onnxruntime) never mix with the Python
-that ROS 2 uses. Everything lives in ~/.local/share/socnav_sim/piper (or $SOCNAV_PIPER_HOME, or --home):
+that ROS 2 uses. Everything lives in ~/.local/share/cohuro/piper (or $COHURO_PIPER_HOME, or --home):
 
     venv/          Python with piper-tts
     voices/        <voice>.onnx + <voice>.onnx.json, from https://huggingface.co/rhasspy/piper-voices (v1.0.0)
@@ -38,8 +38,8 @@ PIPER_VERSION = '1.8.0'
 
 
 def home_dir(arg):
-    """Install folder: --home, else $SOCNAV_PIPER_HOME, else ~/.local/share/socnav_sim/piper (where tts.py looks)."""
-    return os.path.abspath(os.path.expanduser(arg or os.environ.get('SOCNAV_PIPER_HOME') or '~/.local/share/socnav_sim/piper'))
+    """Install folder: --home, else $COHURO_PIPER_HOME, else ~/.local/share/cohuro/piper (where tts.py looks)."""
+    return os.path.abspath(os.path.expanduser(arg or os.environ.get('COHURO_PIPER_HOME') or '~/.local/share/cohuro/piper'))
 
 
 def venv_python(home):
@@ -89,7 +89,7 @@ def fetch(url, path, size=None, md5=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--home', help='where to put Piper (default ~/.local/share/socnav_sim/piper)')
+    ap.add_argument('--home', help='where to put Piper (default ~/.local/share/cohuro/piper)')
     ap.add_argument('--set', choices=sorted(SETS), default='standard', help='voice set to download')
     ap.add_argument('--add', action='append', default=[], metavar='VOICE:ROLE', help='extra voice, ROLE = female | male | robot')
     a = ap.parse_args()
@@ -124,8 +124,8 @@ def main():
         json.dump(manifest, f, indent=2)
 
     # say something with each role, to check it works
-    worker = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ros2_ws', 'src', 'socnav_bridge', 'socnav_bridge', 'tts.py')
-    r = subprocess.run([sys.executable, worker, '--engine', 'piper', '--check'], env={**os.environ, 'SOCNAV_PIPER_HOME': home})
+    worker = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ros2_ws', 'src', 'cohuro_bridge', 'cohuro_bridge', 'tts.py')
+    r = subprocess.run([sys.executable, worker, '--engine', 'piper', '--check'], env={**os.environ, 'COHURO_PIPER_HOME': home})
     print(f'\nPiper is ready in {home}: ' + ', '.join(f'{len(v)} {k}' for k, v in manifest.items()) + ' voices.'
           if r.returncode == 0 else '\nPiper installed, but the test sentence failed (see above).')
     print('Restart serve.py or the ROS bridge to use it.')

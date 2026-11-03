@@ -5,12 +5,12 @@ There are two ways to run the simulator: on its own, or with ROS 2.
 | How | Command | Use it for |
 |---|---|---|
 | Local, no ROS | `python3 serve.py` in the repository's root folder, then open `http://localhost:8080` | Everyday use, offline, saving scenario files, adding robots, worlds and scenarios to the library |
-| With ROS 2 | `ros2 launch socnav_bridge sim.launch.py` (or `nav2.launch.py`) | Driving robots with Nav2 or your own nodes, recording bags |
+| With ROS 2 | `ros2 launch cohuro_bridge sim.launch.py` (or `nav2.launch.py`) | Driving robots with Nav2 or your own nodes, recording bags |
 
 ```bash
 python3 serve.py                              # no ROS: opens http://localhost:8080
-ros2 launch socnav_bridge sim.launch.py       # with ROS 2: bridge, RViz and the page
-ros2 launch socnav_bridge nav2.launch.py      # with ROS 2 and Nav2 driving the robot
+ros2 launch cohuro_bridge sim.launch.py       # with ROS 2: bridge, RViz and the page
+ros2 launch cohuro_bridge nav2.launch.py      # with ROS 2 and Nav2 driving the robot
 ```
 
 > [!TIP]
@@ -34,11 +34,11 @@ Then read [The interface](interface.md) for everything the page can do, and [Bui
 
 ## How it fits together
 
-![How the page, the ROS 2 bridge and ROS 2 fit together](../ros2_ws/src/socnav_bridge/web/docs/img/architecture.svg "The simulation runs in the browser page; the bridge node turns it into ROS 2 topics")
+![How the page, the ROS 2 bridge and ROS 2 fit together](../ros2_ws/src/cohuro_bridge/web/docs/img/architecture.svg "The simulation runs in the browser page; the bridge node turns it into ROS 2 topics")
 
 - **The simulator is a web page.** Everything happens in the browser: the people, the robots and their planners, the conversations, the metrics and the 3D view. It runs offline and needs no build step.
 - **`serve.py`** serves the page on its own, when you don't need ROS.
-- **The `socnav_bridge` node** (the ROS 2 bridge) serves the same page and connects to it over a WebSocket. It publishes the simulation on ROS 2 topics (`/clock`, `/tf`, `/map`, odometry, lidar, people) and passes `cmd_vel`, goals and speech back to the page. Nav2, RViz, `rosbag` and your own nodes see an ordinary robot.
+- **The `cohuro_bridge` node** (the ROS 2 bridge) serves the same page and connects to it over a WebSocket. It publishes the simulation on ROS 2 topics (`/clock`, `/tf`, `/map`, odometry, lidar, people) and passes `cmd_vel`, goals and speech back to the page. Nav2, RViz, `rosbag` and your own nodes see an ordinary robot.
 
 ## Terms used in this guide
 

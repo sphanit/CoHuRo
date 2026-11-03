@@ -2,11 +2,11 @@
 
 Every robot carries sensors: 2D lidars, 3D lidars, RGB cameras and RGB-D cameras. They are what a robot driven from ROS 2 perceives (each publishes on its own topic), and View → Sensor rays shows what they measure. The built-in planners don't use them: they plan on the simulation's ground truth.
 
-![A robot's sensors at work in the Sensors scenario](../ros2_ws/src/socnav_bridge/web/docs/img/sensors.jpg "View → Sensor rays in the Sensors scenario: the 2D lidar's rays (amber), the 3D lidar's returns on people, walls, columns and the floor (coloured by height), and the RGB-D camera's field of view (green)")
+![A robot's sensors at work in the Sensors scenario](../ros2_ws/src/cohuro_bridge/web/docs/img/sensors.jpg "View → Sensor rays in the Sensors scenario: the 2D lidar's rays (amber), the 3D lidar's returns on people, walls, columns and the floor (coloured by height), and the RGB-D camera's field of view (green)")
 
 <p align="center">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/sensors_pov.jpg" alt="The POV camera looking through the robot's RGB-D camera, with the lidar returns on people and a column" width="49%">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/sensors_camera.jpg" alt="What the RGB-D camera publishes: the colour image and the depth image (near red, far blue, no reading black)" width="49%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/sensors_pov.jpg" alt="The POV camera looking through the robot's RGB-D camera, with the lidar returns on people and a column" width="49%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/sensors_camera.jpg" alt="What the RGB-D camera publishes: the colour image and the depth image (near red, far blue, no reading black)" width="49%">
 </p>
 
 > [!TIP]

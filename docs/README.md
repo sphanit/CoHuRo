@@ -1,6 +1,8 @@
-# SocNav Sim documentation
+<img src="../ros2_ws/src/cohuro_bridge/web/assets/logo.svg" alt="CoHuRo logo" width="72" align="right">
 
-SocNav Sim is a browser-based simulator for human–robot interaction during navigation:
+# CoHuRo documentation
+
+CoHuRo is a browser-based simulator for humans and robots sharing space, for human–robot interaction during navigation:
 
 - **people** walking, queuing, chatting, sitting and climbing stairs, driven by a social force model;
 - **robots** with built-in social navigation planners, or driven by your own controller or Nav2 through ROS 2;
@@ -8,12 +10,12 @@ SocNav Sim is a browser-based simulator for human–robot interaction during nav
 - **worlds** from built-in places, your own floor plans with several floors, or imported 3D scans;
 - **sensors** (2D and 3D lidars, RGB and RGB-D cameras) and **social navigation metrics**.
 
-![The Busy plaza scenario: pedestrians, a conversation circle and two robots](../ros2_ws/src/socnav_bridge/web/docs/img/hero.jpg "The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners")
+![The Busy plaza scenario: pedestrians, a conversation circle and two robots](../ros2_ws/src/cohuro_bridge/web/docs/img/hero.jpg "The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners")
 
 <p align="center">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="Open-plan office: people working seated at their desks" width="32%">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot" width="32%">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/office.jpg" alt="Open-plan office: people working seated at their desks" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble" width="32%">
 </p>
 
 The guide is in five parts. Read the first two to run and watch scenarios, the third to build your own, and the last two when you connect ROS 2 or change the code.

@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scenario files · CoHuRo docs</title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 20px var(--font-head); letter-spacing: .03em; color: var(--fg); text-decoration: none; }
+nav.side .brand img { width: 26px; height: 26px; display: block; }
+nav.side .brand .hu { color: #ffb547; } nav.side .brand .ro { color: var(--cyan); }  /* the logo's colours: person amber, robot cyan */
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><img src="../assets/logo.svg" alt=""><span>Co<span class="hu">Hu</span><span class="ro">Ro</span></span><small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html" class="on">Scenario files</a>
+<div class="subs"><a href="#adding-a-scenario-to-the-library">Adding a scenario to the library</a><a href="#a-complete-example">A complete example</a><a href="#top-level-fields">Top-level fields</a><a href="#fields-of-env">Fields of env</a><a href="#fields-of-humans">Fields of humans[]</a><a href="#fields-of-robots">Fields of robots[]</a><a href="#fields-of-interaction">Fields of interaction</a><a href="#events">Events</a><a href="#coordinates">Coordinates</a></div>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="3">Part 3 · Building scenarios</p>
+<h1 id="scenario-files">Scenario files</h1>
+<p>A scenario is one JSON object. Everything the editors set is in it, plus a few fields that only the JSON has. This page lists every field, with links to the pages that explain what they do.</p>
+<ul>
+<li>The <strong>Script</strong> window's <code>Scenario JSON</code> shows the current scenario: edit it, paste one or <code>Load file…</code>, then <code>Apply</code>. Under it, <code>Field reference</code> is a short list of the fields.</li>
+<li><code>File → Save scenario file</code> (<kbd>Ctrl</kbd> + <kbd>S</kbd>) downloads it, <code>Script → Copy scenario JSON</code> copies it, and <code>File → Open scenario file…</code> loads one.</li>
+<li>Fields you leave out take their defaults, and unknown tasks, planners and bodies fall back to the defaults in the tables.</li>
+</ul>
+<h2 id="adding-a-scenario-to-the-library">Adding a scenario to the library</h2>
+<ol>
+<li>Save the file into <code>web/scenarios/</code>, for example <code>web/scenarios/elevator_lobby.json</code>.</li>
+<li>Add it to <code>web/scenarios/index.json</code>: <code>["apartment_tb3.json", "lab_urdf.json", "elevator_lobby.json"]</code>.</li>
+<li>Reload. The scenario is in the library and the scenario list, and <code>#elevator_lobby</code> in the URL opens it directly. So does <code>ros2 launch cohuro_bridge sim.launch.py scenario:=elevator_lobby</code>, or publishing <code>load elevator_lobby</code> on <code>/sim/control</code>.</li>
+</ol>
+<p>The key is the file name unless the JSON has a <code>"key"</code>. The files in <code>web/scenarios/</code> are complete examples: <code>lab_urdf.json</code> (a custom layout with URDF robots), <code>apartment_tb3.json</code> (an imported mesh) and <code>inria_c104.json</code> (two floors, stairs, an elevator and doors).</p>
+<h2 id="a-complete-example">A complete example</h2>
+<div class="hl"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Elevator lobby&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Shown in the library.&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;seed&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;duration&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;endWhenDone&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-4</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">]]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">&quot;humans&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;waiting&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;chat&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;count&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;at&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;robots&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;service&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;planner&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;dwa_social&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;goto&quot;</span><span class="p">,</span>
+<span class="w">                </span><span class="nt">&quot;start&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;yaw&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;goal&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;t&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;setGoal&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;waiting&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;goal&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">-5</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;r&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h2 id="top-level-fields">Top-level fields</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code>, <code>description</code></td>
+<td>string</td>
+<td></td>
+<td>Shown in the library</td>
+</tr>
+<tr>
+<td><code>key</code></td>
+<td>string</td>
+<td>file name</td>
+<td>Id for URLs and <code>/sim/control load</code></td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>integer</td>
+<td>1</td>
+<td>Random seed</td>
+</tr>
+<tr>
+<td><code>duration</code></td>
+<td>seconds</td>
+<td>none</td>
+<td>Trial length</td>
+</tr>
+<tr>
+<td><code>endWhenDone</code></td>
+<td>bool</td>
+<td>true</td>
+<td>End when all <code>goto</code>/<code>stop</code> robots arrive</td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td>object</td>
+<td>plaza</td>
+<td>The world, <a href="#fields-of-env">below</a></td>
+</tr>
+<tr>
+<td><code>humans</code>, <code>robots</code>, <code>events</code></td>
+<td>arrays</td>
+<td>[]</td>
+<td>Below</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="fields-of-env">Fields of <code>env</code></h2>
+<p>The world: see <a href="worlds.html">Worlds</a> for what each part does.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>For</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>preset</code></td>
+<td>string</td>
+<td><code>plaza</code></td>
+<td>all</td>
+<td><code>plaza</code>, <code>corridor</code>, <code>doorway</code>, <code>station</code>, <code>office</code>, <code>warehouse</code> or <code>custom</code></td>
+</tr>
+<tr>
+<td><code>lighting</code></td>
+<td>string</td>
+<td>the place's first</td>
+<td>all</td>
+<td><code>day</code>, <code>sunset</code>, <code>overcast</code>, <code>night</code> (outdoors); <code>bright</code>, <code>warm</code>, <code>dim</code> (indoors)</td>
+</tr>
+<tr>
+<td><code>floor</code></td>
+<td>string</td>
+<td>the place's own</td>
+<td>all</td>
+<td><code>paving</code>, <code>concrete</code>, <code>tiles</code>, <code>vinyl</code>, <code>carpet</code>, <code>wood</code></td>
+</tr>
+<tr>
+<td><code>props</code></td>
+<td>bool</td>
+<td>true</td>
+<td>built-in places</td>
+<td>The place's own furniture</td>
+</tr>
+<tr>
+<td><code>obstacles</code></td>
+<td>list</td>
+<td>[]</td>
+<td>all</td>
+<td><code>{type, x, z, rot, r, w, d, level, label, …}</code>, see <a href="worlds.html#obstacles">Obstacles</a>. Added to the place's own furniture.</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>[w, d] m</td>
+<td>[30, 20]</td>
+<td><code>plaza</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td>string</td>
+<td><code>straight</code></td>
+<td><code>corridor</code></td>
+<td><code>straight</code>, <code>L</code>, <code>T</code>, <code>cross</code></td>
+</tr>
+<tr>
+<td><code>width</code>, <code>length</code></td>
+<td>m</td>
+<td>3, 24</td>
+<td><code>corridor</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>doorWidth</code></td>
+<td>m</td>
+<td>1.2</td>
+<td><code>doorway</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>walk</code></td>
+<td>[[x min, z min, x max, z max], …]</td>
+<td>a 20 × 16 m room, or the mesh's footprint</td>
+<td><code>custom</code></td>
+<td><strong>The walkable area</strong>: the union of these rectangles is where people and robots can be; everything else is solid. See <a href="worlds.html#the-walkable-area-walk">The walkable area</a>.</td>
+</tr>
+<tr>
+<td><code>walls</code></td>
+<td>bool</td>
+<td>true without a mesh</td>
+<td><code>custom</code></td>
+<td>Walls along the edge of <code>walk</code></td>
+</tr>
+<tr>
+<td><code>outdoor</code></td>
+<td>bool</td>
+<td>false</td>
+<td><code>custom</code></td>
+<td>Sky and sun instead of a ceiling</td>
+</tr>
+<tr>
+<td><code>ceiling</code></td>
+<td>m</td>
+<td>3 (0 outdoors)</td>
+<td><code>custom</code></td>
+<td>Ceiling height</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>object</td>
+<td></td>
+<td><code>custom</code></td>
+<td>A world mesh <code>{url, scale, rotation, position, zUp, ground}</code>, see <a href="worlds.html#importing-a-world-mesh">Importing a world mesh</a></td>
+</tr>
+<tr>
+<td><code>storey</code></td>
+<td>m</td>
+<td>3.3</td>
+<td><code>custom</code></td>
+<td>Floor-to-floor height</td>
+</tr>
+<tr>
+<td><code>levelLabel</code></td>
+<td>string</td>
+<td><code>Level 0</code></td>
+<td><code>custom</code></td>
+<td>Name of floor 0</td>
+</tr>
+<tr>
+<td><code>voids</code></td>
+<td>rectangles</td>
+<td>[]</td>
+<td><code>custom</code></td>
+<td>Holes in floor 0, open to the floor below</td>
+</tr>
+<tr>
+<td><code>levels</code></td>
+<td>list</td>
+<td>[]</td>
+<td><code>custom</code></td>
+<td>Other floors: <code>{level, label, walk, voids, obstacles}</code></td>
+</tr>
+<tr>
+<td><code>stairs</code></td>
+<td>list</td>
+<td>[]</td>
+<td><code>custom</code></td>
+<td>Flights between floors: <code>{id, x0, z0, x1, z1, down, top, bottom}</code></td>
+</tr>
+<tr>
+<td><code>lifts</code></td>
+<td>list</td>
+<td>[]</td>
+<td><code>custom</code></td>
+<td>Elevators: <code>{id, label, cab, face, door, gap, levels, at, speed}</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The last six are explained in <a href="worlds.html#several-floors-stairs-and-elevators">Several floors, stairs, elevators and doors</a>. Fields that don't apply to the <code>preset</code> are ignored.</p>
+<h2 id="fields-of-humans">Fields of <code>humans[]</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>p1, p2…</td>
+<td>Members are named <code>&lt;id&gt;-1</code>, <code>&lt;id&gt;-2</code>…</td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td>string</td>
+<td><code>wander</code></td>
+<td><code>wander</code>, <code>goto</code>, <code>flow</code>, <code>patrol</code>, <code>chat</code>, <code>queue</code>, <code>stand</code>, <code>sit</code>, <code>followRobot</code></td>
+</tr>
+<tr>
+<td><code>count</code></td>
+<td>int</td>
+<td>1</td>
+<td>0 to 120</td>
+</tr>
+<tr>
+<td><code>speed</code></td>
+<td>[min, max] m/s</td>
+<td>[1.0, 1.4]</td>
+<td>Each person's preferred walking speed is drawn from this range</td>
+</tr>
+<tr>
+<td><code>groupSize</code></td>
+<td>int</td>
+<td>1 (3 for chat)</td>
+<td>Walking subgroup or circle size (<code>wander</code>, <code>goto</code>, <code>flow</code>, <code>patrol</code>, <code>chat</code>)</td>
+</tr>
+<tr>
+<td><code>awareness</code></td>
+<td>0–1</td>
+<td>0.7</td>
+<td>Reaction to robots</td>
+</tr>
+<tr>
+<td><code>distracted</code></td>
+<td>0–1</td>
+<td>0</td>
+<td>Fraction on their phone</td>
+</tr>
+<tr>
+<td><code>carry</code></td>
+<td>0–1</td>
+<td>0</td>
+<td>Fraction carrying a box</td>
+</tr>
+<tr>
+<td><code>walker</code></td>
+<td>0–1</td>
+<td>0</td>
+<td>Fraction with a walking frame</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td><code>mixed</code></td>
+<td>Appearance: <code>mixed</code>, <code>man</code>, <code>woman</code>, <code>child</code>, <code>elder</code>, <code>family</code>, <code>xbot</code> (mannequins)</td>
+</tr>
+<tr>
+<td><code>startTime</code></td>
+<td>s</td>
+<td>0</td>
+<td>Delay before the group starts moving</td>
+</tr>
+<tr>
+<td><code>interval</code></td>
+<td>s</td>
+<td>0</td>
+<td>Stagger between people (<code>goto</code>, <code>flow</code>)</td>
+</tr>
+<tr>
+<td><code>spawn</code>, <code>goal</code>, <code>area</code>, <code>exit</code></td>
+<td><a href="people.html#regions">region</a></td>
+<td></td>
+<td><code>{x, z, r}</code> or <code>{x, z, w, d}</code>, with <code>level</code> for another floor. <code>spawn</code>: where they start; <code>goal</code>: <code>goto</code> and <code>flow</code>; <code>area</code>: where <code>wander</code> goes and where <code>sit</code> looks for seats; <code>exit</code>: where a served <code>queue</code> head walks to</td>
+</tr>
+<tr>
+<td><code>at</code></td>
+<td>region</td>
+<td></td>
+<td>Chat circle centre (circles are placed in it) or queue head</td>
+</tr>
+<tr>
+<td><code>then</code></td>
+<td>string</td>
+<td><code>stand</code></td>
+<td><code>goto</code> only: <code>stand</code>, <code>return</code>, <code>loop</code>, <code>despawn</code></td>
+</tr>
+<tr>
+<td><code>pause</code></td>
+<td>[min, max] s</td>
+<td>[0, 4]</td>
+<td><code>wander</code> only</td>
+</tr>
+<tr>
+<td><code>waypoints</code></td>
+<td>[[x, z], …] or [[x, z, level], …]</td>
+<td></td>
+<td><code>patrol</code></td>
+</tr>
+<tr>
+<td><code>dir</code>, <code>spacing</code>, <code>serviceTime</code></td>
+<td>deg, m, s</td>
+<td>0, 0.8, 6</td>
+<td><code>queue</code></td>
+</tr>
+<tr>
+<td><code>face</code></td>
+<td>degrees</td>
+<td></td>
+<td>Heading: <code>stand</code>; the start of <code>goto</code> and <code>flow</code>; <code>sit</code> on a chair of their own</td>
+</tr>
+<tr>
+<td><code>robot</code>, <code>followDist</code></td>
+<td>id, m</td>
+<td>first robot, 1.4</td>
+<td><code>followRobot</code></td>
+</tr>
+<tr>
+<td><code>interaction</code></td>
+<td>object</td>
+<td></td>
+<td>Conversations with robots, <a href="#fields-of-interaction">below</a></td>
+</tr>
+<tr>
+<td><code>voice</code></td>
+<td>object</td>
+<td>from the character</td>
+<td>Text-to-speech voice: <code>{model, engine, variant, pitch, rate, lang}</code> (see <a href="conversations.html#speech-text-audio-and-text-to-speech">Speech</a>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="fields-of-robots">Fields of <code>robots[]</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>r1, r2…</td>
+<td>The first robot uses root ROS topics</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td>string</td>
+<td><code>delivery</code></td>
+<td><code>delivery</code>, <code>service</code>, <code>base</code>, <code>humanoid</code>, or <code>urdf:&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td><code>planner</code></td>
+<td>string</td>
+<td><code>dwa_social</code></td>
+<td><code>dwa_social</code>, <code>social_force</code>, <code>stop_wait</code>, <code>naive</code>, <code>external</code></td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td>string</td>
+<td><code>goto</code></td>
+<td><code>goto</code>, <code>patrol</code>, <code>random</code>, <code>follow</code>, <code>guide</code>, <code>idle</code></td>
+</tr>
+<tr>
+<td><code>start</code></td>
+<td><code>{x, z, yaw, level}</code></td>
+<td>origin</td>
+<td>yaw in degrees; 0 faces +z, 90 faces +x; <code>level</code>: its floor (default 0)</td>
+</tr>
+<tr>
+<td><code>goal</code></td>
+<td><code>{x, z, level}</code></td>
+<td></td>
+<td><code>goto</code>, <code>guide</code></td>
+</tr>
+<tr>
+<td><code>stairs</code></td>
+<td>bool</td>
+<td>humanoid: true, others: false</td>
+<td>Whether it can take stairs. Robots that cannot use elevators to reach other floors</td>
+</tr>
+<tr>
+<td><code>autoLift</code></td>
+<td><code>false</code>, <code>true</code> or <code>"ask"</code></td>
+<td>false</td>
+<td>Who presses the elevator buttons for a robot on wheels: someone else (a script, ROS or you), the robot itself, or people it asks for help. See <a href="robots.html#robots-and-elevators">Robots and elevators</a></td>
+</tr>
+<tr>
+<td><code>liftHelp</code></td>
+<td>object</td>
+<td></td>
+<td>With <code>"ask"</code>: <code>{range, every, ask, send, reply, thanks}</code> (6 m, 15 s, and the lines said)</td>
+</tr>
+<tr>
+<td><code>then</code></td>
+<td>string</td>
+<td><code>stop</code></td>
+<td><code>goto</code>: <code>stop</code>, <code>return</code>, <code>random</code></td>
+</tr>
+<tr>
+<td><code>waypoints</code></td>
+<td>[[x, z], …] or [[x, z, level], …]</td>
+<td></td>
+<td><code>patrol</code></td>
+</tr>
+<tr>
+<td><code>area</code></td>
+<td>region</td>
+<td>whole map</td>
+<td><code>random</code></td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>person id</td>
+<td></td>
+<td><code>follow</code>, <code>guide</code></td>
+</tr>
+<tr>
+<td><code>followDist</code></td>
+<td>m</td>
+<td>1.3</td>
+<td><code>follow</code></td>
+</tr>
+<tr>
+<td><code>maxSpeed</code></td>
+<td>m/s</td>
+<td>body default</td>
+<td></td>
+</tr>
+<tr>
+<td><code>maxAccel</code>, <code>maxTurn</code></td>
+<td>m/s², rad/s</td>
+<td>0.8, 1.6</td>
+<td></td>
+</tr>
+<tr>
+<td><code>radius</code></td>
+<td>m</td>
+<td>body default</td>
+<td>Footprint override</td>
+</tr>
+<tr>
+<td><code>comfort</code></td>
+<td>m</td>
+<td>1.0</td>
+<td>Personal-space radius for the social planners</td>
+</tr>
+<tr>
+<td><code>socialWeight</code></td>
+<td>number</td>
+<td>1.5</td>
+<td>Weight of people's comfort against progress</td>
+</tr>
+<tr>
+<td><code>interaction</code></td>
+<td>object</td>
+<td></td>
+<td><code>initiate</code>, <code>range</code>, <code>dialogue</code> and the timing fields <a href="#fields-of-interaction">below</a></td>
+</tr>
+<tr>
+<td><code>voice</code></td>
+<td>object</td>
+<td></td>
+<td>Text-to-speech voice: <code>{model, engine, variant, pitch, rate, lang}</code></td>
+</tr>
+<tr>
+<td><code>sensors</code></td>
+<td>list</td>
+<td>the body's</td>
+<td>Lidars and cameras, see <a href="sensors.html#sensors-in-a-scenario-file">Sensors in a scenario file</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="fields-of-interaction">Fields of <code>interaction</code></h2>
+<p>On a group in <code>humans[]</code>, on a robot in <code>robots[]</code>, or on an <code>interact</code> event (which overrides both). For one conversation, a setting comes from the event, else the person's group, else the robot, else the default. See <a href="conversations.html">Conversations and speech</a>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>respond</code></td>
+<td>string</td>
+<td><code>random</code></td>
+<td>People: how they answer a robot that asks: <code>random</code>, <code>ros</code>, <code>accept</code>, <code>decline</code></td>
+</tr>
+<tr>
+<td><code>accept</code></td>
+<td>0–1</td>
+<td>0.75</td>
+<td>People: chance of agreeing, with <code>random</code></td>
+</tr>
+<tr>
+<td><code>initiate</code></td>
+<td>0–1</td>
+<td>0</td>
+<td>Chance of starting a conversation per encounter with a robot (people) or a person (robots)</td>
+</tr>
+<tr>
+<td><code>range</code></td>
+<td>m</td>
+<td>3</td>
+<td>What counts as an encounter: the gap between bodies</td>
+</tr>
+<tr>
+<td><code>dialogue</code></td>
+<td>lines, or a list of them</td>
+<td></td>
+<td><code>["R: Hello!", "H: Hi.", "R: [wait 15]"]</code>; several lists = alternatives</td>
+</tr>
+<tr>
+<td><code>decline</code></td>
+<td>string or list</td>
+<td></td>
+<td>People: what they say when they decline</td>
+</tr>
+<tr>
+<td><code>talkGap</code></td>
+<td>m</td>
+<td>0.8</td>
+<td>Gap between bodies while talking</td>
+</tr>
+<tr>
+<td><code>callDist</code></td>
+<td>m</td>
+<td>4</td>
+<td>A robot asks from this far; further away, it drives closer first</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>s</td>
+<td>30</td>
+<td>A conversation without a dialogue ends after this long without anyone speaking (0 = never)</td>
+</tr>
+<tr>
+<td><code>cooldown</code></td>
+<td>s</td>
+<td>30</td>
+<td>Afterwards the person is left alone this long by conversations that start by themselves</td>
+</tr>
+<tr>
+<td><code>responseTimeout</code></td>
+<td>s</td>
+<td>20</td>
+<td><code>respond: ros</code>: no answer in this time counts as declining</td>
+</tr>
+<tr>
+<td><code>approachTimeout</code>, <code>joinTimeout</code></td>
+<td>s</td>
+<td>60, 45</td>
+<td>Give up when they cannot get close enough</td>
+</tr>
+<tr>
+<td><code>turnGap</code></td>
+<td>s</td>
+<td>0.4</td>
+<td>Pause between one dialogue line ending and the next starting</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="events">Events</h2>
+<p><code>events[]</code> is the scenario's script. Each event fires once, either at a time (<code>"t": 12</code>) or when a condition becomes true (<code>"when": {...}</code>), and then does one action (<code>"do"</code>). The Script window has a form for adding events without writing JSON, and lists existing events with delete buttons.</p>
+<p><strong>Triggers.</strong> <code>robot</code> names the robot a condition is about (default: the first robot).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Time</td>
+<td><code>{ "t": 12, ... }</code> or <code>{ "when": { "time": 12 }, ... }</code></td>
+</tr>
+<tr>
+<td>Robot near a point</td>
+<td><code>{ "when": { "robot": "r1", "near": { "x": 0, "z": 0, "r": 2 } }, ... }</code></td>
+</tr>
+<tr>
+<td>Person close to a robot</td>
+<td><code>{ "when": { "robot": "r1", "humanWithin": 1.5 }, ... }</code></td>
+</tr>
+<tr>
+<td>Robot reached goals</td>
+<td><code>{ "when": { "robot": "r1", "reached": 1 }, ... }</code></td>
+</tr>
+<tr>
+<td>Robot waiting for an elevator</td>
+<td><code>{ "when": { "robot": "r1", "waitingLift": "landing" }, ... }</code> (<code>"landing"</code>: outside; <code>"car"</code>: inside, waiting to be sent; <code>true</code>: either)</td>
+</tr>
+<tr>
+<td>Robot waiting at a closed door</td>
+<td><code>{ "when": { "robot": "r1", "waitingDoor": "corridor_door" }, ... }</code> (a door's id, or <code>true</code>: any door). It fires once the robot is at the door, within 2 m of it</td>
+</tr>
+<tr>
+<td>Robot near a door</td>
+<td><code>{ "when": { "robot": "r1", "nearDoor": "corridor_door", "r": 3 }, ... }</code> (on the door's floor; <code>r</code> defaults to 2.5 m)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Add <code>"delay": 3</code> to run the action 3 s after the trigger (a person answering a moment after the robot asks). <code>near.r</code> defaults to 2 m, and <code>"reached": true</code> means 1.</p>
+<p><strong>Actions.</strong> <code>robot</code>, <code>group</code> and <code>human</code> name who the action is for.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Action (<code>do</code>)</th>
+<th>Fields</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note</code></td>
+<td><code>text</code></td>
+<td>Shows a note (and publishes it on <code>/sim/notes</code>)</td>
+</tr>
+<tr>
+<td><code>pause</code>, <code>end</code></td>
+<td></td>
+<td>Pause the simulation, or end the trial</td>
+</tr>
+<tr>
+<td><code>setGoal</code></td>
+<td><code>robot</code> or <code>group</code>, <code>goal</code> (a region, with <code>level</code> for another floor)</td>
+<td>Send a robot or a whole group somewhere. An <code>idle</code> robot switches to <code>goto</code>; seated or standing people get up and go.</td>
+</tr>
+<tr>
+<td><code>setSpeed</code></td>
+<td><code>robot</code> (a number: its top speed) or <code>group</code> (a number or [min, max]: each person's speed)</td>
+<td>Change speed: a group slowing down, a robot told to creep</td>
+</tr>
+<tr>
+<td><code>setTask</code></td>
+<td><code>robot</code> or <code>group</code>, <code>task</code> + task fields</td>
+<td>Switch behaviour, e.g. a waiting group starts to <code>flow</code></td>
+</tr>
+<tr>
+<td><code>spawn</code></td>
+<td><code>humans</code> (a group) or <code>robotSpec</code> (a robot)</td>
+<td>Bring in new people or a robot mid-run</td>
+</tr>
+<tr>
+<td><code>remove</code></td>
+<td><code>group</code> or <code>robot</code></td>
+<td>Take them out</td>
+</tr>
+<tr>
+<td><code>interact</code></td>
+<td><code>robot</code>, <code>human</code> (id or <code>nearest</code>) or <code>group</code>, <code>initiator</code>, <code>dialogue</code>, <code>respond</code>, <code>accept</code>, <code>decline</code>, ...</td>
+<td>Start a conversation (see <a href="conversations.html">Conversations and speech</a>)</td>
+</tr>
+<tr>
+<td><code>say</code></td>
+<td><code>robot</code>, <code>human</code> or <code>group</code> (its member nearest the robot), <code>text</code></td>
+<td>Say a line, spoken with text to speech</td>
+</tr>
+<tr>
+<td><code>door</code></td>
+<td><code>door</code> (its id), <code>open</code>: <code>true</code>, <code>false</code>, <code>"partial"</code>, a number from 0 (closed) to 1 (wide open), or <code>"toggle"</code> (default)</td>
+<td>Open, part-open or close a door</td>
+</tr>
+<tr>
+<td><code>holdDoor</code></td>
+<td><code>door</code>, <code>open</code> (<code>"full"</code>, <code>"partial"</code>, 0 to 1, <code>"release"</code>), <code>robot</code>, <code>human</code> or <code>group</code>, <code>release</code>, <code>timeout</code>, <code>say</code>, <code>thanks</code></td>
+<td>A person opens the door and holds it until the robot is through (see <a href="worlds.html#people-holding-doors">People holding doors</a>)</td>
+</tr>
+<tr>
+<td><code>lift</code></td>
+<td><code>lift</code> (its id; default the first elevator), <code>to</code> (a level; <code>"robot"</code>: the robot's floor; <code>"goal"</code>: the robot's goal's floor) and/or <code>open</code> (<code>true</code>, <code>false</code>, <code>"toggle"</code>); <code>robot</code> picks the robot for <code>"robot"</code> and <code>"goal"</code></td>
+<td>Call or send an elevator; open or close its doors. Calling a car to the floor it stands at opens its doors.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="examples">Examples</h3>
+<p>When the robot gets within 1.5 m of anyone, everyone in <code>talkers</code> turns into walkers and a note explains why:</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;setTask&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;talkers&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;task&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;wander&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;note&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The group breaks up as the robot approaches.&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>The robot asks for help at the elevator, and a moment later someone nearby calls it. Once the robot is in the car, it presses its goal's floor itself:</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;say&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Excuse me, could you call the elevator for me?&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;say&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Sure, here you go.&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;landing&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;to&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robot&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingLift&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;car&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lift&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;to&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;goal&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>Here the person's answer and the car arrive by script, whoever is nearby. For someone who really walks over to the buttons, give the robot <code>"autoLift": "ask"</code> instead (see <a href="robots.html#robots-and-elevators">Robots and elevators</a>).</p>
+<p>Three things happen at the INRIA corridor door:</p>
+<ol>
+<li>The robot drives up to the closed door and waits there.</li>
+<li>Someone from the <code>staff</code> group comes and holds it part open, too narrow for the robot.</li>
+<li>25 s after the robot started waiting, they open it wide, and the robot goes through:</li>
+</ol>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;events&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingDoor&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;holdDoor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;door&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;staff&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;partial&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingDoor&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;delay&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">25</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;holdDoor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;door&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;full&quot;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>Start the door closed (<code>"open": false</code> on the door). The second event finds the person already holding the door and changes how far they hold it open.</p>
+<h2 id="coordinates">Coordinates</h2>
+<p>The editor uses metres on the ground plane: <code>x</code> to the right and <code>z</code> toward the viewer in the default view. Yaw is in degrees, with 0 facing +z and 90 facing +x.</p>
+<p>On ROS 2, everything is converted to REP-103: <code>X = x</code>, <code>Y = -z</code>, <code>yaw_ROS = yaw - 90°</code>.</p>
+<figure><img loading="lazy" alt="Simulator and ROS 2 coordinates" src="img/frames.svg" /><figcaption>Left: the simulator's frame, seen from above. Right: the same in ROS 2. The bridge converts every message</figcaption></figure>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="worlds.html"><small>Previous</small>Worlds</a><a class="next" href="urdf-robots.html"><small>Next</small>URDF robots</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

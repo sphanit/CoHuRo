@@ -2,11 +2,11 @@
 
 Robots and people can stop and talk to each other: standing, or with the person staying seated. Either one can start. A person a robot asks can say yes or no. What anyone says appears in a speech bubble above them and plays through the computer's speakers. Conversations can be fully scripted (dialogues spoken with text to speech), fully driven from ROS (your dialogue system sends the text and audio), typed in the page, or any mix of these.
 
-![A robot and a visitor talking in the plaza](../ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg "Conversations: info robot in a plaza. The robot answers a visitor; its line is shown above it and spoken with text to speech")
+![A robot and a visitor talking in the plaza](../ros2_ws/src/cohuro_bridge/web/docs/img/talk.jpg "Conversations: info robot in a plaza. The robot answers a visitor; its line is shown above it and spoken with text to speech")
 
 ## How a conversation goes
 
-![Phases of a conversation](../ros2_ws/src/socnav_bridge/web/docs/img/conversation.svg "The phases of a conversation, and the events published on /interaction/state")
+![Phases of a conversation](../ros2_ws/src/cohuro_bridge/web/docs/img/conversation.svg "The phases of a conversation, and the events published on /interaction/state")
 
 | Phase (event) | What happens |
 |---|---|
@@ -110,7 +110,7 @@ python3 tools/tts/setup_piper.py --set small    # 1 voice of each kind, about 43
 python3 tools/tts/setup_piper.py --add en_GB-alba-medium:female   # one more voice from huggingface.co/rhasspy/piper-voices
 ```
 
-It installs Piper into its own virtual environment and downloads the voices into `~/.local/share/socnav_sim/piper` (or `$SOCNAV_PIPER_HOME`). Piper's Python packages (numpy 2, onnxruntime) never mix with the Python ROS uses. Then restart `serve.py` or the bridge: they say `Text to speech for scripted lines: piper (10 voices)`. Piper runs as a small helper process that keeps voices loaded, so a line takes a fraction of a second after the first one in each voice. Without the setup, `sudo apt install espeak-ng` gives a robotic but working voice.
+It installs Piper into its own virtual environment and downloads the voices into `~/.local/share/cohuro/piper` (or `$COHURO_PIPER_HOME`). Piper's Python packages (numpy 2, onnxruntime) never mix with the Python ROS uses. Then restart `serve.py` or the bridge: they say `Text to speech for scripted lines: piper (10 voices)`. Piper runs as a small helper process that keeps voices loaded, so a line takes a fraction of a second after the first one in each voice. Without the setup, `sudo apt install espeak-ng` gives a robotic but working voice.
 
 Every person sounds different. The voice follows their character: a woman's voice for women and girls, a man's for men and boys. Children speak higher and older people slower, and each person gets their own voice from the pool, with their own speed. Robots speak with the robot voices.
 

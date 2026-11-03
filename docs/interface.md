@@ -2,7 +2,7 @@
 
 The screen is one large 3D view with the tools floating over it: a menu bar, the play controls, windows for each editor, an inspector for what you select, and a camera switcher.
 
-![The interface: menu bar, play controls, the People window, the inspector and the camera switcher](../ros2_ws/src/socnav_bridge/web/docs/img/ui.jpg "Menu bar and play controls at the top, the People window open, the robot r1 in the inspector (bottom right) with its proxemics gauge, and the camera switcher (bottom left)")
+![The interface: menu bar, play controls, the People window, the inspector and the camera switcher](../ros2_ws/src/cohuro_bridge/web/docs/img/ui.jpg "Menu bar and play controls at the top, the People window open, the robot r1 in the inspector (bottom right) with its proxemics gauge, and the camera switcher (bottom left)")
 
 - **Menu bar** (top): `File`, then one menu per editor (`World`, `People`, `Robots`, `Script`, `Talk`, `Results`, `ROS 2`), then `View` and `Help`. Every menu is a dropdown. Once one is open, hovering another opens it, and <kbd>←</kbd> <kbd>→</kbd> move between them.
 - **Play controls** (top centre): scenario picker, restart, play/pause, single step, speed (0.25× to 8×), the speech sound button, simulation clock and status chips (`Running`, `Paused`, `Ended`, `ROS 2`).
@@ -40,7 +40,7 @@ Click a robot or a person in the view to select it. A yellow ring marks the sele
 
 In the orbit and top views, indoor walls are cut down to about 1.15 m so you can see into the rooms, but only while the camera is above the ceiling. Bring the camera down into a room (scroll in, or use the person or robot views) and the walls and glass reach the ceiling again.
 
-![The POV camera: what the robot sees in the Frontal approach scenario](../ros2_ws/src/socnav_bridge/web/docs/img/pov.jpg "POV camera: the robot's view in the Frontal approach scenario, a person walking towards it down a 3 m corridor")
+![The POV camera: what the robot sees in the Frontal approach scenario](../ros2_ws/src/cohuro_bridge/web/docs/img/pov.jpg "POV camera: the robot's view in the Frontal approach scenario, a person walking towards it down a 3 m corridor")
 
 ## View menu
 
@@ -48,13 +48,13 @@ The View menu holds the camera modes, overlays and render settings, from top to 
 
 - **Camera**: the four cameras above, and **Frame the whole world**.
 - **Floor** (worlds with [several floors](worlds.md#several-floors-stairs-and-elevators)): show all floors, or one floor and the floors below it, so you can look into a lower floor from above. <kbd>PageUp</kbd> / <kbd>PageDown</kbd> step through them. Clicks on the floor (placing people, robots, goals, obstacles) go to the floor shown.
-- **Doors and elevators…** (worlds that have them): opens a window listing every door, with a button to open or close it, and every elevator, with its state and buttons to call it to a floor and to open or close its doors. A click on a door in the view does the same.
+- **Doors and elevators…** (worlds that have them): opens a window listing every door with its state and buttons to close it, part-open it, open it wide, or have the nearest free person hold it open for the nearest robot (**Hold**; **Let go** ends it), and every elevator, with its state and buttons to call it to a floor and to open or close its doors. A click on a door in the view opens or closes it.
 - **Overlays**: personal space (a teal ellipse that turns orange or red when a robot intrudes), robot plans and goals, groups and queues, conversation links (a dashed line on the floor between a robot and the person it is talking with), spawn and goal regions of the group or robot being edited, robot trails, name labels, and sensor rays (what each robot's lidars and cameras see; off by default, see [Sensors](sensors.md#seeing-what-they-measure)).
 - **Camera images (colour and depth)**: a window with what a robot's cameras publish (see [Camera images](sensors.md#camera-images)).
 - **Render quality**: Low turns off ambient occlusion and bloom (use it on laptops and phones). Medium is the default. High adds 4K shadows and more ambient occlusion samples. Under the choices, the menu shows the frame rate and the GPU the browser draws with (see [Rendering speed](rendering.md)).
 - **Inspector panel** shows or hides the inspector. **Hide or restore windows** does the same as <kbd>E</kbd>.
 
-![The overlays in the Top camera](../ros2_ws/src/socnav_bridge/web/docs/img/overlays.jpg "Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal")
+![The overlays in the Top camera](../ros2_ws/src/cohuro_bridge/web/docs/img/overlays.jpg "Top camera with overlays: each person's personal space (teal), a conversation circle (orange ring), the selected robot (yellow ring) and its planned path (dashed cyan) to its goal")
 
 ## Keyboard shortcuts
 

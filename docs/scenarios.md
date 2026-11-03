@@ -33,9 +33,9 @@ The last three in the table (marked 📄) are JSON files in `web/scenarios/`, go
 | `inria_c104` 📄 | INRIA: C104 floor and ground floor | Two floors with stairs, an elevator and doors, 54 people (38 seated). A wheeled robot that cannot press the elevator buttons asks people passing by to call the car and send it down; a humanoid climbs the stairs. See [the INRIA world](worlds.md#the-inria-world). |
 
 <p align="center">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="office: people at their desks and a robot doing its rounds" width="32%">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="station: travellers, families and people waiting on benches" width="32%">
-<img src="../ros2_ws/src/socnav_bridge/web/docs/img/warehouse.jpg" alt="warehouse: robots sharing aisles with workers" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/office.jpg" alt="office: people at their desks and a robot doing its rounds" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/station.jpg" alt="station: travellers, families and people waiting on benches" width="32%">
+<img src="../ros2_ws/src/cohuro_bridge/web/docs/img/warehouse.jpg" alt="warehouse: robots sharing aisles with workers" width="32%">
 </p>
 
 ## Scenario settings

@@ -55,7 +55,7 @@ Common problems, by topic. If yours isn't here, the browser's console (F12) and 
 | The page stays on "Not connected" | Check that the bridge is running and that the URL in the ROS 2 window matches its `ws_port`. |
 | `Address already in use` | Another process holds the port. Pass `http_port:=8081 ws_port:=9096`. |
 | The robot ignores Nav2 | Its planner must be **External (ROS 2 cmd_vel)**. `ros2 topic echo /cmd_vel` shows whether Nav2 publishes. |
-| The map is not shown in RViz | The Map display's durability must be *Transient Local* (set in `rviz/socnav.rviz`). |
+| The map is not shown in RViz | The Map display's durability must be *Transient Local* (set in `rviz/cohuro.rviz`). |
 | Nav2 fails to start on Jazzy or newer | Check the planner plugin name in your parameters (`nav2_navfn_planner::NavfnPlanner`). `nav2.launch.py` rewrites it for the bundled file. |
 | `/humans/<id>/...` topics missing | Ids are converted to ROS names (`walkers-3` → `walkers_3`). The bridge has them only while that person is in the scenario, and not with `human_topics:=false`. |
 

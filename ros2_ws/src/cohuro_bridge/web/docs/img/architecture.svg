@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-labelledby="t d">
+  <title id="t">CoHuRo architecture</title>
+  <desc id="d">The simulator runs in a browser page. It talks JSON over a WebSocket to the cohuro_bridge ROS 2 node, which publishes and subscribes to ROS 2 topics used by Nav2, RViz and your own nodes. Without ROS, serve.py serves the page.</desc>
+  <defs>
+    <style>
+      .h { font: 600 19px 'Barlow Condensed','Arial Narrow','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing: .04em; fill: #e7eaed; }
+      .t { font: 500 14px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .c { font: 500 12.5px 'JetBrains Mono',Menlo,Consolas,monospace; }
+      .chip { fill: #1a2026; stroke: #29313a; }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c97a2"/></marker>
+  </defs>
+  <rect x="1" y="1" width="958" height="438" rx="18" fill="#0d1013" stroke="#29313a"/>
+
+  <!-- browser page -->
+  <rect x="24" y="24" width="336" height="392" rx="14" fill="#12161a" stroke="#35d6ff" stroke-opacity=".55"/>
+  <circle cx="46" cy="50" r="6" fill="#35d6ff"/>
+  <text x="60" y="56" class="h">BROWSER PAGE</text>
+  <text x="44" y="78" class="m">index.html + js/ (no build step, works offline)</text>
+  <g transform="translate(40 94)">
+    <rect width="304" height="52" rx="9" class="chip"/><rect width="5" height="52" rx="2" fill="#35d6ff"/>
+    <text x="16" y="21" class="c" fill="#35d6ff">sim.js</text><text x="16" y="40" class="m">people, robots, A*, planners, metrics</text>
+  </g>
+  <g transform="translate(40 154)">
+    <rect width="304" height="52" rx="9" class="chip"/><rect width="5" height="52" rx="2" fill="#b37dff"/>
+    <text x="16" y="21" class="c" fill="#b37dff">interact.js · speech.js · voice.js</text><text x="16" y="40" class="m">conversations, speech in and out, speakers</text>
+  </g>
+  <g transform="translate(40 214)">
+    <rect width="304" height="52" rx="9" class="chip"/><rect width="5" height="52" rx="2" fill="#3ad1c4"/>
+    <text x="16" y="21" class="c" fill="#3ad1c4">render.js · props.js · materials.js</text><text x="16" y="40" class="m">three.js 3D view, characters, overlays</text>
+  </g>
+  <g transform="translate(40 274)">
+    <rect width="304" height="52" rx="9" class="chip"/><rect width="5" height="52" rx="2" fill="#ffb02e"/>
+    <text x="16" y="21" class="c" fill="#ffb02e">main.js</text><text x="16" y="40" class="m">menus, editor windows, results, files</text>
+  </g>
+  <g transform="translate(40 334)">
+    <rect width="304" height="52" rx="9" class="chip"/><rect width="5" height="52" rx="2" fill="#3ee07a"/>
+    <text x="16" y="21" class="c" fill="#3ee07a">ros.js</text><text x="16" y="40" class="m">bridge protocol (JSON over WebSocket)</text>
+  </g>
+
+  <!-- bridge -->
+  <rect x="420" y="98" width="218" height="244" rx="14" fill="#12161a" stroke="#3ee07a" stroke-opacity=".6"/>
+  <circle cx="442" cy="124" r="6" fill="#3ee07a"/>
+  <text x="456" y="130" class="h">BRIDGE NODE</text>
+  <text x="440" y="152" class="m"><tspan class="c" fill="#3ee07a">cohuro_bridge</tspan> (Python)</text>
+  <g transform="translate(436 166)"><rect width="186" height="44" rx="8" class="chip"/><text x="12" y="19" class="t">WebSocket <tspan class="c" fill="#3ee07a">:9095</tspan></text><text x="12" y="36" class="m">talks to the page</text></g>
+  <g transform="translate(436 218)"><rect width="186" height="44" rx="8" class="chip"/><text x="12" y="19" class="t">HTTP <tspan class="c" fill="#3ee07a">:8080</tspan></text><text x="12" y="36" class="m">page, meshes, /tts</text></g>
+  <g transform="translate(436 270)"><rect width="186" height="44" rx="8" class="chip"/><text x="12" y="19" class="t"><tspan class="c" fill="#b37dff">tts.py</tspan> text to speech</text><text x="12" y="36" class="m">Piper, espeak-ng, ...</text></g>
+
+  <!-- ROS 2 -->
+  <rect x="700" y="24" width="236" height="392" rx="14" fill="#12161a" stroke="#8c97a2" stroke-opacity=".5"/>
+  <circle cx="722" cy="50" r="6" fill="#e7eaed"/>
+  <text x="736" y="56" class="h">ROS 2</text>
+  <text x="720" y="78" class="m">Humble · Jazzy</text>
+  <g transform="translate(716 94)"><rect width="204" height="52" rx="9" class="chip"/><text x="14" y="22" class="t">Nav2</text><text x="14" y="40" class="m">planner, DWB controller, BT</text></g>
+  <g transform="translate(716 154)"><rect width="204" height="52" rx="9" class="chip"/><text x="14" y="22" class="t">goal_sender</text><text x="14" y="40" class="m">sends scenario goals to Nav2</text></g>
+  <g transform="translate(716 214)"><rect width="204" height="52" rx="9" class="chip"/><text x="14" y="22" class="t">Your nodes</text><text x="14" y="40" class="m">policies, dialogue systems</text></g>
+  <g transform="translate(716 274)"><rect width="204" height="52" rx="9" class="chip"/><text x="14" y="22" class="t">RViz · rosbag</text><text x="14" y="40" class="m">see and record everything</text></g>
+  <g transform="translate(716 334)"><rect width="204" height="52" rx="9" class="chip"/><text x="14" y="22" class="t">reactive_controller</text><text x="14" y="40" class="m">example controller to copy</text></g>
+
+  <!-- links -->
+  <path d="M364 196H414" stroke="#8c97a2" stroke-width="2" fill="none" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="389" y="186" class="m" text-anchor="middle">JSON</text>
+  <path d="M642 196H694" stroke="#8c97a2" stroke-width="2" fill="none" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="668" y="186" class="m" text-anchor="middle">topics</text>
+
+  <text x="529" y="372" class="m" text-anchor="middle">out: /clock /tf /map odom scan</text>
+  <text x="529" y="390" class="m" text-anchor="middle">/humans/* /sim/* audio</text>
+  <text x="529" y="408" class="m" text-anchor="middle">in: cmd_vel goal_pose plan /interaction/*</text>
+  <text x="529" y="72" class="m" text-anchor="middle">Without ROS: <tspan class="c" fill="#ffb02e">python3 serve.py</tspan></text>
+  <text x="529" y="88" class="m" text-anchor="middle">serves the same page</text>
+</svg>

@@ -28,7 +28,7 @@ Lidars and cameras render the same scene, so the same measures apply to them: a 
 
 View → Render quality shows the frame rate and the GPU. If it says *no GPU (software)*, the browser has hardware acceleration off or blocked: turn on *Use graphics acceleration when available* in its settings, then check `chrome://gpu`. Laptops with two GPUs (Intel or AMD, plus NVIDIA):
 
-- **Linux, NVIDIA in on-demand mode**: the browser draws on the integrated GPU. Start it on the NVIDIA GPU with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia google-chrome http://localhost:8080` (or `prime-run google-chrome …` where that exists). Close every other Chrome window first, or add `--user-data-dir=/tmp/socnav-chrome`, because a new window otherwise joins the running browser on the old GPU.
+- **Linux, NVIDIA in on-demand mode**: the browser draws on the integrated GPU. Start it on the NVIDIA GPU with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia google-chrome http://localhost:8080` (or `prime-run google-chrome …` where that exists). Close every other Chrome window first, or add `--user-data-dir=/tmp/cohuro-chrome`, because a new window otherwise joins the running browser on the old GPU.
 - **Linux, NVIDIA in performance mode** (`prime-select query` says `nvidia`): everything already draws on the NVIDIA GPU.
 - **Windows**: Settings → System → Display → Graphics, set the browser to *High performance*.
 

@@ -284,7 +284,7 @@ def main(src, lib, dst):
     up[:3, 3], down[:3, 3] = lift, -lift
     inv = np.stack([np.linalg.inv(Wn[i]) @ up @ S[k] @ down for k, i in enumerate(joints)]).transpose(0, 2, 1).reshape(-1, 16)
     write(j, binary, skin['inverseBindMatrices'], inv)
-    j['asset']['generator'] = 'socnav_sim fit_skeleton.py'
+    j['asset']['generator'] = 'cohuro fit_skeleton.py'
     save(dst, j, binary)
     hips = Wn[by['pelvis']][:3, 3]
     print(f'{dst}: pelvis at {hips[1]:.3f} m, top {max(p[:, 1].max() for _, p, _, _ in baked) + lift[1]:.3f} m')

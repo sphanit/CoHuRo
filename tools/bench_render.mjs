@@ -18,7 +18,7 @@ import { join, extname, normalize, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'socnav_bridge', 'web');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), FRAMES = +(process.env.FRAMES || 120), QUALITY = process.env.QUALITY || 'medium';
 const GPU = process.env.GPU || 'default';
 const keys = process.argv.slice(2).length ? process.argv.slice(2) : ['inria_c104', 'office', 'station'];
@@ -36,7 +36,7 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 
 // ---- headless Chrome on the chosen GPU
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
-const prof = await mkdtemp(join(tmpdir(), 'socnav-bench-'));
+const prof = await mkdtemp(join(tmpdir(), 'cohuro-bench-'));
 const env = { ...process.env };
 // NVIDIA PRIME render offload: the same variables `prime-run` sets
 if (GPU === 'nvidia') Object.assign(env, { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __VK_LAYER_NV_optimus: 'NVIDIA_only' });
@@ -66,15 +66,15 @@ let failed = 0;
 try {
   await cmd('Runtime.enable');
   await cmd('Page.navigate', { url });
-  for (let i = 0; i < 240; i++) { if (await js(`!!window.__sns && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
-  if (!(await js(`!!window.__sns`))) throw new Error('page did not finish loading');
-  const gpu = await js(`(() => { const gl = window.__sns.R.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()`);
+  for (let i = 0; i < 240; i++) { if (await js(`!!window.__cohuro && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
+  if (!(await js(`!!window.__cohuro`))) throw new Error('page did not finish loading');
+  const gpu = await js(`(() => { const gl = window.__cohuro.R.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()`);
   console.log(`GPU: ${gpu}\nViewport ${W} x ${H}, quality ${QUALITY}, ${FRAMES} frames per scenario\n`);
-  await js(`window.__sns.R.setQuality(${JSON.stringify(QUALITY)}); true`);
+  await js(`window.__cohuro.R.setQuality(${JSON.stringify(QUALITY)}); true`);
   // In-page probe: n frames, each posed (people one 60 Hz frame further) and drawn, then a 1-pixel read so the time
   // includes the GPU's work. Returns medians (ms) and the draw calls and triangles of one frame.
   await js(`window.__bench = (n) => {
-    const { R, sim } = window.__sns, gl = R.renderer.getContext(), px = new Uint8Array(4), info = R.renderer.info;
+    const { R, sim } = window.__cohuro, gl = R.renderer.getContext(), px = new Uint8Array(4), info = R.renderer.info;
     const up = [], dr = [], tot = []; let calls = 0, tris = 0;
     info.autoReset = false;
     for (let i = 0; i < n; i++) {
@@ -93,7 +93,7 @@ try {
   const fps = () => js(`new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(f); })`);
   console.log('scenario        people  update ms  draw ms  frame ms  max fps  page fps  draw calls  triangles');
   for (const key of keys) {
-    await js(`window.__sns.loadPreset(${JSON.stringify(key)})`);
+    await js(`window.__cohuro.loadPreset(${JSON.stringify(key)})`);
     await sleep(1500);
     await js(`(() => { const b = document.querySelector('#status'); if (b.textContent !== 'Running') document.querySelector('#playBtn').click(); })()`);
     await sleep(4000);

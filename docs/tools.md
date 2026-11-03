@@ -1,6 +1,6 @@
 # Tools reference
 
-Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the repository's root folder, except the ROS nodes, which run with `ros2 run socnav_bridge <name>` after `colcon build` and `source install/setup.bash`.
+Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the repository's root folder, except the ROS nodes, which run with `ros2 run cohuro_bridge <name>` after `colcon build` and `source install/setup.bash`.
 
 | Tool | What it does |
 |---|---|
@@ -12,15 +12,15 @@ Every program that comes with the simulator: what it is for, how to run it and i
 | [`reactive_controller`](#reactive_controller-node) | ROS node: an example controller to copy from |
 | [`tools/ros/talk_test.py`](#toolsrostalk_testpy) | Tests the conversation topics: a visitor and a robot talk with text and spoken audio, driven from ROS |
 | [`tools/tts/setup_piper.py`](#toolsttssetup_piperpy) | Installs Piper text to speech and its voices |
-| [`socnav_bridge/tts.py`](#socnav_bridgettspy) | Text to speech from the command line, and an engine check |
-| [`socnav_bridge/piper_worker.py`](#socnav_bridgepiper_workerpy) | Piper helper process (started for you) |
+| [`cohuro_bridge/tts.py`](#cohuro_bridgettspy) | Text to speech from the command line, and an engine check |
+| [`cohuro_bridge/piper_worker.py`](#cohuro_bridgepiper_workerpy) | Piper helper process (started for you) |
 | [`tools/people/build_people.sh`](#toolspeoplebuild_peoplesh) | Rebuilds the characters and their clips |
 | [`tools/people/blender_people.py`](#toolspeopleblender_peoplepy) | Generates the characters in Blender (run by `build_people.sh`) |
 | [`tools/people/fit_skeleton.py`](#toolspeoplefit_skeletonpy) | Moves a character onto the animation skeleton |
 | [`tools/people/trim_ual.py`](#toolspeopletrim_ualpy) | Cuts the skeleton and clips out of the animation library |
 | [`tools/people/make_clips.py`](#toolspeoplemake_clipspy) | Builds the project's own standing, talking, jogging and running clips |
 | [`tools/check_sim.mjs`](extending.md#checking-scenarios) | Checks every scenario headless for jumps, people in walls, stuck robots and unreached goals |
-| [`tools/check_animation.mjs`](extending.md#checking-animations) | Checks people's heads and bones in every scenario |
+| [`tools/check_animation.mjs`](extending.md#checking-animations) | Checks people's heads, bones and animation clips in every scenario, also after a restart |
 | [`tools/bench_render.mjs`](#toolsbench_rendermjs) | Measures frame times, draw calls and the GPU used |
 | [`tools/build_docs.py`](#toolsbuild_docspy) | Builds the in-app documentation from the pages in `docs/` |
 | [`tools/docs_screenshots.mjs`](#toolsdocs_screenshotsmjs) | Retakes the screenshots used in this guide and the README |
@@ -41,7 +41,7 @@ It needs Python 3.7 or newer and nothing else. It listens only on this computer 
 ### `sim.launch.py`
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py [argument:=value ...]
+ros2 launch cohuro_bridge sim.launch.py [argument:=value ...]
 ```
 
 Starts the bridge, RViz and, after 2 s, the simulator page in the default browser. Optionally it also starts the example controller.
@@ -54,7 +54,7 @@ Starts the bridge, RViz and, after 2 s, the simulator page in the default browse
 | `root_robot` | `auto` | Robot on root topics and frames (`auto` = the first robot) |
 | `cmd_vel_stamped` | `false` | Expect `geometry_msgs/TwistStamped` on `cmd_vel` |
 | `web_root` | (installed page) | Serve the page from another folder, e.g. the source tree while editing |
-| `rviz` | `true` | Start RViz with `rviz/socnav.rviz` |
+| `rviz` | `true` | Start RViz with `rviz/cohuro.rviz` |
 | `open_browser` | `true` | Open the page with `xdg-open` |
 | `controller` | `none` | `reactive` starts `reactive_controller` for the root robot |
 | `tts_engine` | `auto` | Text to speech for scripted lines: `auto`, `piper`, `espeak-ng`, `espeak`, `pico2wave`, `festival` or `none` |
@@ -65,7 +65,7 @@ Starts the bridge, RViz and, after 2 s, the simulator page in the default browse
 ### `nav2.launch.py`
 
 ```bash
-ros2 launch socnav_bridge nav2.launch.py [argument:=value ...]
+ros2 launch cohuro_bridge nav2.launch.py [argument:=value ...]
 ```
 
 Everything `sim.launch.py` starts, plus Nav2's controller, planner, behavior server, BT navigator and lifecycle manager (all with sim time), and `goal_sender`.
@@ -80,7 +80,7 @@ Everything `sim.launch.py` starts, plus Nav2's controller, planner, behavior ser
 ### `bridge` node
 
 ```bash
-ros2 run socnav_bridge bridge --ros-args -p ws_port:=9095 -p http_port:=8080
+ros2 run cohuro_bridge bridge --ros-args -p ws_port:=9095 -p http_port:=8080
 ```
 
 Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in [ROS 2](ros2.md) and [Speech and conversation topics](conversations.md#speech-and-conversation-topics). `sim.launch.py` starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.
@@ -104,7 +104,7 @@ Connects the page to ROS 2. It serves the page over HTTP, talks to it over a Web
 ### `goal_sender` node
 
 ```bash
-ros2 run socnav_bridge goal_sender --ros-args -p use_sim_time:=true
+ros2 run cohuro_bridge goal_sender --ros-args -p use_sim_time:=true
 ```
 
 Forwards the scenario goal to Nav2. It reads `sim_goal`, which the bridge publishes at every trial start and goal change, and sends it to Nav2 as a `NavigateToPose` action. Before each goal it clears both costmaps. When a new trial starts it cancels the previous trial's goal, and it retries goals Nav2 rejects while it is still starting up. `nav2.launch.py` starts it for you. See [Switching worlds or scenarios while connected](ros2.md#switching-worlds-or-scenarios-while-connected).
@@ -118,8 +118,8 @@ Forwards the scenario goal to Nav2. It reads `sim_goal`, which the bridge publis
 ### `reactive_controller` node
 
 ```bash
-ros2 run socnav_bridge reactive_controller --ros-args -p use_sim_time:=true
-ros2 run socnav_bridge reactive_controller --ros-args -r __ns:=/r2 -p use_sim_time:=true   # for robot r2
+ros2 run cohuro_bridge reactive_controller --ros-args -p use_sim_time:=true
+ros2 run cohuro_bridge reactive_controller --ros-args -r __ns:=/r2 -p use_sim_time:=true   # for robot r2
 ```
 
 A deliberately simple controller that drives a robot without Nav2, meant as a template for your own policy (replace `command()`). It reads `odom`, `scan`, `sim_goal` and `goal_pose`, and publishes `cmd_vel`. It steers toward the goal, is pushed away from lidar returns closer than `clearance`, and slows down when something is in front. The robot must use the `external` planner. `sim.launch.py controller:=reactive` starts it for the root robot.
@@ -132,7 +132,7 @@ A deliberately simple controller that drives a robot without Nav2, meant as a te
 ### `tools/ros/talk_test.py`
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py scenario:=talk_ros     # first, in another terminal
+ros2 launch cohuro_bridge sim.launch.py scenario:=talk_ros     # first, in another terminal
 python3 tools/ros/talk_test.py                                  # visitors-6 calls r1 over
 python3 tools/ros/talk_test.py --robot-asks                     # r1 asks, and visitors-6 accepts over ROS
 python3 tools/ros/talk_test.py --no-audio                       # text only
@@ -147,7 +147,7 @@ Tests the ROS 2 conversation topics end to end, in the `talk_ros` scenario:
 
 It exits with 0 when every line was confirmed and the conversation ended, and with 1 and the reason otherwise: no bridge, an `error` event, or a timeout.
 
-The speech comes from the simulator's own text to speech ([`tts.py`](#socnav_bridgettspy): Piper after `setup_piper.py`, else espeak-ng and the others), with a robot voice for the robot and a woman's or man's voice for the visitor. Without any engine it says so and sends text only.
+The speech comes from the simulator's own text to speech ([`tts.py`](#cohuro_bridgettspy): Piper after `setup_piper.py`, else espeak-ng and the others), with a robot voice for the robot and a woman's or man's voice for the visitor. Without any engine it says so and sends text only.
 
 > [!IMPORTANT]
 > Run it with ROS sourced (`source /opt/ros/$ROS_DISTRO/setup.bash`) and the same `ROS_DOMAIN_ID` as the bridge. To hear the audio, click once on the page first: browsers only play sound after a click.
@@ -180,18 +180,18 @@ python3 tools/tts/setup_piper.py --home /data/piper               # install some
 |---|---|
 | `--set standard\|small` | Which voice set to download (default `standard`) |
 | `--add VOICE:ROLE` | An extra voice from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices); ROLE is `female`, `male` or `robot`. Can be given more than once. |
-| `--home DIR` | Where to install. Default `$SOCNAV_PIPER_HOME`, else `~/.local/share/socnav_sim/piper`. Set `SOCNAV_PIPER_HOME` for the bridge and `serve.py` too if you change it. |
+| `--home DIR` | Where to install. Default `$COHURO_PIPER_HOME`, else `~/.local/share/cohuro/piper`. Set `COHURO_PIPER_HOME` for the bridge and `serve.py` too if you change it. |
 
 Piper gets its own virtual environment (`venv/`), so its packages never mix with the Python ROS uses. Voices go to `voices/`, and `voices.json` records which are female, male and robot. Each download is checked for size and checksum, and the script ends by running `tts.py --check`. Running it again only fetches what is missing.
 
-### `socnav_bridge/tts.py`
+### `cohuro_bridge/tts.py`
 
 The text-to-speech module the bridge and `serve.py` share. It also runs on its own, to test an engine:
 
 ```bash
-python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py --check                 # one line per kind of voice
-python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py --engine piper --check  # check one engine
-python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py "Hello there" > hello.wav
+python3 ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py --check                 # one line per kind of voice
+python3 ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py --engine piper --check  # check one engine
+python3 ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py "Hello there" > hello.wav
 ```
 
 | Option | Meaning |
@@ -200,7 +200,7 @@ python3 ros2_ws/src/socnav_bridge/socnav_bridge/tts.py "Hello there" > hello.wav
 | `--engine NAME` | `auto` (default), `piper`, `espeak-ng`, `espeak`, `pico2wave` or `festival` |
 | `--check` | Speak a test line as a robot, a woman, a man, a child and an older man, and print the engine, voice and length of each. The exit status is 1 if any fails. |
 
-### `socnav_bridge/piper_worker.py`
+### `cohuro_bridge/piper_worker.py`
 
 Runs inside Piper's own virtual environment and keeps up to 16 voices loaded, so lines after the first are quick. `tts.py` starts it on first use (the bridge and `serve.py` start it at launch) and talks to it in JSON lines. You never run it yourself.
 
@@ -259,7 +259,7 @@ Copies the skeleton and the named clips out of the Universal Animation Library i
 ### `tools/people/make_clips.py`
 
 ```bash
-python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/socnav_bridge/web/assets/anim/stand_run.glb
+python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/cohuro_bridge/web/assets/anim/stand_run.glb
 ```
 
 Builds the project's own standing, talking, jogging and running clips on the library's skeleton. These are keyed like an animator would, not captured: the feet follow paths on the floor and are reached by inverse kinematics, the hips, spine, head and arms are keyed as angles, and every clip loops exactly. The numbers (stride, lean, arm swing and so on) are at the bottom of the file.
@@ -299,7 +299,7 @@ The pages are written to read well on GitHub too. The script turns its conventio
 | `![alt](path "caption")` on its own line | A picture with its caption; on the home page the first one is the banner |
 | `<p align="center">` with several `<img>` | A gallery, captioned with the alt texts |
 | `<kbd>Space</kbd>` | A key cap |
-| Image paths `../ros2_ws/src/socnav_bridge/web/docs/img/...` | Made relative to the page |
+| Image paths `../ros2_ws/src/cohuro_bridge/web/docs/img/...` | Made relative to the page |
 | `page.md`, `page.md#section`, `README.md` | `page.html`, `page.html#section`, `index.html` |
 
 ### `tools/docs_screenshots.mjs`

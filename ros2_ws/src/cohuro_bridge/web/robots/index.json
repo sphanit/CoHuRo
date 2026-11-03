@@ -1,0 +1,15 @@
+[
+  {
+    "name": "turtlebot3_burger",
+    "label": "TurtleBot3 Burger",
+    "urdf": "robots/turtlebot3_burger/turtlebot3_burger.urdf",
+    "packages": { "turtlebot3_description": "robots/turtlebot3_burger" },
+    "max_speed": 0.22
+  },
+  {
+    "name": "cohuro_diffbot",
+    "label": "Diffbot (URDF primitives)",
+    "urdf": "robots/cohuro_diffbot/cohuro_diffbot.urdf",
+    "max_speed": 0.9
+  }
+]

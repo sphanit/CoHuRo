@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>URDF robots · CoHuRo docs</title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 20px var(--font-head); letter-spacing: .03em; color: var(--fg); text-decoration: none; }
+nav.side .brand img { width: 26px; height: 26px; display: block; }
+nav.side .brand .hu { color: #ffb547; } nav.side .brand .ro { color: var(--cyan); }  /* the logo's colours: person amber, robot cyan */
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><img src="../assets/logo.svg" alt=""><span>Co<span class="hu">Hu</span><span class="ro">Ro</span></span><small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html" class="on">URDF robots</a>
+<div class="subs"><a href="#importing-in-the-browser">Importing in the browser</a><a href="#what-is-supported">What is supported</a><a href="#adding-a-robot-to-the-library-permanently">Adding a robot to the library permanently</a><a href="#from-ros-robot_description">From ROS: /robot_description</a></div>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="4">Part 4 · Robots and ROS 2</p>
+<h1 id="urdf-robots">URDF robots</h1>
+<p>Any robot described in URDF can be imported and driven like the built-in bodies. Its meshes are drawn, its drive wheels turn with the robot's motion, and its footprint radius is computed from the model.</p>
+<h2 id="importing-in-the-browser">Importing in the browser</h2>
+<p><code>File → Import URDF robot (folder)…</code>, or the same item in the <code>Robots</code> menu:</p>
+<ol>
+<li>Pick the robot's description package folder, for example <code>turtlebot3_description</code>, or any folder that contains the <code>.urdf</code> and its meshes.</li>
+<li>The simulator reads the URDF and resolves every <code>package://pkg/path/to/mesh.stl</code> and relative path by matching the end of the path against the files you picked.</li>
+<li>The robot appears under <strong>Robot bodies</strong> with its type key, for example <code>urdf:turtlebot3_waffle</code>, plus its footprint radius, height, number of drive wheels and root link.</li>
+<li>Click <code>Add to scenario</code>, then click the floor where it should start.</li>
+</ol>
+<p>If a folder has several descriptions, the one with the most links is used and a note says which. To import a different one, use <code>Import files…</code> and pick that single <code>.urdf</code> with its meshes.</p>
+<p>Imported robots are kept in this browser's storage (IndexedDB) and are still there after a reload. <code>Forget</code> removes one.</p>
+<h2 id="what-is-supported">What is supported</h2>
+<ul>
+<li><strong>URDF</strong>: links, joints (fixed, continuous, revolute, prismatic), visual geometry (box, cylinder, sphere, mesh with scale), materials with colours and textures.</li>
+<li><strong>Meshes</strong>: STL, COLLADA (<code>.dae</code>, including textures), OBJ, glTF/GLB. Meshes that come without normals, or with zero-length ones, get normals computed when they load (without this, such a mesh shows a large black square around the robot). The same applies to imported world meshes.</li>
+<li>
+<p><strong>xacro</strong>, simple subset only: <code>&lt;xacro:arg default&gt;</code>, <code>&lt;xacro:property value&gt;</code>, <code>$(arg name)</code>, <code>${name}</code> and arithmetic with <code>pi</code>. Macros, includes and conditionals are not expanded. Expand those first:</p>
+<div class="hl"><pre><span></span><code>xacro<span class="w"> </span>my_robot.urdf.xacro<span class="w"> </span>&gt;<span class="w"> </span>my_robot.urdf
+</code></pre></div>
+
+</li>
+<li>
+<p><strong>Drive wheels</strong> are detected automatically: <code>continuous</code> joints, or <code>revolute</code> joints with "wheel" in the name, whose axis is the robot's left–right axis. Their radius comes from the wheel link's size, and they spin according to the robot's linear and angular speed.</p>
+</li>
+<li><strong>Sensors</strong>: lidars and cameras are found from Gazebo sensor blocks, or from link and mesh names, with their mounts. See <a href="sensors.html#sensors-found-in-a-urdf">Sensors found in a URDF</a>.</li>
+<li><strong>Ground placement</strong>: the model is lifted so its lowest point touches the floor. Its root link (usually <code>base_footprint</code> or <code>base_link</code>) becomes the robot's base frame, including on ROS (<code>odom → base_footprint</code>).</li>
+</ul>
+<div class="callout note">
+<p class="callout-title">Note</p>
+<p>The simulation itself is kinematic: the URDF's joints, inertia and collision geometry don't affect motion. The footprint used for collisions and metrics is a circle around the root link that encloses the model in the ground plane. To override it, set <code>"radius"</code> on the robot in the scenario JSON.</p>
+</div>
+<h2 id="adding-a-robot-to-the-library-permanently">Adding a robot to the library permanently</h2>
+<p>For robots that should always be available, including to colleagues using your copy:</p>
+<ol>
+<li>Copy the description into <code>web/robots/&lt;name&gt;/</code>, for example <code>web/robots/my_bot/my_bot.urdf</code> and <code>web/robots/my_bot/meshes/...</code>.</li>
+<li>Add an entry to <code>web/robots/index.json</code>:</li>
+</ol>
+<div class="hl"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;my_bot&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;My Bot&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;urdf&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robots/my_bot/my_bot.urdf&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;packages&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;my_bot_description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robots/my_bot&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">&quot;max_speed&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.6</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;radius&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.3</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>The type key becomes <code>urdf:&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>Name shown in menus</td>
+</tr>
+<tr>
+<td><code>urdf</code></td>
+<td>Path to the URDF, relative to the page</td>
+</tr>
+<tr>
+<td><code>packages</code></td>
+<td>Maps each <code>package://</code> name used in the URDF to a folder relative to the page</td>
+</tr>
+<tr>
+<td><code>max_speed</code></td>
+<td>Default max speed for new robots of this body (m/s)</td>
+</tr>
+<tr>
+<td><code>radius</code></td>
+<td>Optional footprint override. If set, the model isn't loaded until a scenario uses it, which makes start-up faster.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The bundled examples are <code>turtlebot3_burger</code> (STL meshes, Apache-2.0, from ROBOTIS) and <code>cohuro_diffbot</code>, a robot made only of URDF primitives that is a good template to copy.</p>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>When you run through the ROS 2 bridge, <code>web/</code> is installed into the package's share folder. Rebuild with <code>colcon build</code> after adding files, or build with <code>--symlink-install</code> so edits show up immediately.</p>
+</div>
+<h2 id="from-ros-robot_description">From ROS: <code>/robot_description</code></h2>
+<p>When the page is connected to the ROS 2 bridge, any URDF published on <code>/robot_description</code> is sent to the page and registered as a body named <code>ros_&lt;robot name&gt;</code>. This is the topic <code>robot_state_publisher</code> publishes on.</p>
+<p>The bridge serves <code>package://</code> meshes from your ROS installation at <code>/pkg/&lt;package&gt;/...</code>, and <code>file://</code> meshes at <code>/file/...</code> (mesh and texture files only). So a robot from any installed description package works without copying files:</p>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>sim.launch.py
+ros2<span class="w"> </span>run<span class="w"> </span>robot_state_publisher<span class="w"> </span>robot_state_publisher<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>robot_description:<span class="o">=</span><span class="s2">&quot;</span><span class="k">$(</span>xacro<span class="w"> </span><span class="k">$(</span>ros2<span class="w"> </span>pkg<span class="w"> </span>prefix<span class="w"> </span>turtlebot3_description<span class="k">)</span>/share/turtlebot3_description/urdf/turtlebot3_waffle.urdf<span class="k">)</span><span class="s2">&quot;</span>
+</code></pre></div>
+
+<p>Then use <code>Robots → Add to scenario</code> on the new body. The bridge publishes <code>joint_states</code> for the wheel joints, so <code>robot_state_publisher</code> produces the robot's full TF tree and RViz shows the model.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="scenario-files.html"><small>Previous</small>Scenario files</a><a class="next" href="ros2.html"><small>Next</small>ROS 2</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

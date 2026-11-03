@@ -1,6 +1,6 @@
 # Third-party notices
 
-SocNav Sim includes the following third-party software and assets. Everything else in this repository is the
+CoHuRo includes the following third-party software and assets. Everything else in this repository is the
 project's own work.
 
 ## Software
@@ -38,11 +38,11 @@ are the project's own.
 | HDR skies: Royal Esplanade, Venice Sunset, Pedestrian Overpass, Moonless Golf | `web/assets/*.hdr` | CC0 1.0 | https://polyhaven.com/hdris |
 | "Wood Floor" by Dimitrios Savva (diffuse, normal and roughness maps, 1K) | `web/assets/wood_floor_*.jpg` | CC0 1.0 | https://polyhaven.com/a/wood_floor |
 
-Paths are relative to `ros2_ws/src/socnav_bridge/`.
+Paths are relative to `ros2_ws/src/cohuro_bridge/`.
 
 ## Downloaded on your machine, not included
 
-`tools/tts/setup_piper.py` downloads these into `~/.local/share/socnav_sim/piper` when you run it. They are not part of this project and are not redistributed with it. The simulator runs Piper as a separate program.
+`tools/tts/setup_piper.py` downloads these into `~/.local/share/cohuro/piper` when you run it. They are not part of this project and are not redistributed with it. The simulator runs Piper as a separate program.
 
 | Component | Licence | Source |
 |---|---|---|

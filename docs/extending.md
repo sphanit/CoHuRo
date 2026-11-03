@@ -1,6 +1,6 @@
 # Extending the code
 
-The simulator is plain JavaScript modules with no build step. Edit a file, reload the page. In the table, `js/` is in `ros2_ws/src/socnav_bridge/web/` (the page), `socnav_bridge/` in `ros2_ws/src/socnav_bridge/` (the ROS package), and `tools/` and `docs/` in the repository's root folder.
+The simulator is plain JavaScript modules with no build step. Edit a file, reload the page. In the table, `js/` is in `ros2_ws/src/cohuro_bridge/web/` (the page), `cohuro_bridge/` in `ros2_ws/src/cohuro_bridge/` (the ROS package), and `tools/` and `docs/` in the repository's root folder.
 
 ## Where things are
 
@@ -22,10 +22,10 @@ The simulator is plain JavaScript modules with no build step. Edit a file, reloa
 | `js/world.js` | World mesh import and occupancy slicing |
 | `js/ros.js` | ROS 2 bridge protocol (browser side) |
 | `js/main.js` | User interface: menus, windows, editors, files, speech bubbles, the Talk window, the Doors and elevators window, and what the page does on `/sim/control` |
-| `socnav_bridge/bridge_node.py` | The ROS 2 bridge: HTTP and WebSocket servers, every topic, TF, `/map` |
-| `socnav_bridge/goal_sender.py`, `reactive_controller.py` | The Nav2 goal sender and the example controller |
-| `socnav_bridge/tts.py` | Text to speech for scripted lines (engine detection, voices, WAV helpers); used by the bridge and `serve.py` |
-| `socnav_bridge/piper_worker.py` | The Piper helper process, run with Piper's own Python; keeps voices loaded |
+| `cohuro_bridge/bridge_node.py` | The ROS 2 bridge: HTTP and WebSocket servers, every topic, TF, `/map` |
+| `cohuro_bridge/goal_sender.py`, `reactive_controller.py` | The Nav2 goal sender and the example controller |
+| `cohuro_bridge/tts.py` | Text to speech for scripted lines (engine detection, voices, WAV helpers); used by the bridge and `serve.py` |
+| `cohuro_bridge/piper_worker.py` | The Piper helper process, run with Piper's own Python; keeps voices loaded |
 | `tools/tts/setup_piper.py` | Installs Piper in its own virtual environment and downloads voices |
 | `docs/` | This documentation, one Markdown page per topic; `tools/build_docs.py` builds the in-app pages from it (see [Tools reference](tools.md#toolsbuild_docspy)) |
 
@@ -101,7 +101,7 @@ It needs only Node (18 or newer) and exits with status 1 when it reports anythin
 
 ## Checking animations
 
-`tools/check_animation.mjs` loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. Run it after changing `render.js`, characters or animations:
+`tools/check_animation.mjs` loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. It then restarts each scenario while paused, as the play button does after a trial ends, and checks that every animation clip's time is a number. Run it after changing `render.js`, characters or animations:
 
 ```bash
 node tools/check_animation.mjs            # all scenarios, about 5 minutes

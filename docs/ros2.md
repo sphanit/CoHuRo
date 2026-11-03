@@ -1,6 +1,6 @@
 # ROS 2
 
-The `socnav_bridge` package connects the simulator page to ROS 2 (Humble and Jazzy). The bridge node serves the page, talks to it over a WebSocket, and turns the simulation into ordinary ROS 2 topics: Nav2, RViz, `ros2 bag` and your own nodes see robots with odometry, TF and sensors, and people as ground truth. See [How it fits together](getting-started.md#how-it-fits-together) for the picture.
+The `cohuro_bridge` package connects the simulator page to ROS 2 (Humble and Jazzy). The bridge node serves the page, talks to it over a WebSocket, and turns the simulation into ordinary ROS 2 topics: Nav2, RViz, `ros2 bag` and your own nodes see robots with odometry, TF and sensors, and people as ground truth. See [How it fits together](getting-started.md#how-it-fits-together) for the picture.
 
 ## Building the package
 
@@ -19,7 +19,7 @@ With `--symlink-install`, edits to the page (`web/`) show up after a reload; wit
 ## Driving a robot yourself
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py
+ros2 launch cohuro_bridge sim.launch.py
 ```
 
 This starts the bridge and RViz, and opens `http://localhost:8080/#ros_nav2` in your browser (`open_browser:=false` skips that). The page connects to the bridge by itself, and the play controls show a green **ROS 2** chip.
@@ -29,8 +29,8 @@ In the **ROS 2: Nav2 through a plaza** scenario, robot `r1` is on the **External
 ```bash
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}, angular: {z: 0.2}}"
 # or the example controller (heads for the scenario goal, avoids lidar returns):
-ros2 run socnav_bridge reactive_controller --ros-args -p use_sim_time:=true
-# or: ros2 launch socnav_bridge sim.launch.py controller:=reactive
+ros2 run cohuro_bridge reactive_controller --ros-args -p use_sim_time:=true
+# or: ros2 launch cohuro_bridge sim.launch.py controller:=reactive
 ```
 
 Any scenario works: to hand a robot over to ROS, open the **ROS 2** window and click **Let ROS drive this robot**, or set its planner to External in the **Robots** window. The ROS 2 window also lists the topic names of every robot in the current scenario.
@@ -41,12 +41,12 @@ Any scenario works: to hand a robot over to ROS, open the **ROS 2** window and c
 ## With Nav2
 
 ```bash
-ros2 launch socnav_bridge nav2.launch.py
+ros2 launch cohuro_bridge nav2.launch.py
 ```
 
 This starts the bridge, RViz, Nav2's planner server, DWB controller, behavior server and BT navigator, and `goal_sender`. When the scenario starts, `goal_sender` sends the robot's goal to Nav2. You can also click **2D Goal Pose** in RViz: Nav2 and the simulator both receive it. The trial ends when the robot reaches its goal, and its metrics appear in Results and on `/sim/metrics`.
 
-- Other scenarios: `ros2 launch socnav_bridge nav2.launch.py scenario:=doorway`, then switch the robot to the External planner in the page.
+- Other scenarios: `ros2 launch cohuro_bridge nav2.launch.py scenario:=doorway`, then switch the robot to the External planner in the page.
 - Your own Nav2 configuration: `params_file:=/path/to/params.yaml`.
 - Localisation is perfect: the bridge publishes `map → odom` as identity, so AMCL is not needed. To test your own localisation, start the bridge with `publish_map_odom:=false`.
 
@@ -73,10 +73,12 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `/humans/state` | std_msgs/String (JSON) | sim → ROS | id, x, y, yaw, vx, vy, group per person: ground truth for prediction models |
 | `/sim/metrics` | std_msgs/String (JSON) | sim → ROS | Min gap, proxemic-zone times, contacts, freezing, time to goal, path length (1 Hz) |
 | `/sim/status`, `/sim/notes` | std_msgs/String (JSON) | sim → ROS | Scenario name, seed and naming; scripted notes |
+| `/door/state` | std_msgs/String (JSON) | sim → ROS | Every door: `id`, `label`, `level`, `open` (0 closed to 1 wide open), `state` (`closed`, `partial`, `open`), and while someone holds it `holder`, `robot`, `phase`. Latched; published on every change |
 | `[/id]/cmd_vel` | geometry_msgs/Twist | ROS → sim | Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. `cmd_vel_stamped:=true` for TwistStamped. |
 | `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose) |
 | `[/id]/plan` | nav_msgs/Path | ROS → sim | Drawn in the 3D view for external robots |
-| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `door <id> open\|close\|toggle`, `lift <id> <level>\|open\|close\|toggle` |
+| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `door <id> open\|close\|toggle\|partial\|<0 to 1>`, `lift <id> <level>\|open\|close\|toggle` |
+| `/door/hold` | std_msgs/String | ROS → sim | A person opens a door and holds it for a robot: `<door> [full\|partial\|<0 to 1>\|release] [robot <id>] [human <id>] [group <id>]`, or JSON with the fields of the [`holdDoor` event](worlds.md#people-holding-doors). Sent again for a door being held, it changes how far it is held open; `release` lets go |
 | `/sim/scenario` | std_msgs/String | ROS → sim | A full scenario JSON (copy one from the Script window) |
 | `/robot_description` | std_msgs/String | ROS → sim | URDF (transient local). Becomes a robot body in the page; `package://` meshes are served by the bridge from `/pkg/<package>/` |
 | `[/id]/audio`, `/humans/<person>/audio` | std_msgs/UInt8MultiArray | both | What the robot / person says, as audio: a whole WAV, MP3, OGG or FLAC file per message, or raw 16-bit PCM (`audio_rate`, `audio_channels`). Published to it: played on the speakers. Published by the bridge: text to speech of scripted lines (WAV) |
@@ -102,12 +104,16 @@ Sensors and their topics are described in [Sensors on ROS 2](sensors.md#sensors-
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'load crowd'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'seed 42'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 open'}"      # worlds with doors
+ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 partial'}"   # part open (or a number, 0 to 1)
+ros2 topic pub --once /door/hold std_msgs/msg/String "{data: 'corridor_door partial robot r1'}"   # someone holds it part open
+ros2 topic pub --once /door/hold std_msgs/msg/String "{data: 'corridor_door full'}"   # ... now wide open
+ros2 topic echo /door/state
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'lift lift -1'}"      # call or send an elevator to level -1
 ros2 topic pub --once /sim/scenario std_msgs/msg/String "{data: '$(cat my_scenario.json | tr -d '\n')'}"
 ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
 ```
 
-`/sim/control` takes `play`, `pause`, `reset`, `load <key>`, `speed <x>` (0.1 to 8), `seed <n>`, `door <id> open|close|toggle` and `lift <id> <level>|open|close|toggle`, with door and elevator ids as in the scenario (`R3`, `lift`). Conversations are started and answered on their own topics; `tools/ros/talk_test.py` runs a whole one (see [Conversation events](conversations.md#conversation-events)).
+`/sim/control` takes `play`, `pause`, `reset`, `load <key>`, `speed <x>` (0.1 to 8), `seed <n>`, `door <id> open|close|toggle|partial|<0 to 1>` and `lift <id> <level>|open|close|toggle`, with door and elevator ids as in the scenario (`R3`, `lift`). `/door/hold` has a person open a door and hold it for a robot (see [People holding doors](worlds.md#people-holding-doors)), and switches between part and wide open while they hold it. Conversations are started and answered on their own topics; `tools/ros/talk_test.py` runs a whole one (see [Conversation events](conversations.md#conversation-events)).
 
 ## Switching worlds or scenarios while connected
 

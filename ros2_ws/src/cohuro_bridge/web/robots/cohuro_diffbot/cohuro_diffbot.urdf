@@ -1,0 +1,108 @@
+<?xml version="1.0"?>
+<!-- A small differential-drive service robot built only from URDF primitives.
+     Copy this file as a starting point for your own robot: no meshes needed. -->
+<robot name="cohuro_diffbot">
+  <material name="shell"><color rgba="0.93 0.93 0.91 1"/></material>
+  <material name="dark"><color rgba="0.12 0.13 0.15 1"/></material>
+  <material name="accent"><color rgba="0.21 0.84 1.0 1"/></material>
+
+  <link name="base_footprint"/>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/>
+    <origin xyz="0 0 0.06" rpy="0 0 0"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.09" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.24" length="0.18"/></geometry>
+      <material name="shell"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.245" length="0.03"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.42" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.05" length="0.5"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.09" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.24" length="0.18"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="head_joint" type="fixed">
+    <parent link="base_link"/><child link="head_link"/>
+    <origin xyz="0 0 0.74" rpy="0 0 0"/>
+  </joint>
+  <link name="head_link">
+    <visual>
+      <geometry><box size="0.2 0.34 0.22"/></geometry>
+      <material name="shell"/>
+    </visual>
+    <visual>
+      <origin xyz="0.101 0 0.01" rpy="0 0 0"/>
+      <geometry><box size="0.005 0.26 0.13"/></geometry>
+      <material name="accent"/>
+    </visual>
+  </link>
+
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/><child link="laser"/>
+    <origin xyz="0.12 0 0.2" rpy="0 0 0"/>
+  </joint>
+  <link name="laser">
+    <visual>
+      <geometry><cylinder radius="0.04" length="0.05"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+
+  <joint name="wheel_left_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_left_link"/>
+    <origin xyz="0 0.2 0.0" rpy="-1.5708 0 0"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+  <link name="wheel_left_link">
+    <visual>
+      <geometry><cylinder radius="0.06" length="0.04"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="0.03 0 0.021" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.012 0.002"/></geometry>
+      <material name="accent"/>
+    </visual>
+  </link>
+
+  <joint name="wheel_right_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_right_link"/>
+    <origin xyz="0 -0.2 0.0" rpy="-1.5708 0 0"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+  <link name="wheel_right_link">
+    <visual>
+      <geometry><cylinder radius="0.06" length="0.04"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="0.03 0 -0.021" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.012 0.002"/></geometry>
+      <material name="accent"/>
+    </visual>
+  </link>
+
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/><child link="caster_link"/>
+    <origin xyz="-0.17 0 -0.03" rpy="0 0 0"/>
+  </joint>
+  <link name="caster_link">
+    <visual>
+      <geometry><sphere radius="0.03"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+</robot>

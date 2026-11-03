@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sensors · CoHuRo docs</title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 20px var(--font-head); letter-spacing: .03em; color: var(--fg); text-decoration: none; }
+nav.side .brand img { width: 26px; height: 26px; display: block; }
+nav.side .brand .hu { color: #ffb547; } nav.side .brand .ro { color: var(--cyan); }  /* the logo's colours: person amber, robot cyan */
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><img src="../assets/logo.svg" alt=""><span>Co<span class="hu">Hu</span><span class="ro">Ro</span></span><small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html" class="on">Sensors</a>
+<div class="subs"><a href="#sensor-types">Sensor types</a><a href="#where-a-robots-sensors-come-from">Where a robot&#x27;s sensors come from</a><a href="#sensors-found-in-a-urdf">Sensors found in a URDF</a><a href="#editing-sensors">Editing sensors</a><a href="#seeing-what-they-measure">Seeing what they measure</a><a href="#camera-images">Camera images</a><a href="#looking-through-a-camera">Looking through a camera</a><a href="#how-sensors-are-simulated">How sensors are simulated</a><a href="#sensors-on-ros-2">Sensors on ROS 2</a><a href="#sensors-in-a-scenario-file">Sensors in a scenario file</a></div>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="3">Part 3 · Building scenarios</p>
+<h1 id="sensors">Sensors</h1>
+<p>Every robot carries sensors: 2D lidars, 3D lidars, RGB cameras and RGB-D cameras. They are what a robot driven from ROS 2 perceives (each publishes on its own topic), and View → Sensor rays shows what they measure. The built-in planners don't use them: they plan on the simulation's ground truth.</p>
+<figure><img loading="lazy" alt="A robot's sensors at work in the Sensors scenario" src="img/sensors.jpg" /><figcaption>View → Sensor rays in the Sensors scenario: the 2D lidar's rays (amber), the 3D lidar's returns on people, walls, columns and the floor (coloured by height), and the RGB-D camera's field of view (green)</figcaption></figure>
+<div class="gallery"><figure><img loading="lazy" src="img/sensors_pov.jpg" alt="The POV camera looking through the robot's RGB-D camera, with the lidar returns on people and a column"><figcaption>The POV camera looking through the robot's RGB-D camera, with the lidar returns on people and a column</figcaption></figure><figure><img loading="lazy" src="img/sensors_camera.jpg" alt="What the RGB-D camera publishes: the colour image and the depth image (near red, far blue, no reading black)"><figcaption>What the RGB-D camera publishes: the colour image and the depth image (near red, far blue, no reading black)</figcaption></figure></div>
+
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>Load the <strong>Sensors: lidars and cameras</strong> scenario (<code>sensors</code>) to see all four kinds on one robot.</p>
+</div>
+<h2 id="sensor-types">Sensor types</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Measures</th>
+<th>ROS 2 topics (in the robot's namespace)</th>
+<th>Messages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lidar2d</code></td>
+<td>A planar sweep of distances</td>
+<td><code>scan</code> when the robot has one 2D lidar, else <code>&lt;id&gt;/scan</code> for each</td>
+<td><code>sensor_msgs/LaserScan</code></td>
+</tr>
+<tr>
+<td><code>lidar3d</code></td>
+<td>Distances on several rows (channels), as points</td>
+<td><code>&lt;id&gt;/points</code></td>
+<td><code>sensor_msgs/PointCloud2</code> (x, y, z float32 in the sensor frame)</td>
+</tr>
+<tr>
+<td><code>camera</code></td>
+<td>A colour image</td>
+<td><code>&lt;id&gt;/image_raw</code>, <code>&lt;id&gt;/camera_info</code></td>
+<td><code>sensor_msgs/Image</code> (<code>rgb8</code>), <code>CameraInfo</code></td>
+</tr>
+<tr>
+<td><code>rgbd</code></td>
+<td>A colour image and a depth image</td>
+<td><code>&lt;id&gt;/color/image_raw</code>, <code>&lt;id&gt;/color/camera_info</code>, <code>&lt;id&gt;/depth/image_raw</code>, <code>&lt;id&gt;/depth/camera_info</code></td>
+<td><code>Image</code> (<code>rgb8</code>, and <code>32FC1</code> depth in metres), <code>CameraInfo</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="where-a-robots-sensors-come-from">Where a robot's sensors come from</h2>
+<ol>
+<li><strong>The scenario</strong>: the robot's <code>sensors</code> list, if it has one (see <a href="#sensors-in-a-scenario-file">the fields</a>).</li>
+<li><strong>Its body</strong>: for a URDF robot, the sensors found in its URDF when it was imported (below).</li>
+<li><strong>Otherwise</strong> one 2D lidar: <code>lidar</code>, 360°, 720 rays (0.5°), 12 m, 10 Hz, 0.3 m above the floor, frame <code>base_scan</code>, topic <code>scan</code>. All built-in bodies have this one.</li>
+</ol>
+<h2 id="sensors-found-in-a-urdf">Sensors found in a URDF</h2>
+<p>When a URDF robot is imported (in the page, from the library or from <code>/robot_description</code>), its sensors are found and listed under <strong>Robot bodies</strong> in the Robots window. Every robot of that body gets them.</p>
+<ul>
+<li><strong>Gazebo sensor blocks</strong> come first: <code>&lt;gazebo reference="link"&gt;&lt;sensor type="..."&gt;</code> with type <code>camera</code>, <code>depth</code>, <code>rgbd_camera</code>, <code>ray</code>, <code>gpu_ray</code>, <code>lidar</code> or <code>gpu_lidar</code>. The field of view, image size, clip distances, update rate, scan angles, samples (horizontal and vertical) and range are read from them.</li>
+<li><strong>Otherwise links are recognised by name</strong> and by the names of their mesh files: <code>laser</code>, <code>lidar</code>, <code>scan</code>, <code>hokuyo</code>, <code>sick</code>, <code>rplidar</code> (2D lidar); <code>velodyne</code>, <code>ouster</code>, <code>hesai</code>, <code>livox</code>, <code>mid360</code> (3D lidar); <code>depth</code>, <code>rgbd</code>, <code>realsense</code>, <code>orbbec</code>, <code>gemini</code>, <code>kinect</code>, <code>zed</code> (RGB-D); <code>camera</code>, <code>cam</code>, <code>rgb</code> (camera). A camera link with <code>color</code> or <code>depth</code> frames under it is an RGB-D camera.</li>
+<li><strong>Frames that are not sensors are skipped</strong>: optical frames, mounts, holders and brackets, and <code>virtual</code> frames such as a merged-scan frame. Of a sensor link and a frame without geometry below it, the frame is taken, since it is usually where the data comes from (Livox's <code>livox_frame</code>, 47 mm above the mount).</li>
+<li><strong>Known models</strong> set realistic parameters. The model can be named in the link, its parents or its meshes, or, for a robot with one sensor of that kind, in a comment in the URDF (for example <code>&lt;!-- ... Orbbec Gemini 335L camera --&gt;</code>):</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Type</th>
+<th>Field of view</th>
+<th>Resolution</th>
+<th>Range / depth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Livox Mid-360</td>
+<td>3D lidar</td>
+<td>360° × −7…52°</td>
+<td>40 rows × 500, non-repetitive</td>
+<td>0.1–40 m</td>
+</tr>
+<tr>
+<td>Livox Mid-70 / Avia</td>
+<td>3D lidar</td>
+<td>70° × ±35°</td>
+<td>100 × 100, non-repetitive</td>
+<td>0.1–90 m</td>
+</tr>
+<tr>
+<td>Velodyne VLP-16</td>
+<td>3D lidar</td>
+<td>360° × ±15°</td>
+<td>16 rows × 1800 (0.2°)</td>
+<td>0.9–100 m</td>
+</tr>
+<tr>
+<td>Ouster OS1-32</td>
+<td>3D lidar</td>
+<td>360° × ±22.5°</td>
+<td>32 rows × 1024</td>
+<td>0.3–120 m</td>
+</tr>
+<tr>
+<td>Hesai XT32</td>
+<td>3D lidar</td>
+<td>360° × −16…15°</td>
+<td>32 rows × 1000</td>
+<td>0.05–120 m</td>
+</tr>
+<tr>
+<td>SICK TiM5xx (TiM571)</td>
+<td>2D lidar</td>
+<td>270°</td>
+<td>811 rays (0.33°), 15 Hz</td>
+<td>0.05–10 m (25 m)</td>
+</tr>
+<tr>
+<td>Hokuyo UTM-30LX</td>
+<td>2D lidar</td>
+<td>270°</td>
+<td>1081 rays (0.25°), 40 Hz</td>
+<td>0.1–30 m</td>
+</tr>
+<tr>
+<td>Hokuyo URG-04LX</td>
+<td>2D lidar</td>
+<td>240°</td>
+<td>683 rays (0.35°)</td>
+<td>0.02–5.6 m</td>
+</tr>
+<tr>
+<td>LDS-01 (TurtleBot3)</td>
+<td>2D lidar</td>
+<td>360°</td>
+<td>360 rays (1°), 5 Hz</td>
+<td>0.12–3.5 m</td>
+</tr>
+<tr>
+<td>RPLIDAR</td>
+<td>2D lidar</td>
+<td>360°</td>
+<td>720 rays (0.5°)</td>
+<td>0.15–12 m</td>
+</tr>
+<tr>
+<td>Orbbec Gemini 335L</td>
+<td>RGB-D</td>
+<td>90° × 64°</td>
+<td>640 × 400</td>
+<td>0.17–10 m</td>
+</tr>
+<tr>
+<td>Intel RealSense D435</td>
+<td>RGB-D</td>
+<td>87° × 56°</td>
+<td>848 × 480</td>
+<td>0.2–10 m</td>
+</tr>
+<tr>
+<td>Kinect-class (Kinect, Xtion, Astra)</td>
+<td>RGB-D</td>
+<td>60° × 47°</td>
+<td>640 × 480</td>
+<td>0.6–8 m</td>
+</tr>
+<tr>
+<td>Stereolabs ZED</td>
+<td>RGB-D</td>
+<td>110° × 70°</td>
+<td>672 × 376</td>
+<td>0.3–20 m</td>
+</tr>
+</tbody>
+</table></div>
+<p>Anything else gets the generic parameters of its type: 2D lidar 360°, 720 rays, 12 m; 3D lidar 16 rows × 1024, ±15°, 30 m; camera 60°, 640 × 480; RGB-D 87°, 640 × 480, depth 0.2–10 m. Rates are 10 Hz unless the table says otherwise.</p>
+<ul>
+<li><strong>Mounts</strong> come from the URDF's joints (all at zero), relative to its root link, so sensors sit exactly where the model has them, tilted and upside down included. The bundled TurtleBot3, for example, gets its LDS-01 at <code>base_scan</code>, 0.18 m up.</li>
+</ul>
+<div class="callout note">
+<p class="callout-title">Note</p>
+<p>URDF has no standard place for a camera's field of view; only Gazebo blocks carry one. Without them, the field of view comes from the model table or the generic values. Check the <strong>Sensors</strong> card of the robot and correct it there if needed.</p>
+</div>
+<h2 id="editing-sensors">Editing sensors</h2>
+<p>Each robot card in the <strong>Robots</strong> window has a <strong>Sensors</strong> card. Until you change anything, it lists the body's sensors. <strong>Customise</strong> copies them into the scenario, where you can:</p>
+<ul>
+<li>switch each one on or off, rename it, change its <strong>Type</strong> (an RGB camera into an RGB-D one, a 2D lidar into a 3D one: the name, mount, frame and rate stay, the rest takes the new type's defaults), or remove it;</li>
+<li>set its mount (x forward, y left, z up in metres, and roll, pitch, yaw in degrees, in the robot's base frame, like a URDF joint), field of view, rate, range and number of rays, channels and vertical field of view (3D), image size and depth range (cameras), and its ROS frame;</li>
+<li>add a sensor: pick its type under <strong>New sensor</strong> and click <strong>+ Add sensor</strong>.</li>
+</ul>
+<p>There is no separate save step. Every edit applies at once (the scenario restarts) and becomes part of the scenario, so <strong>File → Save scenario file</strong> keeps it. <strong>Use the body's sensors</strong> throws the customisation away.</p>
+<p>For a URDF robot, <strong>Save to the … body</strong> makes the sensors part of the robot body instead: every robot of that body gets them, in every scenario, also after a reload. They are kept in this browser, and <strong>Robot bodies</strong> marks them as saved. <strong>Use the URDF's sensors</strong> in the Sensors card goes back to the ones found in the URDF.</p>
+<h2 id="seeing-what-they-measure">Seeing what they measure</h2>
+<p><strong>View → Sensor rays</strong> (off by default) draws, for every robot:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Sensor</th>
+<th>Drawn as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2D lidar</td>
+<td>A dot at each return (red) and rays to them (amber; every second or third ray when there are many)</td>
+</tr>
+<tr>
+<td>3D lidar</td>
+<td>A dot at each return, coloured by height: blue at the floor, through green and yellow, to red at 3 m and above</td>
+</tr>
+<tr>
+<td>Camera</td>
+<td>Its field of view, 2 m deep (cyan)</td>
+</tr>
+<tr>
+<td>RGB-D camera</td>
+<td>Its field of view, as deep as its depth range up to 3 m (green)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every return of every sweep is drawn, so what you see is what is published: the rings a 3D lidar draws on the floor, the outline of a person's legs in a 2D scan, and the shadow a person casts on the wall behind them.</p>
+<h2 id="camera-images">Camera images</h2>
+<p><strong>View → Camera images</strong> (or <strong>Images</strong> on a camera in the Sensors card) opens a window with what a camera publishes: the colour image and, for an RGB-D camera, the depth image (near red, far blue, black where there is no reading, with the depth range under it). Pick the camera at the top. The images are live, up to 30 a second, while the window is open: they are drawn on the GPU without reading pixels back, cost about 5 ms each on a laptop GPU, and reuse the image made for ROS when the camera has just published one. On ROS 2, view the same images with <code>rqt_image_view</code> or RViz.</p>
+<h2 id="looking-through-a-camera">Looking through a camera</h2>
+<p>The <strong>POV</strong> camera (<kbd>4</kbd>) of a robot with a camera looks through that camera: from its mount, turned like it, with its vertical field of view (from its horizontal field of view and its image's aspect ratio). With several cameras, the <strong>View</strong> button on a camera in the Sensors card picks which. Robots without a camera keep the fixed eye height.</p>
+<h2 id="how-sensors-are-simulated">How sensors are simulated</h2>
+<p><strong>Lidars are rendered</strong>, the way Gazebo's GPU lidar works. The lidar's field of view is drawn from the sensor into a depth image (in sectors of at most 90°, at about 1.5 pixels per ray), and each ray reads its distance where it passes through that image. So a lidar sees exactly what is on screen, in its real shape:</p>
+<ul>
+<li>people's legs, arms and heads in their current pose (a 2D lidar at 0.2 m sees two legs, not a disc);</li>
+<li>furniture, columns, trees, kiosks, other robots and imported world meshes;</li>
+<li>the floor and the ceiling: a 3D lidar's downward rows draw rings on the floor, its upward rows hit the ceiling.</li>
+</ul>
+<p>Distances are exact on flat surfaces, right up to their edges. In an empty room every floor return of a VLP-16 is within 1 cm of the floor, and no point floats between a person and the wall behind them. The robot's own body is not seen, and neither are details a lidar couldn't resolve (eyelashes, eyebrows, the soft edges of hair). Each range gets a little noise (<code>noise</code>, about 1 cm).</p>
+<p><strong>Resolutions are the real sensors'</strong>: a VLP-16 gives 28,800 points per sweep, a Mid-360 20,000 (shifted a little every sweep, like its non-repetitive pattern), a TiM571 811 rays.</p>
+<p><strong>Where nothing is rendered</strong> (the headless runner, or while the page's tab is hidden), lidars cast rays against a simpler model instead:</p>
+<ul>
+<li>walls, as high as the ceiling indoors (outdoors the edge of the walkable area counts as 1 m);</li>
+<li>furniture, each type with its height;</li>
+<li>the floor and the ceiling;</li>
+<li>people as upright cylinders: 1.72 m tall, 1.3 m seated, 1.25 m for children;</li>
+<li>other robots, as tall as their body;</li>
+<li>imported world meshes, as 1.8 m.</li>
+</ul>
+<p><strong>Cameras</strong> render the same 3D scene from the sensor, with the screen's lighting, tone mapping and colours but without its ambient occlusion and bloom. The robot's own body and the overlays are hidden. Depth is the distance along the camera's viewing axis in metres, NaN outside the depth range.</p>
+<p><strong>Rates</strong> are in simulation time, so a sensor at 10 Hz gives 10 measurements per simulated second at any speed setting. Each sensor starts at its own point of its period, so they don't all measure in the same frame (real sensors aren't synchronised either).</p>
+<p><strong>Cost</strong>: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while it is connected, and for the Camera images window only while it is open. Times measured on a laptop RTX 2000 in the Sensors scenario (and, for the large building, the INRIA world):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One 2D lidar sweep</td>
+<td>about 2.5 ms (3.6 ms in the INRIA building)</td>
+</tr>
+<tr>
+<td>One 16-channel 3D lidar sweep</td>
+<td>about 8 ms</td>
+</tr>
+<tr>
+<td>One RGB-D image for ROS (colour and depth, read back from the GPU)</td>
+<td>about 8 ms</td>
+</tr>
+<tr>
+<td>One RGB-D image in the Camera images window (stays on the GPU)</td>
+<td>about 5 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. On a slower GPU, if it gets slow, lower <code>rate</code> or <code>samples</code> in the Sensors card.</p>
+<h2 id="sensors-on-ros-2">Sensors on ROS 2</h2>
+<ul>
+<li><strong>Topics</strong> are listed in <a href="#sensor-types">Sensor types</a>, in the robot's namespace (none for the first robot, <code>/&lt;id&gt;/</code> for the others). The ROS 2 window lists every robot's sensor topics.</li>
+<li><strong>Frames</strong>: a sensor publishes in its <code>frame</code> (for URDF robots, the link it was found on); cameras publish in their optical frame (z forward, x right, y down), the URDF's own (such as <code>camera_color_optical_frame</code>) or <code>&lt;frame&gt;_optical_frame</code>. For robots other than the first, every frame is prefixed with <code>&lt;id&gt;/</code>, like <code>odom</code> and <code>base_link</code>.</li>
+<li><strong>Static TF</strong>: the bridge publishes, on <code>/tf_static</code>, the fixed joints of a URDF robot (as <code>robot_state_publisher</code> would), each sensor frame the URDF doesn't have, from the sensor's mount, and each camera's optical frame. <code>robot_state_publisher</code> with the same URDF publishes the same transforms, so running it as well does no harm.</li>
+<li><strong><code>camera_info</code></strong> describes a pinhole camera without distortion: <code>fx = fy = (width / 2) / tan(hfov / 2)</code>, centred.</li>
+</ul>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>The default 2D lidar publishes <code>scan</code> in its own frame, <code>base_scan</code>, 0.3 m above <code>base_link</code>, not in <code>base_link</code> itself. The bridge publishes the transform between them, so Nav2 and RViz pick it up without changes.</p>
+</div>
+<h2 id="sensors-in-a-scenario-file">Sensors in a scenario file</h2>
+<p><code>robots[].sensors</code> is a list of sensors. Leave it out to use the body's.</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;sensors&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lidar&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;lidar2d&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;frame&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;base_scan&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;xyz&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;hfov&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">360</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;samples&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">360</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rangeMax&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;camera&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;rgbd&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;frame&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;camera_link&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;xyz&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.12</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.22</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;rpy&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;hfov&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">87</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;width&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">640</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;height&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">480</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;depthMax&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Types</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>all</td>
+<td>type name</td>
+<td>Name, and the start of its topics</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td></td>
+<td><code>lidar2d</code></td>
+<td><code>lidar2d</code>, <code>lidar3d</code>, <code>camera</code>, <code>rgbd</code></td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>all</td>
+<td><code>true</code></td>
+<td>Off: not simulated and not published</td>
+</tr>
+<tr>
+<td><code>xyz</code>, <code>rpy</code></td>
+<td>all</td>
+<td>0</td>
+<td>Mount in the robot's base frame: forward, left, up (m); roll, pitch, yaw (°). A positive pitch tilts it down.</td>
+</tr>
+<tr>
+<td><code>frame</code></td>
+<td>all</td>
+<td><code>&lt;id&gt;_link</code></td>
+<td>ROS frame of its data</td>
+</tr>
+<tr>
+<td><code>optical</code></td>
+<td>cameras</td>
+<td><code>&lt;frame&gt;_optical_frame</code></td>
+<td>ROS frame of its images</td>
+</tr>
+<tr>
+<td><code>rate</code></td>
+<td>all</td>
+<td>10</td>
+<td>Measurements per second of simulation time</td>
+</tr>
+<tr>
+<td><code>hfov</code></td>
+<td>all</td>
+<td>360 / 60 / 87</td>
+<td>Horizontal field of view (°)</td>
+</tr>
+<tr>
+<td><code>samples</code></td>
+<td>lidars</td>
+<td>720 (3D: 1024)</td>
+<td>Rays per sweep (per row in 3D)</td>
+</tr>
+<tr>
+<td><code>rangeMin</code>, <code>rangeMax</code></td>
+<td>lidars</td>
+<td>0.05–12 (3D: 0.1–30)</td>
+<td>Valid range (m)</td>
+</tr>
+<tr>
+<td><code>noise</code></td>
+<td>lidars</td>
+<td>0.01</td>
+<td>Range noise (m)</td>
+</tr>
+<tr>
+<td><code>channels</code>, <code>vfov</code></td>
+<td><code>lidar3d</code></td>
+<td>16, [−15, 15]</td>
+<td>Rows, and their elevation range (°)</td>
+</tr>
+<tr>
+<td><code>pattern</code></td>
+<td>lidars</td>
+<td><code>grid</code></td>
+<td><code>nonrepetitive</code>: the rays shift by a random fraction of a step every sweep and cover the field of view over time (Livox)</td>
+</tr>
+<tr>
+<td><code>width</code>, <code>height</code></td>
+<td>cameras</td>
+<td>640, 480</td>
+<td>Image size (px); the vertical field of view follows from the aspect ratio</td>
+</tr>
+<tr>
+<td><code>near</code>, <code>far</code></td>
+<td>cameras</td>
+<td>0.05, 60</td>
+<td>Clip distances (m)</td>
+</tr>
+<tr>
+<td><code>depthMin</code>, <code>depthMax</code></td>
+<td><code>rgbd</code></td>
+<td>0.2, 10</td>
+<td>Valid depth (m)</td>
+</tr>
+<tr>
+<td><code>topicOverride</code></td>
+<td>all</td>
+<td></td>
+<td>Use this topic instead of the default</td>
+</tr>
+</tbody>
+</table></div>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="robots.html"><small>Previous</small>Robots</a><a class="next" href="conversations.html"><small>Next</small>Conversations and speech</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

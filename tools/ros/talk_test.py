@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test the simulator's ROS 2 conversation topics: a visitor and a robot talk, driven entirely from ROS.
 
-    ros2 launch socnav_bridge sim.launch.py scenario:=talk_ros     # in another terminal, with the page open
+    ros2 launch cohuro_bridge sim.launch.py scenario:=talk_ros     # in another terminal, with the page open
     python3 tools/ros/talk_test.py                                  # visitors-6 calls r1 over
     python3 tools/ros/talk_test.py --robot-asks                     # r1 asks, visitors-6 accepts over ROS
     python3 tools/ros/talk_test.py --no-audio                       # text only
@@ -11,7 +11,7 @@ the speaker's audio_text topic, then the line spoken by text to speech on its au
 /sim/speech) and ended on /interaction/end. Exits 0 when the conversation ran and ended, 1 otherwise. In the
 simulator only people accept or decline; a robot always takes part.
 
-Text to speech is the simulator's own (socnav_bridge/tts.py): Piper after tools/tts/setup_piper.py, else espeak-ng,
+Text to speech is the simulator's own (cohuro_bridge/tts.py): Piper after tools/tts/setup_piper.py, else espeak-ng,
 espeak, pico2wave or festival. Without any, the lines are sent as text only.
 """
 import argparse
@@ -27,10 +27,10 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from std_msgs.msg import MultiArrayDimension, String, UInt8MultiArray
 
 try:  # the installed package (workspace sourced), else the source tree next to this script
-    from socnav_bridge import tts
+    from cohuro_bridge import tts
 except ImportError:
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ros2_ws', 'src', 'socnav_bridge'))
-    from socnav_bridge import tts
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ros2_ws', 'src', 'cohuro_bridge'))
+    from cohuro_bridge import tts
 
 # /interaction/state is latched; a deep queue keeps events that arrive together (accepted, joining, talking)
 LATCHED = QoSProfile(depth=50, history=HistoryPolicy.KEEP_LAST, durability=DurabilityPolicy.TRANSIENT_LOCAL,

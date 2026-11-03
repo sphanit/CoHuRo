@@ -2,8 +2,8 @@
 //   jump      someone moved more than 0.4 m in one step without a respawn (a flow or loop), the stairs or an elevator
 //   respawn   people who vanish and reappear (flow, then: loop / despawn) within 4 m of a robot, where it shows
 //   in wall   someone more than 15 cm inside a wall or piece of furniture
-//   stuck     a robot standing still for 20 s while it has somewhere to go (not talking, waiting for an elevator
-//             or following someone)
+//   stuck     a robot standing still for 20 s while it has somewhere to go (not talking, waiting for an elevator or
+//             at a closed door, or following someone)
 //   no goal   a goto / guide robot that never reaches its goal
 //
 //   node tools/check_sim.mjs                     # every scenario, 5 seeds each
@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'socnav_bridge', 'web');
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const { Sim, DT } = await import(path.join(WEB, 'js', 'sim.js'));
 const { SCENARIOS } = await import(path.join(WEB, 'js', 'scenarios.js'));
 for (const f of JSON.parse(fs.readFileSync(path.join(WEB, 'scenarios', 'index.json'), 'utf8'))) {
@@ -55,7 +55,7 @@ for (const sc of list) {
         if (active && !a.seat && !a.lift && sim.gridOf(a).clear(a.x, a.z) < -0.15) once('wall' + a.id, `in wall: ${a.id} at (${a.x.toFixed(1)}, ${a.z.toFixed(1)})`);
       }
       for (const r of sim.robots) {
-        const idle = r.planner === 'external' || r.done || r.talk || r.waitLift || r.task === 'follow' || r.task === 'idle';
+        const idle = r.planner === 'external' || r.done || r.talk || r.waitLift || r.doorWait || r.task === 'follow' || r.task === 'idle';
         const s = !idle && Math.abs(r.v) < 0.03 ? (still.get(r) || 0) + DT : 0;
         still.set(r, s);
         if (s > 20) once('stuck' + r.id, `stuck: ${r.id} at (${r.x.toFixed(1)}, ${r.z.toFixed(1)})`);

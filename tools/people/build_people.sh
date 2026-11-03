@@ -13,7 +13,7 @@
 # Characters are listed in tools/people/people.json; with keys, only those are rebuilt.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WEB="$HERE/../../ros2_ws/src/socnav_bridge/web/assets"
+WEB="$HERE/../../ros2_ws/src/cohuro_bridge/web/assets"
 BLENDER="${BLENDER:-blender}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 

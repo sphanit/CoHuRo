@@ -16,7 +16,8 @@ The pages are written so they also read well on GitHub. A few GitHub conventions
   > [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]   ->  coloured callout boxes
   ![alt](path "caption")  alone in a paragraph                    ->  <figure> with a caption
   <p align="center"> with several <img>                           ->  an image gallery (captions from alt text)
-  image paths ../ros2_ws/src/socnav_bridge/web/docs/...            ->  relative to the page (img/...)
+  image paths ../ros2_ws/src/cohuro_bridge/web/docs/...            ->  relative to the page (img/...)
+  other paths into ../ros2_ws/src/cohuro_bridge/web/ (the logo)   ->  relative to the page (../assets/...)
   links to other-page.md#section                                  ->  other-page.html#section
 """
 import html
@@ -29,9 +30,10 @@ import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'docs'
-OUT = ROOT / 'ros2_ws' / 'src' / 'socnav_bridge' / 'web' / 'docs'
+OUT = ROOT / 'ros2_ws' / 'src' / 'cohuro_bridge' / 'web' / 'docs'
 TEMPLATE = ROOT / 'tools' / 'docs_template.html'
-WEB_PREFIX = '../ros2_ws/src/socnav_bridge/web/docs/'   # image paths in the Markdown are relative to docs/
+WEB_PREFIX = '../ros2_ws/src/cohuro_bridge/web/docs/'   # image paths in the Markdown are relative to docs/
+WEB_ROOT = '../ros2_ws/src/cohuro_bridge/web/'          # ... and other files of the page, such as assets/logo.svg
 
 ALERTS = {'NOTE': 'Note', 'TIP': 'Tip', 'IMPORTANT': 'Important', 'WARNING': 'Warning', 'CAUTION': 'Caution'}
 
@@ -87,8 +89,9 @@ def nest_in_lists(md):
 
 
 def figures(body):
-    """A paragraph holding just one image becomes a figure, its title (or alt text) the caption. A centred paragraph
-    of several images (GitHub's way of placing them side by side) becomes a gallery of captioned figures."""
+    """A paragraph holding just one image becomes a figure, its title (or alt text) the caption, unless the image is
+    aligned (align="right": GitHub's way of setting it beside the text, as the logo on the home page). A centred
+    paragraph of several images (GitHub's way of placing them side by side) becomes a gallery of captioned figures."""
     def one(m):
         img = m.group(1)
         title = re.search(r'title="([^"]*)"', img)
@@ -96,7 +99,7 @@ def figures(body):
         cap = (title or alt).group(1) if (title or alt) else ''
         img = re.sub(r'\s+title="[^"]*"', '', img)
         return f'<figure>{img}<figcaption>{cap}</figcaption></figure>' if cap else f'<figure>{img}</figure>'
-    body = re.sub(r'<p>\s*(<img [^>]+>)\s*</p>', one, body)
+    body = re.sub(r'<p>\s*(<img (?![^>]*\balign=)[^>]+>)\s*</p>', one, body)
 
     def gallery(m):
         imgs = re.findall(r'<img [^>]+>', m.group(1))
@@ -121,6 +124,7 @@ def to_html(md, home=False):
         pass
     body = markdown.markdown(md, extensions=exts, extension_configs=cfg)
     body = body.replace(f'src="{WEB_PREFIX}', 'src="').replace(f'href="{WEB_PREFIX}', 'href="')
+    body = body.replace(f'src="{WEB_ROOT}', 'src="../').replace(f'href="{WEB_ROOT}', 'href="../')
     # links between pages: page.md -> page.html, README.md -> index.html
     body = re.sub(r'href="(?:\./)?README\.md(#[^"]*)?"', lambda m: f'href="index.html{m.group(1) or ""}"', body)
     body = re.sub(r'href="(?:\./)?([\w-]+)\.md(#[^"]*)?"', lambda m: f'href="{m.group(1)}.html{m.group(2) or ""}"', body)
@@ -185,7 +189,7 @@ def main():
     template = TEMPLATE.read_text(encoding='utf-8')
     parts = read_index()
     order = [(key, title, n) for n, (_, pages) in enumerate(parts, 1) for key, title in pages]
-    built = {'index': ('SocNav Sim documentation', to_html((SRC / 'README.md').read_text(encoding='utf-8'), home=True), 0)}
+    built = {'index': ('CoHuRo documentation', to_html((SRC / 'README.md').read_text(encoding='utf-8'), home=True), 0)}
     for key, title, n in order:
         built[key] = (title, to_html((SRC / f'{key}.md').read_text(encoding='utf-8')), n)
     # every link between pages, and within a page, must land on a page and a section that exist
@@ -207,7 +211,7 @@ def main():
             (f'<a class="next" href="{next_[0]}.html"><small>Next</small>{html.escape(next_[1])}</a>' if next_ else '<span></span>') + '</nav>'
         crumb = f'<p class="crumb" data-part="{n}">Part {n} · {html.escape(parts[n - 1][0])}</p>\n' if n else ''
         sections = [(a, strip(t)) for a, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)] if n else []
-        out = (template.replace('<!--TITLE-->', html.escape(title if not n else f'{title} · SocNav Sim docs'))
+        out = (template.replace('<!--TITLE-->', html.escape(title if not n else f'{title} · CoHuRo docs'))
                .replace('<!--NAV-->', build_nav(parts, key, sections))
                .replace('<!--MAINCLASS-->', 'home' if not n else 'page')
                .replace('<!--MAIN-->', crumb + body).replace('<!--PAGER-->', pager))

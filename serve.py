@@ -13,16 +13,16 @@ import sys
 import threading
 import webbrowser
 
-# HERE: the socnav_sim folder. ROOT: the simulator page (the ROS package's web folder, served here without ROS).
+# HERE: the project folder. ROOT: the simulator page (the ROS package's web folder, served here without ROS).
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, 'ros2_ws', 'src', 'socnav_bridge', 'web')
+ROOT = os.path.join(HERE, 'ros2_ws', 'src', 'cohuro_bridge', 'web')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 
 
 def load_tts():
     """The bridge's text-to-speech module (it does not need ROS), or None."""
     try:
-        spec = importlib.util.spec_from_file_location('socnav_tts', os.path.join(HERE, 'ros2_ws', 'src', 'socnav_bridge', 'socnav_bridge', 'tts.py'))
+        spec = importlib.util.spec_from_file_location('cohuro_tts', os.path.join(HERE, 'ros2_ws', 'src', 'cohuro_bridge', 'cohuro_bridge', 'tts.py'))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
@@ -71,7 +71,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not os.path.isfile(os.path.join(ROOT, 'index.html')):
-        sys.exit(f'Simulator files not found in {ROOT}. Run serve.py from the socnav_sim folder you unzipped.')
+        sys.exit(f'Simulator files not found in {ROOT}. Keep serve.py in the project folder, next to ros2_ws/.')
     # Local only, on both loopback addresses: browsers may resolve localhost to ::1 (IPv6) or 127.0.0.1 (IPv4).
     try:
         srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
@@ -87,7 +87,7 @@ if __name__ == '__main__':
     print(f'Text to speech for scripted lines: {TTS.describe()}' if eng else 'No text-to-speech engine found (python3 tools/tts/setup_piper.py, or sudo apt install espeak-ng); the page uses the browser\'s voices.')
     if eng == 'piper':
         threading.Thread(target=TTS.warm_up, daemon=True).start()
-    print('To connect it to ROS 2, run the bridge instead: ros2 launch socnav_bridge sim.launch.py')
+    print('To connect it to ROS 2, run the bridge instead: ros2 launch cohuro_bridge sim.launch.py')
     try:
         webbrowser.open(url)
     except Exception:

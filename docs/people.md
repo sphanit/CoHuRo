@@ -44,7 +44,7 @@ A group without a `spawn` starts anywhere free on level 0, and a `goto` or `flow
 
 People follow the social force model (Helbing and Molnár):
 
-![The forces on a walking person](../ros2_ws/src/socnav_bridge/web/docs/img/social-force.svg "The social force model: one pull towards the path, pushes from people, robots and walls, and cohesion with the walking group")
+![The forces on a walking person](../ros2_ws/src/cohuro_bridge/web/docs/img/social-force.svg "The social force model: one pull towards the path, pushes from people, robots and walls, and cohesion with the walking group")
 
 - They are drawn toward the next point of an A* path at their preferred speed.
 - They are pushed away from other people, from robots (scaled by awareness) and from walls.

@@ -417,13 +417,13 @@ def main(skel_path, out_path):
         pos = np.array([root_r.T @ b['pelvis_pos'] for b in frames])
         samplers.append({'input': ti, 'output': add(pos, 'VEC3'), 'interpolation': 'LINEAR'})
         channels.append({'sampler': len(samplers) - 1, 'target': {'node': sk.idx['pelvis'], 'path': 'translation'}})
-        anims.append({'name': name, 'samplers': samplers, 'channels': channels, 'extras': {'speed': speed, 'source': 'socnav_sim make_clips.py'}})
+        anims.append({'name': name, 'samplers': samplers, 'channels': channels, 'extras': {'speed': speed, 'source': 'cohuro make_clips.py'}})
         print(f'{name:9s} {T:.2f} s, {speed:.2f} m/s, legs short of their feet by at most {max(0.0, short) * 100:.1f} cm')
 
     while len(out_bin) % 4:
         out_bin.append(0)
-    g = {'asset': {'version': '2.0', 'generator': 'socnav_sim make_clips.py',
-                   'copyright': 'Animation: SocNav Sim project. Skeleton: Universal Animation Library by Quaternius, CC0.'},
+    g = {'asset': {'version': '2.0', 'generator': 'cohuro make_clips.py',
+                   'copyright': 'Animation: CoHuRo project. Skeleton: Universal Animation Library by Quaternius, CC0.'},
          'scene': 0, 'scenes': [{'nodes': [i for i in range(len(sk.nodes)) if i not in sk.par]}], 'nodes': sk.nodes,
          'animations': anims, 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(out_bin)}]}
     js = json.dumps(g, separators=(',', ':')).encode()

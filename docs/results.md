@@ -12,7 +12,7 @@
 | < 1.2 m (s) | Time with someone inside the personal zone |
 | < 0.45 m (s) | Time with someone inside the intimate zone |
 | Contacts | Number of distinct body contacts with people |
-| Frozen (s) | Time standing still while it still had somewhere to go (the freezing robot problem). Talking to someone and waiting for an elevator don't count. |
+| Frozen (s) | Time standing still while it still had somewhere to go (the freezing robot problem). Talking to someone, waiting for an elevator and waiting at a closed door don't count. |
 | In group (s) | Time inside a conversation circle |
 | Path (m) | Distance travelled |
 | Avg speed | Mean speed over the run |

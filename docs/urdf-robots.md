@@ -61,7 +61,7 @@ For robots that should always be available, including to colleagues using your c
 | `max_speed` | Default max speed for new robots of this body (m/s) |
 | `radius` | Optional footprint override. If set, the model isn't loaded until a scenario uses it, which makes start-up faster. |
 
-The bundled examples are `turtlebot3_burger` (STL meshes, Apache-2.0, from ROBOTIS) and `socnav_diffbot`, a robot made only of URDF primitives that is a good template to copy.
+The bundled examples are `turtlebot3_burger` (STL meshes, Apache-2.0, from ROBOTIS) and `cohuro_diffbot`, a robot made only of URDF primitives that is a good template to copy.
 
 > [!TIP]
 > When you run through the ROS 2 bridge, `web/` is installed into the package's share folder. Rebuild with `colcon build` after adding files, or build with `--symlink-install` so edits show up immediately.
@@ -73,7 +73,7 @@ When the page is connected to the ROS 2 bridge, any URDF published on `/robot_de
 The bridge serves `package://` meshes from your ROS installation at `/pkg/<package>/...`, and `file://` meshes at `/file/...` (mesh and texture files only). So a robot from any installed description package works without copying files:
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py
+ros2 launch cohuro_bridge sim.launch.py
 ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_description:="$(xacro $(ros2 pkg prefix turtlebot3_description)/share/turtlebot3_description/urdf/turtlebot3_waffle.urdf)"
 ```
 

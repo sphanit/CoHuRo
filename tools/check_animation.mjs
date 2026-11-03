@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Animation check: loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's
 // head and neck. Catches the "head keeps spinning while paused / after the trial ends" class of bugs, heads
-// turned implausibly far from the body, and broken (NaN) bone rotations.
+// turned implausibly far from the body, and broken (NaN) bone rotations. Then restarts it while paused (as the play
+// button does after a trial ended) and checks that every clip's time is a number: one that is not freezes the
+// person's walk for the rest of the run, while they keep sliding along.
 //
 //   node tools/check_animation.mjs                 # all scenarios
 //   node tools/check_animation.mjs plaza frontal   # only these
@@ -16,7 +18,7 @@ import { join, extname, normalize, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'socnav_bridge', 'web');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const RUN_S = 6, PAUSE_FRAMES = 20, MAX_HEAD_YAW = 80 * Math.PI / 180;
 const only = process.argv.slice(2);
 
@@ -33,7 +35,7 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 
 // ---- headless Chrome with the DevTools protocol
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
-const prof = await mkdtemp(join(tmpdir(), 'socnav-anim-'));
+const prof = await mkdtemp(join(tmpdir(), 'cohuro-anim-'));
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   '--no-first-run', '--window-size=640,400', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((ok, bad) => {
@@ -59,13 +61,13 @@ let failed = 0;
 try {
   await cmd('Runtime.enable');
   await cmd('Page.navigate', { url });
-  for (let i = 0; i < 240; i++) { if (await js(`!!window.__sns && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
-  if (!(await js(`!!window.__sns`))) throw new Error('page did not finish loading');
-  await js(`window.__sns.R.setQuality('low'); true`);  // software WebGL in headless Chrome is slow
+  for (let i = 0; i < 240; i++) { if (await js(`!!window.__cohuro && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
+  if (!(await js(`!!window.__cohuro`))) throw new Error('page did not finish loading');
+  await js(`window.__cohuro.R.setQuality('low'); true`);  // software WebGL in headless Chrome is slow
 
   // In-page probe: per active person, head yaw relative to the body, and the head/neck local rotations.
   await js(`window.__animProbe = () => {
-    const { R } = window.__sns, out = [];
+    const { R } = window.__cohuro, out = [];
     const q = new R.camera.quaternion.constructor(), e = new R.camera.rotation.constructor();
     for (const [h, av] of R.avatars) {
       if (!h.active || !av.head) continue;
@@ -85,7 +87,7 @@ try {
 
   for (const key of keys) {
     const problems = [];
-    await js(`window.__sns.loadPreset(${JSON.stringify(key)})`);
+    await js(`window.__cohuro.loadPreset(${JSON.stringify(key)})`);
     await sleep(1500);
     await js(`(() => { const b = document.querySelector('#status'); if (b.textContent !== 'Running') document.querySelector('#playBtn').click(); })()`);
     // running: heads stay within a plausible turn of the body
@@ -108,6 +110,11 @@ try {
       const drift = Math.max(...p.loc.map((v, i) => Math.abs(v - a.loc[i])));
       if (drift > 1e-4) problems.push(`${p.id}: head/neck keeps moving while paused (changed by ${drift.toFixed(3)} over ${PAUSE_FRAMES} frames)`);
     }
+    // restarted while paused: frames are drawn before the new sim's first step
+    await js(`window.__cohuro.rebuild(false)`);
+    for (let f = 0; f < 3; f++) await nextFrame();
+    for (const id of await js(`[...window.__cohuro.R.avatars].filter(([, av]) => Object.values(av.A).some(a => a && !Number.isFinite(a.time))).map(([h]) => h.id + ' (' + h.model + ')')`))
+      problems.push(`${id}: animation time is not a number after a restart while paused`);
     const n = first.size;
     if (problems.length) { failed++; console.log(`FAIL  ${key} (${n} people)`); for (const m of [...new Set(problems)].slice(0, 8)) console.log('        ' + m); }
     else console.log(`ok    ${key} (${n} people, max head turn ${(maxYaw * 180 / Math.PI).toFixed(0)}°)`);

@@ -16,7 +16,7 @@ import { join, extname, normalize, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'socnav_bridge', 'web');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const OUT = join(WEB, 'docs', 'img');
 const W = 1600, H = 900;
 const only = process.argv.slice(2);
@@ -52,7 +52,7 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 
 // ---- headless Chrome, driven over the DevTools protocol
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
-const prof = await mkdtemp(join(tmpdir(), 'socnav-shots-'));
+const prof = await mkdtemp(join(tmpdir(), 'cohuro-shots-'));
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((ok, bad) => {
@@ -81,9 +81,9 @@ try {
   await cmd('Runtime.enable');
   await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await cmd('Page.navigate', { url });
-  for (let i = 0; i < 240; i++) { if (await js(`!!window.__sns && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
-  if (!(await js(`!!window.__sns`))) throw new Error('page did not finish loading');
-  await js(`window.__sns.R.setQuality('medium'); true`);
+  for (let i = 0; i < 240; i++) { if (await js(`!!window.__cohuro && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
+  if (!(await js(`!!window.__cohuro`))) throw new Error('page did not finish loading');
+  await js(`window.__cohuro.R.setQuality('medium'); true`);
   // A style sheet that hides the page's controls for the clean shots.
   await js(`(() => { const s = document.createElement('style'); s.id = 'shotcss';
     s.textContent = 'body.clean #menubar, body.clean #transport, body.clean #tools, body.clean #readout, body.clean #toasts, body.clean #hint, body.clean #windows { display: none !important; } body.nolabels .label, body.nolabels .bubble { display: none !important; }';
@@ -93,26 +93,26 @@ try {
     if (only.length && !only.includes(name)) continue;
     process.stdout.write(`${name.padEnd(10)} `);
     try {
-      await js(`(async () => { const A = window.__sns; await A.loadPreset(${JSON.stringify(S.scenario)});
+      await js(`(async () => { const A = window.__cohuro; await A.loadPreset(${JSON.stringify(S.scenario)});
         document.querySelector('#playBtn').innerHTML.includes('rect') && document.querySelector('#playBtn').click();  // pause
         document.body.classList.toggle('clean', ${!S.ui}); document.body.classList.toggle('nolabels', ${!S.labels});
         A.R.show.sensors = ${!!S.rays};
         document.querySelectorAll('.toast').forEach(t => t.remove()); return true; })()`);
       // Run the simulation forward without drawing (fast), to the time or event the shot wants.
       if (S.until === 'talking') {
-        await js(`(() => { const s = window.__sns.sim; for (let i = 0; i < 30 * 240; i++) { s.step(1 / 30);
+        await js(`(() => { const s = window.__cohuro.sim; for (let i = 0; i < 30 * 240; i++) { s.step(1 / 30);
           const I = s.talk.list.find(I => I.phase === 'talking'); if (I && (s.speaking(I.robot) || s.speaking(I.human)) && s.t - I.tp > 2) return s.t; } return -1; })()`);
-      } else await js(`(() => { const s = window.__sns.sim; while (s.t < ${S.t}) s.step(1 / 30); return s.t; })()`);
+      } else await js(`(() => { const s = window.__cohuro.sim; while (s.t < ${S.t}) s.step(1 / 30); return s.t; })()`);
       // Camera.
-      if (S.top) await js(`window.__sns.setCam('top'); true`);
-      else if (S.pov) await js(`(() => { const A = window.__sns; A.R.selected = A.sim.robots[0]; A.setCam('pov'); return true; })()`);
+      if (S.top) await js(`window.__cohuro.setCam('top'); true`);
+      else if (S.pov) await js(`(() => { const A = window.__cohuro; A.R.selected = A.sim.robots[0]; A.setCam('pov'); return true; })()`);
       else if (S.until === 'talking') {
-        await js(`(() => { const A = window.__sns, I = A.sim.talk.list.find(I => I.phase === 'talking'), r = I.robot, h = I.human;
+        await js(`(() => { const A = window.__cohuro, I = A.sim.talk.list.find(I => I.phase === 'talking'), r = I.robot, h = I.human;
           const mx = (r.x + h.x) / 2, mz = (r.z + h.z) / 2, dx = h.x - r.x, dz = h.z - r.z, d = Math.hypot(dx, dz) || 1;
           A.R.selected = null; A.setCam('orbit');
           A.R.camera.position.set(mx - dz / d * 4.2, 2.3, mz + dx / d * 4.2); A.R.controls.target.set(mx, 0.95, mz); A.R.controls.update(); return true; })()`);
       } else {
-        await js(`(() => { const A = window.__sns; A.setCam('orbit'); A.R.selected = ${S.inspect ? 'A.sim.robots[0]' : 'null'};
+        await js(`(() => { const A = window.__cohuro; A.setCam('orbit'); A.R.selected = ${S.inspect ? 'A.sim.robots[0]' : 'null'};
           A.R.camera.position.set(${S.cam}); A.R.controls.target.set(${S.at}); A.R.controls.update(); return true; })()`);
       }
       if (S.win) {
@@ -127,7 +127,7 @@ try {
       if (S.camera) {
         // The robot's RGB-D camera, as published on ROS: colour on the left, depth on the right (near = warm, far = cool,
         // no reading = black), drawn into a canvas in the page.
-        const url = await js(`(() => { const A = window.__sns, r = A.sim.robots[0], s = r.sensors.find(s => s.type === 'rgbd' || s.type === 'camera');
+        const url = await js(`(() => { const A = window.__cohuro, r = A.sim.robots[0], s = r.sensors.find(s => s.type === 'rgbd' || s.type === 'camera');
           const img = A.R.captureCamera(A.sim, r, s), w = img.w, h = img.h, gap = 12;
           const cv = document.createElement('canvas'); cv.width = w * 2 + gap; cv.height = h; const g = cv.getContext('2d');
           g.fillStyle = '#0d1013'; g.fillRect(0, 0, cv.width, h);

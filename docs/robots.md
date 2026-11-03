@@ -19,7 +19,7 @@ Any URDF robot can be added as a body too (see [URDF robots](urdf-robots.md)). B
 
 Every simulation step, each robot goes through the same five steps. Only step 4, the local planner, changes with the planner you choose:
 
-![How a robot moves, every simulation step](../ros2_ws/src/socnav_bridge/web/docs/img/robot-pipeline.svg "From task to motion: goal, global A* path, lookahead point, local planner, drive")
+![How a robot moves, every simulation step](../ros2_ws/src/cohuro_bridge/web/docs/img/robot-pipeline.svg "From task to motion: goal, global A* path, lookahead point, local planner, drive")
 
 | Planner | Behaviour |
 |---|---|
@@ -31,7 +31,7 @@ Every simulation step, each robot goes through the same five steps. Only step 4,
 
 Every planner except `naive` follows an A* global path that treats standing people, conversation circles, queues and parked robots as temporary obstacles. The path is planned again every 2.5 s, and after 3 s without moving. A robot on `dwa_social` or `social_force` that is still stuck after that (about 6 s), for example face to face with someone in a doorway who is waiting for it, or pressed into a corner, backs off for 1.5 s, unless someone is right behind it, to let the other one pass.
 
-![Proxemic zones and the social DWA planner](../ros2_ws/src/socnav_bridge/web/docs/img/social-dwa.svg "Left: the proxemic zones the metrics use. Right: social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way")
+![Proxemic zones and the social DWA planner](../ros2_ws/src/cohuro_bridge/web/docs/img/social-dwa.svg "Left: the proxemic zones the metrics use. Right: social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way")
 
 > [!TIP]
 > All planners share the same drive step and acceleration limits, so a batch comparison in [Results](results.md) compares only how they decide. The planner code is in `Sim._plan()` in `web/js/sim.js`.
@@ -67,6 +67,8 @@ Who presses the buttons is up to the scenario, with the robot's `autoLift`:
 | `"ask"` | Asks the people around it, out loud. Waiting at the landing it asks someone to call the elevator, in the car to press its floor. The nearest person walking about within 6 m answers ("Sure, I will get it for you."), walks to the buttons beside the doors, calls the car, and once the robot is in, sends it to the robot's floor; the robot thanks them. With nobody around it asks again every 15 s, and as soon as someone comes within range. |
 
 With `"ask"`, `liftHelp` changes how it asks: `{ "range": 6, "every": 15, "ask": "…", "send": "…", "reply": "…", "thanks": "…" }` (the distance in metres, the seconds between requests, and the lines the robot and its helper say). Who can help is described in [People](people.md#other-floors-stairs-and-elevators).
+
+A robot whose way is through a closed door, or one too little open for it, drives up to the door and waits there until it opens enough; people can be scripted to hold it open (see [Robots at closed doors](worlds.md#obstacles) and [People holding doors](worlds.md#people-holding-doors)).
 
 Without an elevator that serves both floors, the robot waits. Time spent waiting for an elevator doesn't count as frozen in the [metrics](results.md#metrics). The [INRIA scenario](worlds.md#the-inria-world) uses `"ask"`.
 

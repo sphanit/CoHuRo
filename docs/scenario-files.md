@@ -10,7 +10,7 @@ A scenario is one JSON object. Everything the editors set is in it, plus a few f
 
 1. Save the file into `web/scenarios/`, for example `web/scenarios/elevator_lobby.json`.
 2. Add it to `web/scenarios/index.json`: `["apartment_tb3.json", "lab_urdf.json", "elevator_lobby.json"]`.
-3. Reload. The scenario is in the library and the scenario list, and `#elevator_lobby` in the URL opens it directly. So does `ros2 launch socnav_bridge sim.launch.py scenario:=elevator_lobby`, or publishing `load elevator_lobby` on `/sim/control`.
+3. Reload. The scenario is in the library and the scenario list, and `#elevator_lobby` in the URL opens it directly. So does `ros2 launch cohuro_bridge sim.launch.py scenario:=elevator_lobby`, or publishing `load elevator_lobby` on `/sim/control`.
 
 The key is the file name unless the JSON has a `"key"`. The files in `web/scenarios/` are complete examples: `lab_urdf.json` (a custom layout with URDF robots), `apartment_tb3.json` (an imported mesh) and `inria_c104.json` (two floors, stairs, an elevator and doors).
 
@@ -159,6 +159,8 @@ On a group in `humans[]`, on a robot in `robots[]`, or on an `interact` event (w
 | Person close to a robot | `{ "when": { "robot": "r1", "humanWithin": 1.5 }, ... }` |
 | Robot reached goals | `{ "when": { "robot": "r1", "reached": 1 }, ... }` |
 | Robot waiting for an elevator | `{ "when": { "robot": "r1", "waitingLift": "landing" }, ... }` (`"landing"`: outside; `"car"`: inside, waiting to be sent; `true`: either) |
+| Robot waiting at a closed door | `{ "when": { "robot": "r1", "waitingDoor": "corridor_door" }, ... }` (a door's id, or `true`: any door). It fires once the robot is at the door, within 2 m of it |
+| Robot near a door | `{ "when": { "robot": "r1", "nearDoor": "corridor_door", "r": 3 }, ... }` (on the door's floor; `r` defaults to 2.5 m) |
 
 Add `"delay": 3` to run the action 3 s after the trigger (a person answering a moment after the robot asks). `near.r` defaults to 2 m, and `"reached": true` means 1.
 
@@ -175,7 +177,8 @@ Add `"delay": 3` to run the action 3 s after the trigger (a person answering a m
 | `remove` | `group` or `robot` | Take them out |
 | `interact` | `robot`, `human` (id or `nearest`) or `group`, `initiator`, `dialogue`, `respond`, `accept`, `decline`, ... | Start a conversation (see [Conversations and speech](conversations.md)) |
 | `say` | `robot`, `human` or `group` (its member nearest the robot), `text` | Say a line, spoken with text to speech |
-| `door` | `door` (its id), `open`: `true`, `false` or `"toggle"` (default) | Open or close a door |
+| `door` | `door` (its id), `open`: `true`, `false`, `"partial"`, a number from 0 (closed) to 1 (wide open), or `"toggle"` (default) | Open, part-open or close a door |
+| `holdDoor` | `door`, `open` (`"full"`, `"partial"`, 0 to 1, `"release"`), `robot`, `human` or `group`, `release`, `timeout`, `say`, `thanks` | A person opens the door and holds it until the robot is through (see [People holding doors](worlds.md#people-holding-doors)) |
 | `lift` | `lift` (its id; default the first elevator), `to` (a level; `"robot"`: the robot's floor; `"goal"`: the robot's goal's floor) and/or `open` (`true`, `false`, `"toggle"`); `robot` picks the robot for `"robot"` and `"goal"` | Call or send an elevator; open or close its doors. Calling a car to the floor it stands at opens its doors. |
 
 ### Examples
@@ -202,10 +205,25 @@ The robot asks for help at the elevator, and a moment later someone nearby calls
 
 Here the person's answer and the car arrive by script, whoever is nearby. For someone who really walks over to the buttons, give the robot `"autoLift": "ask"` instead (see [Robots and elevators](robots.md#robots-and-elevators)).
 
+Three things happen at the INRIA corridor door:
+
+1. The robot drives up to the closed door and waits there.
+2. Someone from the `staff` group comes and holds it part open, too narrow for the robot.
+3. 25 s after the robot started waiting, they open it wide, and the robot goes through:
+
+```json
+"events": [
+  { "when": { "robot": "r1", "waitingDoor": "corridor_door" }, "do": "holdDoor", "door": "corridor_door", "group": "staff", "open": "partial" },
+  { "when": { "robot": "r1", "waitingDoor": "corridor_door" }, "delay": 25, "do": "holdDoor", "door": "corridor_door", "open": "full" }
+]
+```
+
+Start the door closed (`"open": false` on the door). The second event finds the person already holding the door and changes how far they hold it open.
+
 ## Coordinates
 
 The editor uses metres on the ground plane: `x` to the right and `z` toward the viewer in the default view. Yaw is in degrees, with 0 facing +z and 90 facing +x.
 
 On ROS 2, everything is converted to REP-103: `X = x`, `Y = -z`, `yaw_ROS = yaw - 90°`.
 
-![Simulator and ROS 2 coordinates](../ros2_ws/src/socnav_bridge/web/docs/img/frames.svg "Left: the simulator's frame, seen from above. Right: the same in ROS 2. The bridge converts every message")
+![Simulator and ROS 2 coordinates](../ros2_ws/src/cohuro_bridge/web/docs/img/frames.svg "Left: the simulator's frame, seen from above. Right: the same in ROS 2. The bridge converts every message")

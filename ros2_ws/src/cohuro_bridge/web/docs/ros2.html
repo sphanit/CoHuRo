@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ROS 2 · CoHuRo docs</title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 20px var(--font-head); letter-spacing: .03em; color: var(--fg); text-decoration: none; }
+nav.side .brand img { width: 26px; height: 26px; display: block; }
+nav.side .brand .hu { color: #ffb547; } nav.side .brand .ro { color: var(--cyan); }  /* the logo's colours: person amber, robot cyan */
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><img src="../assets/logo.svg" alt=""><span>Co<span class="hu">Hu</span><span class="ro">Ro</span></span><small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html" class="on">ROS 2</a>
+<div class="subs"><a href="#building-the-package">Building the package</a><a href="#driving-a-robot-yourself">Driving a robot yourself</a><a href="#with-nav2">With Nav2</a><a href="#topics">Topics</a><a href="#frames-and-coordinates">Frames and coordinates</a><a href="#scripting-experiments-from-ros">Scripting experiments from ROS</a><a href="#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a><a href="#running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</a></div>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="4">Part 4 · Robots and ROS 2</p>
+<h1 id="ros-2">ROS 2</h1>
+<p>The <code>cohuro_bridge</code> package connects the simulator page to ROS 2 (Humble and Jazzy). The bridge node serves the page, talks to it over a WebSocket, and turns the simulation into ordinary ROS 2 topics: Nav2, RViz, <code>ros2 bag</code> and your own nodes see robots with odometry, TF and sensors, and people as ground truth. See <a href="getting-started.html#how-it-fits-together">How it fits together</a> for the picture.</p>
+<h2 id="building-the-package">Building the package</h2>
+<p>Tested on Ubuntu 22.04 with ROS 2 Humble, and Ubuntu 24.04 with ROS 2 Jazzy.</p>
+<div class="hl"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>HRI_Sim/ros2_ws
+sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>ros-<span class="nv">$ROS_DISTRO</span>-navigation2<span class="w">     </span><span class="c1"># only for nav2.launch.py; the bridge itself needs nothing extra</span>
+rosdep<span class="w"> </span>install<span class="w"> </span>--from-paths<span class="w"> </span>src<span class="w"> </span>--ignore-src<span class="w"> </span>-y<span class="w">  </span><span class="c1"># optional, installs the rest</span>
+colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install
+<span class="nb">source</span><span class="w"> </span>install/setup.bash
+</code></pre></div>
+
+<p>With <code>--symlink-install</code>, edits to the page (<code>web/</code>) show up after a reload; without it, run <code>colcon build</code> again after changing files.</p>
+<h2 id="driving-a-robot-yourself">Driving a robot yourself</h2>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>sim.launch.py
+</code></pre></div>
+
+<p>This starts the bridge and RViz, and opens <code>http://localhost:8080/#ros_nav2</code> in your browser (<code>open_browser:=false</code> skips that). The page connects to the bridge by itself, and the play controls show a green <strong>ROS 2</strong> chip.</p>
+<p>In the <strong>ROS 2: Nav2 through a plaza</strong> scenario, robot <code>r1</code> is on the <strong>External (ROS 2 cmd_vel)</strong> planner and waits for velocity commands:</p>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>-r<span class="w"> </span><span class="m">10</span><span class="w"> </span>/cmd_vel<span class="w"> </span>geometry_msgs/msg/Twist<span class="w"> </span><span class="s2">&quot;{linear: {x: 0.5}, angular: {z: 0.2}}&quot;</span>
+<span class="c1"># or the example controller (heads for the scenario goal, avoids lidar returns):</span>
+ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>reactive_controller<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span>
+<span class="c1"># or: ros2 launch cohuro_bridge sim.launch.py controller:=reactive</span>
+</code></pre></div>
+
+<p>Any scenario works: to hand a robot over to ROS, open the <strong>ROS 2</strong> window and click <strong>Let ROS drive this robot</strong>, or set its planner to External in the <strong>Robots</strong> window. The ROS 2 window also lists the topic names of every robot in the current scenario.</p>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>Only robots on the <strong>External (ROS 2 cmd_vel)</strong> planner follow <code>cmd_vel</code>. A robot on a built-in planner is still published (odometry, sensors), so you can record it or use it as a moving obstacle, but it ignores commands from ROS.</p>
+</div>
+<h2 id="with-nav2">With Nav2</h2>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>nav2.launch.py
+</code></pre></div>
+
+<p>This starts the bridge, RViz, Nav2's planner server, DWB controller, behavior server and BT navigator, and <code>goal_sender</code>. When the scenario starts, <code>goal_sender</code> sends the robot's goal to Nav2. You can also click <strong>2D Goal Pose</strong> in RViz: Nav2 and the simulator both receive it. The trial ends when the robot reaches its goal, and its metrics appear in Results and on <code>/sim/metrics</code>.</p>
+<ul>
+<li>Other scenarios: <code>ros2 launch cohuro_bridge nav2.launch.py scenario:=doorway</code>, then switch the robot to the External planner in the page.</li>
+<li>Your own Nav2 configuration: <code>params_file:=/path/to/params.yaml</code>.</li>
+<li>Localisation is perfect: the bridge publishes <code>map → odom</code> as identity, so AMCL is not needed. To test your own localisation, start the bridge with <code>publish_map_odom:=false</code>.</li>
+</ul>
+<p>Every launch argument and node parameter is in <a href="tools.html#running-the-simulator">Tools reference</a>.</p>
+<h2 id="topics">Topics</h2>
+<p>The first robot in the scenario uses root topics and frames, so Nav2 and RViz defaults work unchanged. Other robots are namespaced by their id: <code>/r2/cmd_vel</code>, frames <code>r2/odom</code> and <code>r2/base_link</code>. Choose a different root robot with <code>root_robot:=r2</code>. In the table, <code>[/id]</code> is that namespace.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Type</th>
+<th>Direction</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/clock</code></td>
+<td>rosgraph_msgs/Clock</td>
+<td>sim → ROS</td>
+<td>Simulation time. Run your nodes with <code>use_sim_time:=true</code>.</td>
+</tr>
+<tr>
+<td><code>/tf</code>, <code>/tf_static</code></td>
+<td>tf2_msgs/TFMessage</td>
+<td>sim → ROS</td>
+<td><code>map → odom → base_link</code> for each robot; static: URDF fixed joints, sensor frames and camera optical frames</td>
+</tr>
+<tr>
+<td><code>/map</code></td>
+<td>nav_msgs/OccupancyGrid</td>
+<td>sim → ROS</td>
+<td>Static obstacles, 0.1 m, transient local</td>
+</tr>
+<tr>
+<td><code>[/id]/odom</code></td>
+<td>nav_msgs/Odometry</td>
+<td>sim → ROS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>[/id]/scan</code></td>
+<td>sensor_msgs/LaserScan</td>
+<td>sim → ROS</td>
+<td>The robot's 2D lidar (one 2D lidar; with several, <code>[/id]/&lt;sensor&gt;/scan</code> each). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame <code>base_scan</code>. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots</td>
+</tr>
+<tr>
+<td><code>[/id]/&lt;sensor&gt;/points</code></td>
+<td>sensor_msgs/PointCloud2</td>
+<td>sim → ROS</td>
+<td>3D lidars: x, y, z in the sensor frame</td>
+</tr>
+<tr>
+<td><code>[/id]/&lt;sensor&gt;/image_raw</code>, <code>camera_info</code></td>
+<td>sensor_msgs/Image, CameraInfo</td>
+<td>sim → ROS</td>
+<td>RGB cameras (<code>rgb8</code>)</td>
+</tr>
+<tr>
+<td><code>[/id]/&lt;sensor&gt;/color/...</code>, <code>depth/...</code></td>
+<td>sensor_msgs/Image, CameraInfo</td>
+<td>sim → ROS</td>
+<td>RGB-D cameras: <code>image_raw</code> (<code>rgb8</code>, and <code>32FC1</code> depth in metres) and <code>camera_info</code>, in the camera's optical frame</td>
+</tr>
+<tr>
+<td><code>[/id]/sim_goal</code></td>
+<td>geometry_msgs/PoseStamped</td>
+<td>sim → ROS</td>
+<td>Scenario goal, transient local. Only for robots with the <code>external</code> planner</td>
+</tr>
+<tr>
+<td><code>[/id]/joint_states</code></td>
+<td>sensor_msgs/JointState</td>
+<td>sim → ROS</td>
+<td>Wheel joints of URDF robots, so <code>robot_state_publisher</code> can build the TF tree</td>
+</tr>
+<tr>
+<td><code>/humans/markers</code></td>
+<td>visualization_msgs/MarkerArray</td>
+<td>sim → ROS</td>
+<td>Bodies, ids, velocity arrows</td>
+</tr>
+<tr>
+<td><code>/humans/poses</code></td>
+<td>geometry_msgs/PoseArray</td>
+<td>sim → ROS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>/humans/state</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>id, x, y, yaw, vx, vy, group per person: ground truth for prediction models</td>
+</tr>
+<tr>
+<td><code>/sim/metrics</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>Min gap, proxemic-zone times, contacts, freezing, time to goal, path length (1 Hz)</td>
+</tr>
+<tr>
+<td><code>/sim/status</code>, <code>/sim/notes</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>Scenario name, seed and naming; scripted notes</td>
+</tr>
+<tr>
+<td><code>/door/state</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>Every door: <code>id</code>, <code>label</code>, <code>level</code>, <code>open</code> (0 closed to 1 wide open), <code>state</code> (<code>closed</code>, <code>partial</code>, <code>open</code>), and while someone holds it <code>holder</code>, <code>robot</code>, <code>phase</code>. Latched; published on every change</td>
+</tr>
+<tr>
+<td><code>[/id]/cmd_vel</code></td>
+<td>geometry_msgs/Twist</td>
+<td>ROS → sim</td>
+<td>Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. <code>cmd_vel_stamped:=true</code> for TwistStamped.</td>
+</tr>
+<tr>
+<td><code>[/id]/goal_pose</code></td>
+<td>geometry_msgs/PoseStamped</td>
+<td>ROS → sim</td>
+<td>Sets the robot's goal (RViz 2D Goal Pose)</td>
+</tr>
+<tr>
+<td><code>[/id]/plan</code></td>
+<td>nav_msgs/Path</td>
+<td>ROS → sim</td>
+<td>Drawn in the 3D view for external robots</td>
+</tr>
+<tr>
+<td><code>/sim/control</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td><code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;scenario key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>, <code>door &lt;id&gt; open\|close\|toggle\|partial\|&lt;0 to 1&gt;</code>, <code>lift &lt;id&gt; &lt;level&gt;\|open\|close\|toggle</code></td>
+</tr>
+<tr>
+<td><code>/door/hold</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>A person opens a door and holds it for a robot: <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door being held, it changes how far it is held open; <code>release</code> lets go</td>
+</tr>
+<tr>
+<td><code>/sim/scenario</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>A full scenario JSON (copy one from the Script window)</td>
+</tr>
+<tr>
+<td><code>/robot_description</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>URDF (transient local). Becomes a robot body in the page; <code>package://</code> meshes are served by the bridge from <code>/pkg/&lt;package&gt;/</code></td>
+</tr>
+<tr>
+<td><code>[/id]/audio</code>, <code>/humans/&lt;person&gt;/audio</code></td>
+<td>std_msgs/UInt8MultiArray</td>
+<td>both</td>
+<td>What the robot / person says, as audio: a whole WAV, MP3, OGG or FLAC file per message, or raw 16-bit PCM (<code>audio_rate</code>, <code>audio_channels</code>). Published to it: played on the speakers. Published by the bridge: text to speech of scripted lines (WAV)</td>
+</tr>
+<tr>
+<td><code>[/id]/audio_text</code>, <code>/humans/&lt;person&gt;/audio_text</code></td>
+<td>std_msgs/String</td>
+<td>both</td>
+<td>What the robot / person says, as text. Published to it: shown above them. Published by the bridge: scripted lines and lines typed in the page. Person ids use <code>_</code> for other characters: <code>walkers-3</code> → <code>/humans/walkers_3/...</code></td>
+</tr>
+<tr>
+<td><code>/interaction/start</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>Start a conversation: <code>r1 guest-1</code> (the robot asks), <code>guest-1 r1</code> (the person calls the robot), <code>r1</code> (nearest free person), or JSON <code>{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}</code></td>
+</tr>
+<tr>
+<td><code>/interaction/response</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>A person's answer to a robot that asked: <code>guest-1 accept</code> / <code>guest-1 decline</code>, or <code>{human, accept}</code></td>
+</tr>
+<tr>
+<td><code>/interaction/end</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>End a conversation: its id (<code>c2</code>), a robot or person id, or <code>all</code></td>
+</tr>
+<tr>
+<td><code>/interaction/state</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>Every conversation event (<code>started</code>, <code>approach</code>, <code>asking</code>, <code>accepted</code>, <code>declined</code>, <code>joining</code>, <code>talking</code>, <code>ended</code>, <code>error</code>), latched</td>
+</tr>
+<tr>
+<td><code>/sim/speech</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>sim → ROS</td>
+<td>Every line anyone says: speaker, text, source (<code>script</code>, <code>gui</code>, <code>ros</code>), conversation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sensors and their topics are described in <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>, speech and conversations in <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>.</p>
+<h2 id="frames-and-coordinates">Frames and coordinates</h2>
+<ul>
+<li><strong>TF</strong>: <code>map → odom → base frame</code> for every robot. For URDF robots the base frame is the URDF's root link (<code>base_footprint</code> for TurtleBot3); run <code>robot_state_publisher</code> with the same URDF to get the full tree and the robot model in RViz. The bridge also publishes the URDF's fixed joints and every sensor frame on <code>/tf_static</code>.</li>
+<li><strong>Coordinates</strong> follow REP-103 (x forward, y left, z up). The page's x / z map to ROS as <code>X = x</code>, <code>Y = -z</code>, <code>yaw_ROS = yaw_sim - 90°</code>; everything published is already converted (see <a href="scenario-files.html#coordinates">Coordinates</a>).</li>
+<li><strong>Time</strong>: <code>/clock</code> is simulation time. Run your nodes with <code>use_sim_time:=true</code>.</li>
+<li><strong>Floors</strong>: <code>/map</code> is the occupancy of floor 0, and poses are 2D, so a robot on another floor appears at its x, y on the same map.</li>
+</ul>
+<h2 id="scripting-experiments-from-ros">Scripting experiments from ROS</h2>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;load crowd&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;seed 42&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;door R7 open&#39;}&quot;</span><span class="w">      </span><span class="c1"># worlds with doors</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;door R7 partial&#39;}&quot;</span><span class="w">   </span><span class="c1"># part open (or a number, 0 to 1)</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door partial robot r1&#39;}&quot;</span><span class="w">   </span><span class="c1"># someone holds it part open</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door full&#39;}&quot;</span><span class="w">   </span><span class="c1"># ... now wide open</span>
+ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>/door/state
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lift lift -1&#39;}&quot;</span><span class="w">      </span><span class="c1"># call or send an elevator to level -1</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/scenario<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;</span><span class="k">$(</span>cat<span class="w"> </span>my_scenario.json<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;\n&#39;</span><span class="k">)</span><span class="s2">&#39;}&quot;</span>
+ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </span>/tf<span class="w"> </span>/odom<span class="w"> </span>/scan<span class="w"> </span>/humans/state<span class="w"> </span>/sim/metrics<span class="w"> </span>/cmd_vel<span class="w"> </span>/clock
+</code></pre></div>
+
+<p><code>/sim/control</code> takes <code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code> (0.1 to 8), <code>seed &lt;n&gt;</code>, <code>door &lt;id&gt; open|close|toggle|partial|&lt;0 to 1&gt;</code> and <code>lift &lt;id&gt; &lt;level&gt;|open|close|toggle</code>, with door and elevator ids as in the scenario (<code>R3</code>, <code>lift</code>). <code>/door/hold</code> has a person open a door and hold it for a robot (see <a href="worlds.html#people-holding-doors">People holding doors</a>), and switches between part and wide open while they hold it. Conversations are started and answered on their own topics; <code>tools/ros/talk_test.py</code> runs a whole one (see <a href="conversations.html#conversation-events">Conversation events</a>).</p>
+<h2 id="switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</h2>
+<p>You can change the world, load another scenario or restart at any time; ROS follows along:</p>
+<ul>
+<li>The bridge republishes <code>/map</code> (latched) and <code>map → odom</code>, and Nav2's global costmap picks up the new map, including a new size.</li>
+<li>Each restart begins a new <strong>trial</strong>. The simulator clock restarts at 0, but ROS time (<code>/clock</code>, all stamps) carries on from where it was, so TF buffers, Nav2 and <code>ros2 bag</code> never see time go backwards. <code>/sim/status</code> reports the current <code>time_offset</code> (ROS time = simulator time + offset).</li>
+<li>The scenario goal is published again on <code>sim_goal</code>, even if it is the same point. <code>goal_sender</code> cancels Nav2's goal from the previous trial, clears both costmaps (so obstacles from the previous world don't linger), waits 1 s of sim time for the costmaps to catch up with the robot's new start pose (<code>settle_time</code>) and sends the new goal. A goal given during a trial preempts the running one.</li>
+<li><code>sim_goal</code> is only published for robots ROS drives (<code>external</code> planner). In a scenario where the built-in planner drives the robot, Nav2 stays idle instead of chasing a robot that ignores its <code>/cmd_vel</code>.</li>
+<li>Laser scans are published one state update (50 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as <code>Failed to make progress</code>, <code>Controller patience exceeded</code> or <code>extrapolation into the past</code> errors.</li>
+<li>Robots keep their settings when only the world changes. A robot standing inside a wall in the new world is moved to the nearest free spot. Robots that ROS should drive must use the <code>external</code> planner in the new scenario too.</li>
+</ul>
+<h2 id="running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</h2>
+<ul>
+<li>While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted <code>end</code>) adds its metrics to Results and then <strong>keeps running</strong> instead of pausing. Without ROS it pauses.</li>
+<li>The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised. Rendering stops until you come back. If your browser still slows it down, start it with <code>--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows</code> (Chrome/Chromium).</li>
+</ul>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="urdf-robots.html"><small>Previous</small>URDF robots</a><a class="next" href="characters.html"><small>Next</small>Characters and animation</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

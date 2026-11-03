@@ -1,19 +1,23 @@
-# Social Navigation Simulator + ROS 2 bridge
+<img src="ros2_ws/src/cohuro_bridge/web/assets/logo.svg" alt="CoHuRo logo" width="80" align="right">
+
+# CoHuRo
+
+**A simulator for humans and robots sharing space.**
 
 A photoreal, browser-based simulator for human–robot interaction during navigation, with a ROS 2 bridge so Nav2 or your own controller can drive the robots. Robots and people can also stop and talk, standing or seated: conversations are started from scripts, at random or from ROS, and what they say is shown above them and played on the speakers (text to speech for scripted lines, or your own audio and text from ROS).
 
-![SocNav Sim: the Busy plaza scenario](ros2_ws/src/socnav_bridge/web/docs/img/hero.jpg)
+![CoHuRo: the Busy plaza scenario](ros2_ws/src/cohuro_bridge/web/docs/img/hero.jpg)
 
 <p align="center">
-<img src="ros2_ws/src/socnav_bridge/web/docs/img/office.jpg" alt="Open-plan office" width="24%">
-<img src="ros2_ws/src/socnav_bridge/web/docs/img/station.jpg" alt="Station concourse" width="24%">
-<img src="ros2_ws/src/socnav_bridge/web/docs/img/talk.jpg" alt="A robot talking with a visitor" width="24%">
-<img src="ros2_ws/src/socnav_bridge/web/docs/img/pov.jpg" alt="The robot's point of view" width="24%">
+<img src="ros2_ws/src/cohuro_bridge/web/docs/img/office.jpg" alt="Open-plan office" width="24%">
+<img src="ros2_ws/src/cohuro_bridge/web/docs/img/station.jpg" alt="Station concourse" width="24%">
+<img src="ros2_ws/src/cohuro_bridge/web/docs/img/talk.jpg" alt="A robot talking with a visitor" width="24%">
+<img src="ros2_ws/src/cohuro_bridge/web/docs/img/pov.jpg" alt="The robot's point of view" width="24%">
 </p>
 
 | | |
 |---|---|
-| 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes, use walking frames and climb stairs tread by tread |
+| 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes, use walking frames, climb stairs tread by tread and hold doors open for robots |
 | 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
 | 🏢 **Worlds** | Built-in places, your own floor plans as rectangles (`walk`), several floors with stairs, elevators and doors (such as the INRIA C104 building traced from its SLAM maps), imported meshes (GLB, OBJ, STL) |
 | 📡 **Sensors** | 2D and 3D lidars rendered against the 3D scene (like Gazebo's GPU lidar), RGB and RGB-D cameras, found in URDFs; ray overlay; POV through the robot's camera |
@@ -24,7 +28,7 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 > [!TIP]
 > **Full user guide: [docs/](docs/README.md)**, also in the app under Help → Documentation (with search). It has a page per topic, in five parts: start here, using the simulator, building scenarios (every scenario-file field is in [Scenario files](docs/scenario-files.md)), robots and ROS 2, and going further (every script, ROS node and launch file, with its options, is in [Tools reference](docs/tools.md)).
 
-![How the page, the bridge and ROS 2 fit together](ros2_ws/src/socnav_bridge/web/docs/img/architecture.svg)
+![How the page, the bridge and ROS 2 fit together](ros2_ws/src/cohuro_bridge/web/docs/img/architecture.svg)
 
 ```
 HRI_Sim/
@@ -32,16 +36,16 @@ HRI_Sim/
 ├── THIRD_PARTY_NOTICES.md           licences of the bundled third-party code and assets
 ├── serve.py                         run the simulator without ROS
 ├── tools/                           docs build and screenshots, Piper setup, character and animation builders, scenario and animation checks, ROS conversation test
-└── ros2_ws/src/socnav_bridge/       ROS 2 package (ament_python)
-    ├── socnav_bridge/bridge_node.py     WebSocket <-> ROS 2 bridge; also serves the page
-    ├── socnav_bridge/tts.py             text to speech for scripted dialogue (piper, espeak-ng, espeak, pico2wave, festival)
-    ├── socnav_bridge/piper_worker.py    Piper helper process (runs in Piper's own virtual environment)
-    ├── socnav_bridge/goal_sender.py     sends each scenario goal to Nav2 (NavigateToPose)
-    ├── socnav_bridge/reactive_controller.py   small example controller to copy from
+└── ros2_ws/src/cohuro_bridge/       ROS 2 package (ament_python)
+    ├── cohuro_bridge/bridge_node.py     WebSocket <-> ROS 2 bridge; also serves the page
+    ├── cohuro_bridge/tts.py             text to speech for scripted dialogue (piper, espeak-ng, espeak, pico2wave, festival)
+    ├── cohuro_bridge/piper_worker.py    Piper helper process (runs in Piper's own virtual environment)
+    ├── cohuro_bridge/goal_sender.py     sends each scenario goal to Nav2 (NavigateToPose)
+    ├── cohuro_bridge/reactive_controller.py   small example controller to copy from
     ├── launch/sim.launch.py             bridge + RViz (+ optional example controller)
     ├── launch/nav2.launch.py            bridge + RViz + minimal Nav2 stack + goal sender
     ├── config/nav2_params.yaml
-    ├── rviz/socnav.rviz
+    ├── rviz/cohuro.rviz
     └── web/                             the simulator (works offline, three.js bundled)
         ├── robots/   index.json + URDF robots (TurtleBot3 Burger, a primitive diffbot)
         ├── worlds/   index.json + world meshes (example apartment.glb)
@@ -58,7 +62,7 @@ python3 serve.py            # opens http://localhost:8080
 
 Use a desktop browser with WebGL (Chrome, Edge or Firefox). The page needs no internet connection.
 
-Scripted dialogue is spoken with a text-to-speech engine when one is installed, else with the browser's voices. For natural voices run `python3 tools/tts/setup_piper.py` once: it installs Piper in its own virtual environment (kept apart from the Python ROS uses) and downloads 10 voices into `~/.local/share/socnav_sim/piper`. `sudo apt install espeak-ng` is a lighter, robotic alternative. Browsers only play sound after you click on the page once.
+Scripted dialogue is spoken with a text-to-speech engine when one is installed, else with the browser's voices. For natural voices run `python3 tools/tts/setup_piper.py` once: it installs Piper in its own virtual environment (kept apart from the Python ROS uses) and downloads 10 voices into `~/.local/share/cohuro/piper`. `sudo apt install espeak-ng` is a lighter, robotic alternative. Browsers only play sound after you click on the page once.
 
 ## 2. Build the ROS 2 package
 
@@ -77,7 +81,7 @@ source install/setup.bash
 ### Bridge + RViz, drive the robot yourself
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py
+ros2 launch cohuro_bridge sim.launch.py
 ```
 
 The launch file opens `http://localhost:8080/#ros_nav2` in your browser (pass `open_browser:=false` to skip that). The page connects to the bridge automatically and the play controls show a green **ROS 2** chip.
@@ -87,8 +91,8 @@ In the **ROS 2: Nav2 through a plaza** scenario, robot `r1` uses the planner **E
 ```bash
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}, angular: {z: 0.2}}"
 # or the included example controller (heads for the scenario goal, avoids lidar returns):
-ros2 run socnav_bridge reactive_controller --ros-args -p use_sim_time:=true
-# or: ros2 launch socnav_bridge sim.launch.py controller:=reactive
+ros2 run cohuro_bridge reactive_controller --ros-args -p use_sim_time:=true
+# or: ros2 launch cohuro_bridge sim.launch.py controller:=reactive
 ```
 
 Any scenario works. To hand a robot over to ROS, open the **ROS 2** window and click **Let ROS drive this robot**, or set its planner to "External (ROS 2 cmd_vel)" in the **Robots** window. Robots with built-in planners are still published (odometry, lidar), so you can record them or use them as moving obstacles.
@@ -96,12 +100,12 @@ Any scenario works. To hand a robot over to ROS, open the **ROS 2** window and c
 ### With Nav2
 
 ```bash
-ros2 launch socnav_bridge nav2.launch.py
+ros2 launch cohuro_bridge nav2.launch.py
 ```
 
 This starts the bridge, RViz, Nav2's planner server, DWB controller, behavior server and BT navigator, and `goal_sender`. When the scenario starts, `goal_sender` sends the robot's goal to Nav2. You can also click **2D Goal Pose** in RViz: Nav2 and the simulator both receive it. The trial ends when the robot reaches its goal, and its metrics appear in the simulator's **Results** tab and on `/sim/metrics`.
 
-Other scenarios: `ros2 launch socnav_bridge nav2.launch.py scenario:=doorway`. Then switch the robot to the External planner in the page. Use your own Nav2 configuration with `params_file:=/path/to/params.yaml`.
+Other scenarios: `ros2 launch cohuro_bridge nav2.launch.py scenario:=doorway`. Then switch the robot to the External planner in the page. Use your own Nav2 configuration with `params_file:=/path/to/params.yaml`.
 
 Localization is perfect: the bridge publishes `map → odom` as identity, so AMCL is not needed. To test your own localization, launch the bridge with `publish_map_odom:=false`.
 
@@ -119,6 +123,7 @@ Scripting experiments from ROS:
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'load crowd'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'seed 42'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 open'}"      # worlds with doors
+ros2 topic pub --once /door/hold std_msgs/msg/String "{data: 'corridor_door partial'}"   # someone holds a door for the robot
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'lift lift -1'}"      # call an elevator to level -1
 ros2 topic pub --once /sim/scenario std_msgs/msg/String "{data: '$(cat my_scenario.json | tr -d '\n')'}"
 ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
@@ -127,7 +132,7 @@ ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
 Conversations from ROS (in the `talk_ros` scenario; the Talk window in the page shows the transcript). `python3 tools/ros/talk_test.py` runs a whole conversation between `visitors-6` and `r1` and checks each step; by hand:
 
 ```bash
-ros2 launch socnav_bridge sim.launch.py scenario:=talk_ros
+ros2 launch cohuro_bridge sim.launch.py scenario:=talk_ros
 ros2 topic pub --once /interaction/start std_msgs/msg/String "{data: 'r1 guest-1'}"
 ros2 topic pub --once /interaction/response std_msgs/msg/String "{data: 'guest-1 accept'}"
 ros2 topic pub --once /audio_text std_msgs/msg/String "{data: 'Hello! How can I help you?'}"
@@ -177,6 +182,6 @@ To run the page on another machine, open `http://<bridge-host>:8080`. It connect
 - **"Cannot reach ws://localhost:9095"**: the bridge log should say `Waiting for the simulator on ws://localhost:9095 (listening on ...)`. Each connection attempt is logged: `Simulator page connected`, or `Rejected a connection ... ` with the reason. Opening `http://localhost:9095` in a browser should show a short text message from the bridge; if it doesn't load, something else is using the port or blocking it. Run `ss -ltnp | grep 9095` to see which process owns it.
 - **Page stays on "Not connected"**: check that the bridge is running and the URL in the ROS 2 window matches `ws_port`.
 - **Robot ignores Nav2**: its planner must be "External (ROS 2 cmd_vel)". Run `ros2 topic echo /cmd_vel` to confirm Nav2 publishes.
-- **Map not shown in RViz**: the Map display's durability must be *Transient Local* (preset in `socnav.rviz`).
+- **Map not shown in RViz**: the Map display's durability must be *Transient Local* (preset in `cohuro.rviz`).
 - **`Address already in use`**: another process holds the port. Pass `http_port:=8081 ws_port:=9096`.
 - **Nav2 fails to start on Jazzy or newer**: check the planner plugin name in your params (`nav2_navfn_planner::NavfnPlanner`). `nav2.launch.py` rewrites it automatically for the bundled file.

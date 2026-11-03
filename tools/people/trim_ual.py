@@ -69,7 +69,7 @@ if missing: sys.exit(f'missing clips: {missing}')
 scene = {'nodes': [remap[i] for i in j['scenes'][j.get('scene', 0)]['nodes'] if i in remap]}
 while len(out_bin) % 4: out_bin.append(0)
 # Write the GLB: header (magic 'glTF', version 2, total length), JSON chunk padded with spaces, binary chunk.
-g = {'asset': {'version': '2.0', 'generator': 'socnav_sim trim_ual.py',
+g = {'asset': {'version': '2.0', 'generator': 'cohuro trim_ual.py',
                'copyright': 'Universal Animation Library by Quaternius, CC0 1.0 (https://quaternius.com)'},
      'scene': 0, 'scenes': [scene], 'nodes': nodes, 'animations': anims,
      'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(out_bin)}]}

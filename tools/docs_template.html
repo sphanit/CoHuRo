@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><!--TITLE--></title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
      previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
@@ -36,8 +37,9 @@ body {
 nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
   padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
 nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
-  font: 600 18px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
-nav.side .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  font: 600 20px var(--font-head); letter-spacing: .03em; color: var(--fg); text-decoration: none; }
+nav.side .brand img { width: 26px; height: 26px; display: block; }
+nav.side .brand .hu { color: #ffb547; } nav.side .brand .ro { color: var(--cyan); }  /* the logo's colours: person amber, robot cyan */
 nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
 nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
   border: 1px solid var(--line); border-radius: 8px; outline: none; }
@@ -203,7 +205,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <body>
 <div class="wrap">
 <nav class="side" aria-label="Documentation">
-<a class="brand" href="index.html"><i></i>SocNav Sim<small>docs</small></a>
+<a class="brand" href="index.html"><img src="../assets/logo.svg" alt=""><span>Co<span class="hu">Hu</span><span class="ro">Ro</span></span><small>docs</small></a>
 <input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
 <button class="menu" type="button" aria-expanded="false">Contents</button>
 <div class="results" hidden></div>
