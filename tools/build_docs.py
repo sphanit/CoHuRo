@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""Regenerate web/docs.html (the in-app Help -> Documentation page) from DOCUMENTATION.md.
+"""Build the documentation site (web/docs/, shown under Help -> Documentation) from the Markdown pages in docs/.
 
     python3 tools/build_docs.py
 
-Only the <main> content and the <nav> section list are replaced; the page's head and styles are kept. Needs
-python-markdown (pip install markdown, or apt install python3-markdown). With Pygments installed, code blocks are
-syntax-coloured; without it they are plain.
+docs/README.md is the home page. Its "## " headings are the parts of the guide, and the links to pages in the lists
+under them give the order of the pages. Every page becomes web/docs/<page>.html on the page template
+tools/docs_template.html, with the list of pages in the sidebar, the page's own sections under it, and links to the
+previous and next page. web/docs/search.js holds the text of every section, for the search box. Links between pages
+are checked: the build lists any that point to a page or section that does not exist, and exits with status 1.
 
-DOCUMENTATION.md is written so it also reads well on GitHub. A few GitHub conventions become styled HTML here:
+Needs python-markdown (pip install markdown, or apt install python3-markdown). With Pygments installed, code blocks
+are syntax-coloured; without it they are plain.
+
+The pages are written so they also read well on GitHub. A few GitHub conventions become styled HTML here:
   > [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]   ->  coloured callout boxes
   ![alt](path "caption")  alone in a paragraph                    ->  <figure> with a caption
   <p align="center"> with several <img>                           ->  an image gallery (captions from alt text)
-  image paths ros2_ws/src/socnav_bridge/web/...                   ->  relative to the page (docs/img/...)
+  image paths ../ros2_ws/src/socnav_bridge/web/docs/...            ->  relative to the page (img/...)
+  links to other-page.md#section                                  ->  other-page.html#section
 """
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -21,9 +28,10 @@ from pathlib import Path
 import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / 'DOCUMENTATION.md'
-DST = ROOT / 'ros2_ws' / 'src' / 'socnav_bridge' / 'web' / 'docs.html'
-WEB_PREFIX = 'ros2_ws/src/socnav_bridge/web/'   # image paths in the Markdown are relative to the repository root
+SRC = ROOT / 'docs'
+OUT = ROOT / 'ros2_ws' / 'src' / 'socnav_bridge' / 'web' / 'docs'
+TEMPLATE = ROOT / 'tools' / 'docs_template.html'
+WEB_PREFIX = '../ros2_ws/src/socnav_bridge/web/docs/'   # image paths in the Markdown are relative to docs/
 
 ALERTS = {'NOTE': 'Note', 'TIP': 'Tip', 'IMPORTANT': 'Important', 'WARNING': 'Warning', 'CAUTION': 'Caution'}
 
@@ -101,10 +109,10 @@ def figures(body):
     return re.sub(r'<p align="center">\s*((?:<img [^>]+>\s*)+)</p>', gallery, body)
 
 
-def build_body(md):
+def to_html(md, home=False):
     md = nest_in_lists(alerts_to_html(md))
     exts = ['tables', 'fenced_code', 'toc', 'md_in_html', 'attr_list', 'sane_lists']
-    cfg = {'toc': {'toc_depth': '2-4'}}
+    cfg = {'toc': {'toc_depth': '1-4'}}
     try:
         import pygments  # noqa: F401  (only to know whether code can be coloured)
         exts.append('codehilite')
@@ -112,46 +120,107 @@ def build_body(md):
     except ImportError:
         pass
     body = markdown.markdown(md, extensions=exts, extension_configs=cfg)
-    body = body.replace(f'src="{WEB_PREFIX}', 'src="')
-    body = body.replace(f'href="{WEB_PREFIX}', 'href="')
+    body = body.replace(f'src="{WEB_PREFIX}', 'src="').replace(f'href="{WEB_PREFIX}', 'href="')
+    # links between pages: page.md -> page.html, README.md -> index.html
+    body = re.sub(r'href="(?:\./)?README\.md(#[^"]*)?"', lambda m: f'href="index.html{m.group(1) or ""}"', body)
+    body = re.sub(r'href="(?:\./)?([\w-]+)\.md(#[^"]*)?"', lambda m: f'href="{m.group(1)}.html{m.group(2) or ""}"', body)
     body = figures(body)
-    # The first figure, right under the title, is the banner.
-    body = body.replace('<figure>', '<figure class="hero">', 1)
+    if home:  # the banner under the title, and the page lists as cards (the link, then its description)
+        body = body.replace('<figure>', '<figure class="hero">', 1)
+        body = re.sub(r'(<li><a href="[\w-]+\.html">[^<]*</a>):\s*(\w)', lambda m: m.group(1) + m.group(2).upper(), body)
     # Tables scroll sideways on narrow screens instead of widening the page.
-    body = re.sub(r'<table>', '<div class="table"><table>', body)
-    body = body.replace('</table>', '</table></div>')
+    body = body.replace('<table>', '<div class="table"><table>').replace('</table>', '</table></div>')
     # Images load lazily, except the banner.
     body = re.sub(r'<img (?![^>]*loading=)', '<img loading="lazy" ', body)
-    body = body.replace('<figure class="hero"><img loading="lazy" ', '<figure class="hero"><img ', 1)
-    return body
+    return body.replace('<figure class="hero"><img loading="lazy" ', '<figure class="hero"><img ', 1)
 
 
-def build_nav(body):
-    """The sidebar: one link per section (h2)."""
-    links = []
-    for i, (hid, text) in enumerate(re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)):
-        label = html.unescape(re.sub(r'<[^>]+>', '', text))
-        links.append(f'<a href="#{hid}" data-n="{i + 1:02d}">{html.escape(label)}</a>')
-    return '\n'.join(links)
+def strip(s):
+    return html.unescape(re.sub(r'<[^>]+>', '', s)).strip()
+
+
+def read_index():
+    """The parts and pages, in order, from docs/README.md: [(part, [(page, title)])]."""
+    parts, cur = [], None
+    for line in (SRC / 'README.md').read_text(encoding='utf-8').split('\n'):
+        m = re.match(r'^## (.+)', line)
+        if m:
+            cur = (re.sub(r'^\W+\s*', '', m.group(1)).strip(), [])
+            parts.append(cur)
+        m = re.match(r'^\s*[-*] \*{0,2}\[([^\]]+)\]\(([\w-]+)\.md\)', line)
+        if m and cur:
+            cur[1].append((m.group(2), m.group(1)))
+    return [p for p in parts if p[1]]
+
+
+def build_nav(parts, page, sections):
+    """The sidebar: the parts and their pages; under the current page, its sections (h2)."""
+    out = [f'<a href="index.html" class="home{" on" if page == "index" else ""}">Home</a>']
+    for n, (part, pages) in enumerate(parts, 1):
+        out.append(f'<p class="part" data-part="{n}">{html.escape(part)}</p>')
+        for key, title in pages:
+            on = ' class="on"' if key == page else ''
+            out.append(f'<a href="{key}.html"{on}>{html.escape(title)}</a>')
+            if key == page and sections:
+                out.append('<div class="subs">' + ''.join(f'<a href="#{a}">{html.escape(t)}</a>' for a, t in sections) + '</div>')
+    return '\n'.join(out)
+
+
+def search_entries(key, title, body):
+    """One entry per section (h2, h3) of a page, the text before the first one belonging to the page itself: its
+    anchor, heading and plain text, for the search box."""
+    out, head, anchor = [], title, ''
+    for chunk in re.split(r'(<h[23] id="[^"]+">.*?</h[23]>)', body):
+        m = re.match(r'<h[23] id="([^"]+)">(.*?)</h[23]>', chunk)
+        if m:
+            anchor, head = m.group(1), strip(m.group(2))
+            continue
+        text = re.sub(r'\s+', ' ', strip(re.sub(r'<pre.*?</pre>', ' ', chunk, flags=re.S)))
+        if text or anchor:
+            out.append({'p': f'{key}.html', 'page': title, 'h': head, 'a': anchor, 't': text[:2000]})
+    return out
 
 
 def main():
-    page = DST.read_text(encoding='utf-8')
-    # Search from <body> on, so a mention of <main> in a comment in the head is never taken for the element.
-    m = re.compile(r'(<main[^>]*>)(.*?)(</main>)', re.S).search(page, page.find('<body'))
-    if not m:
-        sys.exit(f'{DST}: no <main> element to fill')
-    body = build_body(SRC.read_text(encoding='utf-8'))
-    out = page[:m.start(2)] + '\n' + body + '\n\n' + page[m.end(2):]
-    # The section list sits between these two markers in the page's <nav>.
-    n = re.search(r'(<!-- sections -->)(.*?)(<!-- /sections -->)', out, re.S)
-    if n:
-        out = out[:n.start(2)] + '\n' + build_nav(body) + '\n' + out[n.end(2):]
-    if out != page:
-        DST.write_text(out, encoding='utf-8')
-        print(f'Updated {DST.relative_to(ROOT)}')
-    else:
-        print('docs.html is up to date')
+    template = TEMPLATE.read_text(encoding='utf-8')
+    parts = read_index()
+    order = [(key, title, n) for n, (_, pages) in enumerate(parts, 1) for key, title in pages]
+    built = {'index': ('SocNav Sim documentation', to_html((SRC / 'README.md').read_text(encoding='utf-8'), home=True), 0)}
+    for key, title, n in order:
+        built[key] = (title, to_html((SRC / f'{key}.md').read_text(encoding='utf-8')), n)
+    # every link between pages, and within a page, must land on a page and a section that exist
+    ids, links = {}, []
+    for key, (_, body, _) in built.items():
+        ids[key] = set(re.findall(r'id="([^"]+)"', body))
+        links += [(key, p, a) for p, a in re.findall(r'href="([\w-]+)\.html(?:#([^"]*))?"', body)]
+        links += [(key, key, a) for a in re.findall(r'href="#([^"]+)"', body)]
+    bad = [f'{src}.md -> {p}.html' + (f'#{a}' if a else '') for src, p, a in links if p not in ids or (a and a not in ids[p])]
+    for b in bad:
+        print('Broken link:', b, file=sys.stderr)
+    OUT.mkdir(parents=True, exist_ok=True)
+    pages = [('index', 'Home')] + [(k, t) for k, t, _ in order]
+    index = []
+    for i, (key, (title, body, n)) in enumerate(built.items()):
+        prev_, next_ = (pages[i - 1] if i else None), (pages[i + 1] if i + 1 < len(pages) else None)
+        pager = '<nav class="pager" aria-label="Previous and next page">' + \
+            (f'<a class="prev" href="{prev_[0]}.html"><small>Previous</small>{html.escape(prev_[1])}</a>' if prev_ else '<span></span>') + \
+            (f'<a class="next" href="{next_[0]}.html"><small>Next</small>{html.escape(next_[1])}</a>' if next_ else '<span></span>') + '</nav>'
+        crumb = f'<p class="crumb" data-part="{n}">Part {n} · {html.escape(parts[n - 1][0])}</p>\n' if n else ''
+        sections = [(a, strip(t)) for a, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)] if n else []
+        out = (template.replace('<!--TITLE-->', html.escape(title if not n else f'{title} · SocNav Sim docs'))
+               .replace('<!--NAV-->', build_nav(parts, key, sections))
+               .replace('<!--MAINCLASS-->', 'home' if not n else 'page')
+               .replace('<!--MAIN-->', crumb + body).replace('<!--PAGER-->', pager))
+        index += search_entries(key, title if n else 'Home', body)
+        path = OUT / f'{key}.html'
+        if not path.exists() or path.read_text(encoding='utf-8') != out:
+            path.write_text(out, encoding='utf-8')
+    (OUT / 'search.js').write_text('window.DOCS_INDEX = ' + json.dumps(index, ensure_ascii=False, separators=(',', ':')) + ';\n', encoding='utf-8')
+    for p in OUT.glob('*.html'):
+        if p.stem not in built:
+            print('Not a page any more, delete it:', p.relative_to(ROOT), file=sys.stderr)
+    print(f'Built {len(built)} pages in {OUT.relative_to(ROOT)}: ' + (f'{len(bad)} broken links' if bad else 'all links resolve'))
+    sys.exit(1 if bad else 0)
 
 
 if __name__ == '__main__':

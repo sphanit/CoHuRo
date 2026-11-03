@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conversations and speech · SocNav Sim docs</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 18px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
+nav.side .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><i></i>SocNav Sim<small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html" class="on">Conversations and speech</a>
+<div class="subs"><a href="#how-a-conversation-goes">How a conversation goes</a><a href="#starting-a-conversation">Starting a conversation</a><a href="#answering">Answering</a><a href="#dialogues">Dialogues</a><a href="#speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</a><a href="#speech-and-conversation-topics">Speech and conversation topics</a><a href="#conversation-events">Conversation events</a><a href="#conversation-settings-in-the-editors">Conversation settings in the editors</a></div>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="page">
+<p class="crumb" data-part="3">Part 3 · Building scenarios</p>
+<h1 id="conversations-and-speech">Conversations and speech</h1>
+<p>Robots and people can stop and talk to each other: standing, or with the person staying seated. Either one can start. A person a robot asks can say yes or no. What anyone says appears in a speech bubble above them and plays through the computer's speakers. Conversations can be fully scripted (dialogues spoken with text to speech), fully driven from ROS (your dialogue system sends the text and audio), typed in the page, or any mix of these.</p>
+<figure><img loading="lazy" alt="A robot and a visitor talking in the plaza" src="img/talk.jpg" /><figcaption>Conversations: info robot in a plaza. The robot answers a visitor; its line is shown above it and spoken with text to speech</figcaption></figure>
+<h2 id="how-a-conversation-goes">How a conversation goes</h2>
+<figure><img loading="lazy" alt="Phases of a conversation" src="img/conversation.svg" /><figcaption>The phases of a conversation, and the events published on /interaction/state</figcaption></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Phase (event)</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Robot approaching (<code>approach</code>)</td>
+<td>A robot that asks from further away than <code>callDist</code> (4 m between bodies) first drives towards the person. The person carries on and has not noticed it yet.</td>
+</tr>
+<tr>
+<td>Asking (<code>asking</code>)</td>
+<td>The robot stops and turns to the person, and says its opening line if its dialogue starts with the robot. The person stops, looks at the robot and decides (see <a href="#answering">Answering</a>).</td>
+</tr>
+<tr>
+<td>Declining (after <code>declined</code>)</td>
+<td>The person shakes their head, says their <code>decline</code> line if they have one, and carries on.</td>
+</tr>
+<tr>
+<td>Coming together (<code>joining</code>)</td>
+<td>One of them walks up to the other, to <code>talkGap</code> (0.8 m between bodies).</td>
+</tr>
+<tr>
+<td>Talking (<code>talking</code>)</td>
+<td>They face each other. Whoever is speaking uses the talking animation, standing or seated, and people listening to the robot nod now and then. The dialogue runs one line at a time.</td>
+</tr>
+<tr>
+<td>Ended (<code>ended</code>)</td>
+<td>Both go back to what they were doing. For <code>cooldown</code> (30 s) the person neither starts a conversation by themselves nor is chosen by one that starts by itself.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every phase change is also published on <code>/interaction/state</code>, with a few more events (<code>started</code>, <code>accepted</code>, <code>declined</code>, <code>error</code>). See <a href="#conversation-events">Conversation events</a>.</p>
+<p>Who walks up to whom:</p>
+<ul>
+<li>A person who is <strong>sitting</strong>, standing in a <strong>conversation circle</strong> or <strong>queuing</strong> stays where they are, and the robot comes to them. It picks a spot in front of them if there is room (beside them at a desk).</li>
+<li>Otherwise the one who started walks up: the robot when it asked, the person when they called the robot over. The robot stops and waits for them.</li>
+<li>A robot on the <strong>External (ROS 2 cmd_vel)</strong> planner is driven by your controller, so the simulator never moves it. A person who can walk goes to it. For a seated person, your controller has to bring the robot within talking distance; the conversation waits up to <code>joinTimeout</code> (45 s) and then fails.</li>
+<li>A person who calls a robot over without walking to it (sitting, in a circle or in a queue) raises a hand and waves until it arrives.</li>
+</ul>
+<p>While they talk, the robot's light turns violet and pulses with its voice, a dashed violet line on the floor joins the two (<code>View → Conversation links</code>), and both get name labels.</p>
+<h2 id="starting-a-conversation">Starting a conversation</h2>
+<ul>
+<li><strong>Talk window</strong> (<code>Talk</code> menu, or <code>T</code>): choose the robot (or the nearest free one), the person (a specific person, the nearest free person, or the nearest in a group), who starts, how the person answers and, optionally, a dialogue. Then click <code>Start</code>. The inspector also has <code>Talk to the nearest person</code> for a robot and <code>Call a robot over</code> for a person.</li>
+<li>
+<p><strong>Script events</strong>: the <code>interact</code> action, with any trigger. For example, the robot asks whoever comes within 2 m:</p>
+<div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;humanWithin&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;interact&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;human&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;nearest&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;dialogue&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;R: Hello! Can I help you?&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;H: No thanks, just looking.&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<p><code>human</code> is a person's id or <code>"nearest"</code>; <code>group</code> picks the nearest free member of a group instead. <code>"initiator": "human"</code> makes the person start. The event can also carry <code>respond</code>, <code>accept</code>, <code>decline</code> and the timing fields below.</p>
+</li>
+<li>
+<p><strong>By themselves</strong>: give a person group or a robot an <code>interaction.initiate</code> chance. Each time a person and a robot come within <code>range</code> (3 m between bodies) of each other counts as one encounter, and the chance is drawn once per encounter. The draws use their own random stream from the scenario seed, so the same seed replays the same conversations, and conversation settings never change anything else in a run.</p>
+</li>
+<li><strong>From ROS</strong>: publish on <code>/interaction/start</code> (see <a href="#speech-and-conversation-topics">Speech and conversation topics</a>).</li>
+</ul>
+<p>A robot or person can be in one conversation at a time.</p>
+<h2 id="answering">Answering</h2>
+<p>How a person answers a robot that asks is the <code>respond</code> setting of their group, or of the conversation itself:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>respond</code></th>
+<th>The person</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>random</code> (default)</td>
+<td>Agrees with chance <code>accept</code> (0.75), after a short pause to think. Drawn from the scenario seed.</td>
+</tr>
+<tr>
+<td><code>ros</code></td>
+<td>Waits for an answer from <code>/interaction/response</code>, or from the <code>Accept</code> / <code>Decline</code> buttons in the Talk window or the inspector. Without an answer within <code>responseTimeout</code> (20 s), they decline.</td>
+</tr>
+<tr>
+<td><code>accept</code>, <code>decline</code></td>
+<td>Always agrees, or always declines.</td>
+</tr>
+</tbody>
+</table></div>
+<p>An answer can arrive early, while the robot is still approaching; it counts once the robot asks.</p>
+<h2 id="dialogues">Dialogues</h2>
+<p>A dialogue is a list of turns, one per line:</p>
+<div class="hl"><pre><span></span><code>R: Hello! Can I help you find something?
+H: Yes, where is the museum?
+R: Walk straight ahead and turn right after the fountain.
+H: [wait 15]
+R: Enjoy your visit.
+</code></pre></div>
+
+<ul>
+<li><code>R:</code> is the robot and <code>H:</code> the person (<code>Robot:</code>, <code>Human:</code>, <code>P:</code> and <code>Person:</code> work too, in any case). Lines without one of these are skipped. Scripted lines are spoken with text to speech.</li>
+<li><code>[wait 15]</code> waits up to 15 s for that side to say something from ROS or the Talk window, then carries on. This mixes a script with a live party, for example a scripted visitor talking to a robot whose answers come from your dialogue system.</li>
+<li>Each line starts <code>turnGap</code> (0.4 s) after the previous one has finished playing. In JSON a line can also be an object, <code>{ "who": "robot", "text": "...", "pause": 1.5 }</code>, with its own pause after it.</li>
+<li>A line the one who starts has first is their opening line: the robot says it as it asks, and the person as they call the robot over.</li>
+</ul>
+<p>Which dialogue a conversation uses:</p>
+<ol>
+<li>Its own: from the <code>interact</code> event, the Talk window or <code>/interaction/start</code>.</li>
+<li>Otherwise the robot's (<code>robots[].interaction.dialogue</code>) when the robot starts, and the person's group's (<code>humans[].interaction.dialogue</code>) when the person starts. Each falls back to the other.</li>
+<li>
+<p>A list of several dialogues (a list of lists) gives alternatives. They are used in a shuffled rotation, so none comes round again until all have been used, and never the same one twice in a row. Lists of <code>decline</code> lines rotate the same way. The order comes from the scenario seed for scripted and random-start conversations, so runs replay. For conversations started in the page or from ROS it is random, so repeated tests hear different dialogues.</p>
+<p>Give every group that may talk its own dialogues. A group without any falls back to the robot's dialogue, which is written for the robot's side of a conversation.</p>
+</li>
+</ol>
+<p>Without any dialogue the conversation is <strong>free</strong>: lines come from the Talk window or ROS. It ends after <code>timeout</code> seconds (30) in which nobody says anything (<code>0</code> = never), or when you end it.</p>
+<h2 id="speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where a line comes from</th>
+<th>Shown above the speaker</th>
+<th>Audio</th>
+<th>Sent to ROS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scripted dialogue, <code>say</code> events</td>
+<td>yes</td>
+<td>text to speech</td>
+<td>the speaker's <code>audio</code> (WAV) and <code>audio_text</code>, <code>/sim/speech</code></td>
+</tr>
+<tr>
+<td>Typed in the Talk window</td>
+<td>yes</td>
+<td>none: typed lines are never spoken</td>
+<td>the speaker's <code>audio_text</code>, <code>/sim/speech</code></td>
+</tr>
+<tr>
+<td>A robot's or person's <code>audio_text</code> / <code>audio</code> topic</td>
+<td>yes</td>
+<td>the audio you send, if any</td>
+<td><code>/sim/speech</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Text to speech</strong> for scripted lines comes from, in order:</p>
+<ol>
+<li>The ROS bridge, when the page is connected to it. It uses Piper if it is set up, else <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code> (parameter <code>tts_engine</code>, default <code>auto</code>), and also publishes the audio on the speaker's <code>audio</code> topic, so your robot software hears scripted people as audio as well as text.</li>
+<li><code>serve.py</code>, without ROS, with the same engines.</li>
+<li>The browser's own voices.</li>
+<li>Nothing: the line is shown as text only.</li>
+</ol>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p><strong>Piper</strong> gives natural neural voices and is the recommended engine. Set it up once with the commands below; without it, <code>sudo apt install espeak-ng</code> gives a robotic but working voice.</p>
+</div>
+<p>Set Piper up once:</p>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w">                </span><span class="c1"># 4 female, 4 male, 2 robot voices, about 850 MB with Piper itself</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--set<span class="w"> </span>small<span class="w">    </span><span class="c1"># 1 voice of each kind, about 430 MB</span>
+python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--add<span class="w"> </span>en_GB-alba-medium:female<span class="w">   </span><span class="c1"># one more voice from huggingface.co/rhasspy/piper-voices</span>
+</code></pre></div>
+
+<p>It installs Piper into its own virtual environment and downloads the voices into <code>~/.local/share/socnav_sim/piper</code> (or <code>$SOCNAV_PIPER_HOME</code>). Piper's Python packages (numpy 2, onnxruntime) never mix with the Python ROS uses. Then restart <code>serve.py</code> or the bridge: they say <code>Text to speech for scripted lines: piper (10 voices)</code>. Piper runs as a small helper process that keeps voices loaded, so a line takes a fraction of a second after the first one in each voice. Without the setup, <code>sudo apt install espeak-ng</code> gives a robotic but working voice.</p>
+<p>Every person sounds different. The voice follows their character: a woman's voice for women and girls, a man's for men and boys. Children speak higher and older people slower, and each person gets their own voice from the pool, with their own speed. Robots speak with the robot voices.</p>
+<p>To choose a voice, give a robot or a person group a <code>voice</code>:</p>
+<div class="hl"><pre><span></span><code><span class="nt">&quot;voice&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;en_GB-jenny_dioco-medium&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rate&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">150</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;pitch&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">55</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<ul>
+<li><code>model</code> picks a downloaded Piper voice.</li>
+<li><code>engine</code> makes this agent use another engine when it is available, for example <code>"engine": "espeak"</code> for a robot that should sound like a machine.</li>
+<li><code>variant</code> (espeak's <code>m1</code>–<code>m7</code>, <code>f1</code>–<code>f5</code>, <code>klatt</code>, <code>whisper</code>...) and <code>lang</code> apply to espeak.</li>
+<li><code>pitch</code> runs 0–99, with 50 being the voice's own pitch; <code>rate</code> is in words per minute.</li>
+</ul>
+<p><strong>Sound</strong> plays through the computer's default speakers. The sound button or <kbd>M</kbd> switches speech on and off, and the Talk window has a volume slider. Switching sound off stops playback only: text to speech is still published on ROS.</p>
+<div class="callout important">
+<p class="callout-title">Important</p>
+<p>Browsers only allow a page to play sound after you click or press a key on it. Until then the sound button in the play controls is amber and lines are shown as text only.</p>
+</div>
+<p><strong>Timing</strong>: a scripted line lasts until its audio has played, so the conversation keeps pace with the voices. Without audio (sound off, no engine, or the browser not allowed to play sound yet), a line lasts its estimated length, about 165 words a minute of simulation time. Batch runs and headless runs always use the estimate.</p>
+<p><strong>Bubbles</strong> sit above the speaker's name label and show who is speaking and where the line came from (<code>typed</code>, <code>ROS</code>; scripted lines have no tag). A line that arrives as audio first shows 🔊 until its text arrives.</p>
+<p><strong>Audio and text from ROS</strong> for the same robot or person are joined into one line when they arrive within 2.5 s of each other, in either order. Audio that arrives while that agent's earlier audio is still playing is queued behind it and plays without a gap, so you can stream a reply in chunks. Different speakers can talk at the same time.</p>
+<h2 id="speech-and-conversation-topics">Speech and conversation topics</h2>
+<p>Each robot and each person has two speech topics. Messages you publish there are played and shown in the simulator, and the bridge publishes there what the simulator makes them say. The bridge ignores its own messages when they come back to it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Type</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[/&lt;robot&gt;]/audio</code></td>
+<td>std_msgs/UInt8MultiArray</td>
+<td>Audio of what the robot says. The first robot uses <code>/audio</code>, like <code>/cmd_vel</code>.</td>
+</tr>
+<tr>
+<td><code>[/&lt;robot&gt;]/audio_text</code></td>
+<td>std_msgs/String</td>
+<td>Text of what the robot says</td>
+</tr>
+<tr>
+<td><code>/humans/&lt;person&gt;/audio</code></td>
+<td>std_msgs/UInt8MultiArray</td>
+<td>Audio of what the person says</td>
+</tr>
+<tr>
+<td><code>/humans/&lt;person&gt;/audio_text</code></td>
+<td>std_msgs/String</td>
+<td>Text of what the person says</td>
+</tr>
+<tr>
+<td><code>/interaction/start</code></td>
+<td>std_msgs/String</td>
+<td>Start a conversation (in)</td>
+</tr>
+<tr>
+<td><code>/interaction/response</code></td>
+<td>std_msgs/String</td>
+<td>A person's answer (in)</td>
+</tr>
+<tr>
+<td><code>/interaction/end</code></td>
+<td>std_msgs/String</td>
+<td>End conversations (in)</td>
+</tr>
+<tr>
+<td><code>/interaction/state</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>Every change of every conversation (out, latched)</td>
+</tr>
+<tr>
+<td><code>/sim/speech</code></td>
+<td>std_msgs/String (JSON)</td>
+<td>Every line anyone says (out)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Audio</strong> messages hold a whole audio file in <code>data</code>: WAV, MP3, OGG or FLAC, anything the browser can decode. Raw 16-bit little-endian PCM also works, at the bridge's <code>audio_rate</code> (16000 Hz) and <code>audio_channels</code> (1). The bridge's own audio is WAV, with <code>layout.dim[0].label</code> set to <code>audio/wav</code>.</li>
+<li><strong>Person names</strong> in topics have every character other than letters, digits and <code>_</code> replaced by <code>_</code>: <code>walkers-3</code> uses <code>/humans/walkers_3/audio_text</code>. Commands accept ids written either way. With very large crowds, <code>human_topics:=false</code> turns the per-person topics off.</li>
+<li><strong><code>/interaction/start</code></strong>: two ids, the first of which starts. <code>r1 guest-1</code> means the robot asks, and <code>guest-1 r1</code> means the person calls the robot over. <code>r1</code> alone (or <code>r1 nearest</code>) makes the robot ask the nearest free person, and <code>guest-1</code> alone makes the person call the nearest free robot. JSON gives every option: <code>{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}</code>.</li>
+<li><strong><code>/interaction/response</code></strong>: <code>guest-1 accept</code> or <code>guest-1 decline</code>. <code>accept</code> alone answers the first conversation that is waiting. In JSON: <code>{"human": "guest-1", "accept": true}</code>.</li>
+<li><strong><code>/interaction/end</code></strong>: a conversation id (<code>c2</code>), a robot or person id (ends theirs), or <code>all</code> / empty.</li>
+<li><strong><code>/interaction/state</code></strong>: one JSON message for every change in every conversation. See <a href="#conversation-events">Conversation events</a> below.</li>
+<li><strong><code>/sim/speech</code></strong>: <code>{t, id, agent, kind, text, source, interaction, tts, topic}</code> with <code>source</code> one of <code>script</code>, <code>gui</code> or <code>ros</code>. Audio from ROS that arrived before its text is published again with <code>"update": true</code> once the text is in.</li>
+</ul>
+<h2 id="conversation-events">Conversation events</h2>
+<p><code>/interaction/state</code> gets one message each time a conversation changes. It is latched, so a node that starts late still receives the most recent event. Each message names its <code>event</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>When it is sent</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>started</code></td>
+<td>A conversation was created: in the page, by a script event, by a random start or on <code>/interaction/start</code></td>
+<td>Always the first event of a conversation. It carries the conversation's <code>id</code> (<code>c1</code>, <code>c2</code>...), <code>robot</code>, <code>human</code> and <code>initiator</code>.</td>
+</tr>
+<tr>
+<td><code>approach</code></td>
+<td>The robot started it but is further than <code>callDist</code> (4 m) from the person</td>
+<td>The robot drives closer. The person carries on and has not noticed it yet. Only sent when a robot starts from far away.</td>
+</tr>
+<tr>
+<td><code>asking</code></td>
+<td>The robot is close enough to ask</td>
+<td>Both stop. The robot says its opening line if its dialogue starts with one, and the person decides. With <code>respond: ros</code> this is the moment to publish an answer on <code>/interaction/response</code>.</td>
+</tr>
+<tr>
+<td><code>accepted</code></td>
+<td>The person said yes</td>
+<td><code>by</code> tells who decided: <code>random</code>, <code>accept</code>, <code>ros</code> (from <code>/interaction/response</code>) or <code>gui</code> (the Accept button). <code>joining</code> follows.</td>
+</tr>
+<tr>
+<td><code>declined</code></td>
+<td>The person said no</td>
+<td><code>by</code> is <code>timeout</code> when no answer came within <code>responseTimeout</code>. The person shakes their head and says their <code>decline</code> line if they have one; then <code>ended</code> follows, with outcome <code>declined</code>.</td>
+</tr>
+<tr>
+<td><code>joining</code></td>
+<td>They come together</td>
+<td>One walks up to the other until they are <code>talkGap</code> (0.8 m) apart (see who walks, above). When a person starts the conversation, this comes straight after <code>started</code>, with no asking.</td>
+</tr>
+<tr>
+<td><code>talking</code></td>
+<td>They are close enough and face each other</td>
+<td>The dialogue runs, or lines come from ROS and the Talk window.</td>
+</tr>
+<tr>
+<td><code>ended</code></td>
+<td>It is over</td>
+<td>Both go back to what they were doing. <code>outcome</code> says how it ended and <code>reason</code> gives details (below).</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>A command on <code>/interaction/start</code>, <code>/response</code> or <code>/end</code> could not be carried out</td>
+<td>For example an unknown id, someone already in a conversation, or no conversation waiting for an answer. Carries <code>command</code> and <code>error</code> instead of the conversation fields.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Typical sequences:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Events</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The robot asks someone far away, who agrees</td>
+<td><code>started</code> → <code>approach</code> → <code>asking</code> → <code>accepted</code> → <code>joining</code> → <code>talking</code> → <code>ended</code></td>
+</tr>
+<tr>
+<td>The robot asks someone nearby, who declines</td>
+<td><code>started</code> → <code>asking</code> → <code>declined</code> → <code>ended</code> (outcome <code>declined</code>)</td>
+</tr>
+<tr>
+<td>A person calls the robot over</td>
+<td><code>started</code> → <code>joining</code> → <code>talking</code> → <code>ended</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Fields of every conversation event:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>t</code></td>
+<td>ROS time of the event (simulation time plus the trial offset, like every stamp)</td>
+</tr>
+<tr>
+<td><code>event</code></td>
+<td>One of the events above</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>Conversation id: <code>c1</code>, <code>c2</code>... in the order they started this trial</td>
+</tr>
+<tr>
+<td><code>robot</code>, <code>human</code></td>
+<td>Who is talking</td>
+</tr>
+<tr>
+<td><code>initiator</code></td>
+<td><code>robot</code> or <code>human</code></td>
+</tr>
+<tr>
+<td><code>phase</code></td>
+<td>The phase it is in now: <code>approach</code>, <code>asking</code>, <code>declining</code>, <code>joining</code>, <code>talking</code> or <code>ended</code></td>
+</tr>
+<tr>
+<td><code>respond</code></td>
+<td>How the person answers: <code>random</code>, <code>ros</code>, <code>accept</code> or <code>decline</code></td>
+</tr>
+<tr>
+<td><code>decision</code></td>
+<td><code>true</code> (agreed), <code>false</code> (declined) or <code>null</code> (not decided, or the person started it)</td>
+</tr>
+<tr>
+<td><code>by</code></td>
+<td>Who decided: <code>random</code>, <code>accept</code>, <code>decline</code>, <code>ros</code>, <code>gui</code> or <code>timeout</code></td>
+</tr>
+<tr>
+<td><code>outcome</code>, <code>reason</code></td>
+<td>Set in <code>ended</code>: see below</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>What started it: <code>script</code>, <code>random</code>, <code>gui</code> or <code>ros</code></td>
+</tr>
+<tr>
+<td><code>gap</code></td>
+<td>Distance between their bodies, in metres</td>
+</tr>
+<tr>
+<td><code>line</code>, <code>lines</code></td>
+<td>Dialogue progress: lines said so far, and lines in the dialogue (0 for a free conversation)</td>
+</tr>
+<tr>
+<td><code>t0</code></td>
+<td>Simulation time it started</td>
+</tr>
+</tbody>
+</table></div>
+<p>Outcomes in <code>ended</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>completed</code></td>
+<td>The dialogue ran to its end, or a free conversation fell silent for <code>timeout</code> seconds after someone had spoken</td>
+</tr>
+<tr>
+<td><code>declined</code></td>
+<td>The person said no, or did not answer in time (<code>reason</code>: <code>no answer</code>)</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>A free conversation in which nobody said anything for <code>timeout</code> seconds</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>They could not get close enough: the robot never got within <code>callDist</code>, or they could not come together within <code>joinTimeout</code></td>
+</tr>
+<tr>
+<td><code>aborted</code></td>
+<td>Someone moved away during the conversation (more than 2.5 m beyond <code>talkGap</code> for 2 s), or left the scene</td>
+</tr>
+<tr>
+<td><code>ended</code></td>
+<td>Ended by <code>/interaction/end</code>, the End button or a script; <code>reason</code> says which</td>
+</tr>
+</tbody>
+</table></div>
+<p>An example:</p>
+<div class="hl"><pre><span></span><code><span class="p">{</span><span class="nt">&quot;t&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1042.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;event&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;accepted&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;c3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;human&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;guest-1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;initiator&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;robot&quot;</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">&quot;phase&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;asking&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;respond&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;decision&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;by&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;outcome&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;reason&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">&quot;source&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ros&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;gap&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.42</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;line&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;lines&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;t0&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">35.1</span><span class="p">}</span>
+</code></pre></div>
+
+<p><code>tools/ros/talk_test.py</code> runs a whole conversation from ROS and checks every step (see <a href="tools.html#toolsrostalk_testpy">Tools reference</a>). By hand, in the <code>talk_ros</code> scenario:</p>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/interaction/start<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;r1 guest-1&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/interaction/response<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;guest-1 accept&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/audio_text<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;Hello! How can I help you?&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/guest_1/audio_text<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;Where is the exit?&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>/interaction/state
+</code></pre></div>
+
+<p>Sending a WAV file as the robot's voice:</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">array</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">time</span><span class="o">,</span><span class="w"> </span><span class="nn">rclpy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">std_msgs.msg</span><span class="w"> </span><span class="kn">import</span> <span class="n">UInt8MultiArray</span>
+<span class="n">rclpy</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+<span class="n">node</span> <span class="o">=</span> <span class="n">rclpy</span><span class="o">.</span><span class="n">create_node</span><span class="p">(</span><span class="s1">&#39;say_wav&#39;</span><span class="p">)</span>
+<span class="n">pub</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">UInt8MultiArray</span><span class="p">,</span> <span class="s1">&#39;/audio&#39;</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)</span>  <span class="c1"># let the bridge discover the publisher</span>
+<span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">UInt8MultiArray</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">array</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="s1">&#39;B&#39;</span><span class="p">,</span> <span class="nb">open</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s1">&#39;rb&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">())))</span>
+<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.5</span><span class="p">)</span>
+</code></pre></div>
+
+<h2 id="conversation-settings-in-the-editors">Conversation settings in the editors</h2>
+<p>Each group card in <strong>People</strong> and each robot card in <strong>Robots</strong> has a <code>Conversations</code> section: how the people answer robots and their chance to accept, the chance to start a conversation and within what range, the dialogue (one turn per line), and what people say when they decline. The <strong>Script</strong> window adds the <code>Start a conversation</code> and <code>Say a line (spoken)</code> actions.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="sensors.html"><small>Previous</small>Sensors</a><a class="next" href="worlds.html"><small>Next</small>Worlds</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

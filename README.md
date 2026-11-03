@@ -15,23 +15,23 @@ A photoreal, browser-based simulator for human–robot interaction during naviga
 |---|---|
 | 🚶 **People** | Social force crowds that walk, queue, chat in groups, sit at desks, carry boxes, use walking frames and climb stairs tread by tread |
 | 🤖 **Robots** | Built-in bodies or any URDF; planners `dwa_social`, `social_force`, `stop_wait`, `naive`, or ROS 2 / Nav2 |
+| 🏢 **Worlds** | Built-in places, your own floor plans as rectangles (`walk`), several floors with stairs, elevators and doors (such as the INRIA C104 building traced from its SLAM maps), imported meshes (GLB, OBJ, STL) |
 | 📡 **Sensors** | 2D and 3D lidars rendered against the 3D scene (like Gazebo's GPU lidar), RGB and RGB-D cameras, found in URDFs; ray overlay; POV through the robot's camera |
-| 🏢 **Worlds** | Built-in environments, imported meshes and custom layouts with several floors, stairs, elevators and doors, such as the INRIA C104 building traced from its SLAM maps |
 | 💬 **Conversations** | Robots and people ask, accept or decline and talk, with speech bubbles and text to speech |
 | 📊 **Metrics** | Minimum gap, time in Hall's proxemic zones, contacts, freezing, group intrusions, batch comparisons |
 | 🔌 **ROS 2** | `/clock`, `/tf`, `/map`, odometry, lidar, people ground truth, `cmd_vel`, goals, speech topics |
 
 > [!TIP]
-> **Full user guide: [DOCUMENTATION.md](DOCUMENTATION.md)**, also in the app under Help → Documentation. Every script, ROS node and launch file, with its options, is in its "Tools reference" section.
+> **Full user guide: [docs/](docs/README.md)**, also in the app under Help → Documentation (with search). It has a page per topic, in five parts: start here, using the simulator, building scenarios (every scenario-file field is in [Scenario files](docs/scenario-files.md)), robots and ROS 2, and going further (every script, ROS node and launch file, with its options, is in [Tools reference](docs/tools.md)).
 
 ![How the page, the bridge and ROS 2 fit together](ros2_ws/src/socnav_bridge/web/docs/img/architecture.svg)
 
 ```
 HRI_Sim/
-├── DOCUMENTATION.md                 features, scenario/world/robot formats, extending the code
+├── docs/                            the user guide, one Markdown page per topic (built into web/docs/ by tools/build_docs.py)
 ├── THIRD_PARTY_NOTICES.md           licences of the bundled third-party code and assets
 ├── serve.py                         run the simulator without ROS
-├── tools/                           docs build and screenshots, Piper setup, character and animation builders, animation check, ROS conversation test
+├── tools/                           docs build and screenshots, Piper setup, character and animation builders, scenario and animation checks, ROS conversation test
 └── ros2_ws/src/socnav_bridge/       ROS 2 package (ament_python)
     ├── socnav_bridge/bridge_node.py     WebSocket <-> ROS 2 bridge; also serves the page
     ├── socnav_bridge/tts.py             text to speech for scripted dialogue (piper, espeak-ng, espeak, pico2wave, festival)
@@ -46,7 +46,7 @@ HRI_Sim/
         ├── robots/   index.json + URDF robots (TurtleBot3 Burger, a primitive diffbot)
         ├── worlds/   index.json + world meshes (example apartment.glb)
         ├── scenarios/ index.json + extra scenario files
-        └── docs/img/ screenshots and diagrams used by the documentation
+        └── docs/     the documentation site (built), and img/ with its screenshots and diagrams
 ```
 
 ## 1. Run the simulator on its own (no ROS)
@@ -109,36 +109,7 @@ Localization is perfect: the bridge publishes `map → odom` as identity, so AMC
 
 The first robot in the scenario uses root topics and frames, so Nav2 and RViz defaults work unchanged. Other robots are namespaced by their id: `/r2/cmd_vel`, frames `r2/odom` and `r2/base_link`. Choose a different root robot with `root_robot:=r2`.
 
-| Topic | Type | Direction | Notes |
-|---|---|---|---|
-| `/clock` | rosgraph_msgs/Clock | sim → ROS | Simulation time. Run your nodes with `use_sim_time:=true`. |
-| `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot; static: URDF fixed joints, sensor frames and camera optical frames |
-| `/map` | nav_msgs/OccupancyGrid | sim → ROS | Static obstacles, 0.1 m, transient local |
-| `[/id]/odom` | nav_msgs/Odometry | sim → ROS | |
-| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar (one 2D lidar; with several, `[/id]/<sensor>/scan` each). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
-| `[/id]/<sensor>/points` | sensor_msgs/PointCloud2 | sim → ROS | 3D lidars: x, y, z in the sensor frame |
-| `[/id]/<sensor>/image_raw`, `camera_info` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB cameras (`rgb8`) |
-| `[/id]/<sensor>/color/...`, `depth/...` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB-D cameras: `image_raw` (`rgb8`, and `32FC1` depth in metres) and `camera_info`, in the camera's optical frame |
-| `[/id]/sim_goal` | geometry_msgs/PoseStamped | sim → ROS | Scenario goal, transient local. Only for robots with the `external` planner |
-| `[/id]/joint_states` | sensor_msgs/JointState | sim → ROS | Wheel joints of URDF robots, so `robot_state_publisher` can build the TF tree |
-| `/humans/markers` | visualization_msgs/MarkerArray | sim → ROS | Bodies, ids, velocity arrows |
-| `/humans/poses` | geometry_msgs/PoseArray | sim → ROS | |
-| `/humans/state` | std_msgs/String (JSON) | sim → ROS | id, x, y, yaw, vx, vy, group per person: ground truth for prediction models |
-| `/sim/metrics` | std_msgs/String (JSON) | sim → ROS | Min gap, proxemic-zone times, contacts, freezing, time to goal, path length (1 Hz) |
-| `/sim/status`, `/sim/notes` | std_msgs/String (JSON) | sim → ROS | Scenario name, seed and naming; scripted notes |
-| `[/id]/cmd_vel` | geometry_msgs/Twist | ROS → sim | Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. `cmd_vel_stamped:=true` for TwistStamped. |
-| `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose) |
-| `[/id]/plan` | nav_msgs/Path | ROS → sim | Drawn in the 3D view for external robots |
-| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `door <id> open\|close\|toggle`, `lift <id> <level>\|open\|close` |
-| `/sim/scenario` | std_msgs/String | ROS → sim | A full scenario JSON (copy one from the Script window) |
-| `/robot_description` | std_msgs/String | ROS → sim | URDF (transient local). Becomes a robot body in the page; `package://` meshes are served by the bridge from `/pkg/<package>/` |
-| `[/id]/audio`, `/humans/<person>/audio` | std_msgs/UInt8MultiArray | both | What the robot / person says, as audio: a whole WAV, MP3, OGG or FLAC file per message, or raw 16-bit PCM (`audio_rate`, `audio_channels`). Published to it: played on the speakers. Published by the bridge: text to speech of scripted lines (WAV) |
-| `[/id]/audio_text`, `/humans/<person>/audio_text` | std_msgs/String | both | What the robot / person says, as text. Published to it: shown above them. Published by the bridge: scripted lines and lines typed in the page. Person ids use `_` for other characters: `walkers-3` → `/humans/walkers_3/...` |
-| `/interaction/start` | std_msgs/String | ROS → sim | Start a conversation: `r1 guest-1` (the robot asks), `guest-1 r1` (the person calls the robot), `r1` (nearest free person), or JSON `{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}` |
-| `/interaction/response` | std_msgs/String | ROS → sim | A person's answer to a robot that asked: `guest-1 accept` / `guest-1 decline`, or `{human, accept}` |
-| `/interaction/end` | std_msgs/String | ROS → sim | End a conversation: its id (`c2`), a robot or person id, or `all` |
-| `/interaction/state` | std_msgs/String (JSON) | sim → ROS | Every conversation event (`started`, `approach`, `asking`, `accepted`, `declined`, `joining`, `talking`, `ended`, `error`), latched |
-| `/sim/speech` | std_msgs/String (JSON) | sim → ROS | Every line anyone says: speaker, text, source (`script`, `gui`, `ros`), conversation |
+The main ones: `/clock`, `/tf`, `/map`, `[/id]/odom`, `[/id]/scan` and the other sensors, `[/id]/cmd_vel` (robots on the External planner), `[/id]/goal_pose`, `[/id]/sim_goal` (for Nav2), people as `/humans/markers`, `/humans/poses` and `/humans/state`, `/sim/metrics`, `/sim/control`, and speech and conversation topics. **Every topic, with its type and direction, is in [docs/ros2.md](docs/ros2.md#topics).**
 
 For URDF robots the base frame is the URDF's root link (`base_footprint` for TurtleBot3), so TF is `map → odom → base_footprint`. Run `robot_state_publisher` with the same URDF to get the full tree and the robot model in RViz.
 
@@ -164,7 +135,7 @@ ros2 topic pub --once /humans/guest_1/audio_text std_msgs/msg/String "{data: 'Wh
 ros2 topic echo /interaction/state
 ```
 
-Robots carry sensors (2D and 3D lidars, RGB and RGB-D cameras): found in a URDF robot's description when it is imported, or set per robot in the Robots window. See "Sensors" in DOCUMENTATION.md; the `sensors` scenario has all four kinds.
+Robots carry sensors (2D and 3D lidars, RGB and RGB-D cameras): found in a URDF robot's description when it is imported, or set per robot in the Robots window. See [Sensors](docs/sensors.md); the `sensors` scenario has all four kinds.
 
 Scenario keys: `plaza, frontal, overtake, crossing, corner, doorway, groups, queue, crowd, follow, guide, warehouse, office, station, sensors, ros_nav2, talk_plaza, talk_office, talk_ros, sandbox, apartment_tb3, lab_urdf, inria_c104` (plus any you add to `web/scenarios/index.json`).
 

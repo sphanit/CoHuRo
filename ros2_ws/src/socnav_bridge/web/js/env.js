@@ -4,7 +4,7 @@
 
 // The built-in places. outdoor: sky and sun instead of a ceiling and room lights; floor: the floor material
 // (materials.js); lighting: the lighting moods offered for the place, the first being the default.
-// The geometry of each place is built in buildEnv below; its decoration (buildings, doors, signs) in world.js.
+// The geometry of each place is built in buildEnv below; its decoration (buildings, doors, signs) in render.js (_dressing).
 export const ENV_PRESETS = {
   plaza:     { label: 'City plaza',        outdoor: true,  floor: 'paving',   lighting: ['day', 'sunset', 'overcast', 'night'] },
   corridor:  { label: 'Hallways',          outdoor: false, floor: 'vinyl',    lighting: ['bright', 'warm', 'dim'] },

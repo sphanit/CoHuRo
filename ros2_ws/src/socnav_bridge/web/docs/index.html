@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SocNav Sim documentation</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- The template of every documentation page. tools/build_docs.py fills in the title, the sidebar, the page and the
+     previous / next links from the Markdown pages in docs/. Edit the styles and layout here, the text there. The
+     colours are the simulator's own (robots cyan, people teal, conversations violet, warnings amber). -->
+<script>
+  // Shown inside the simulator's Help window (an iframe): a narrower sidebar, and a link to open it in a tab.
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --panel: #12161a; --field: #1a2026; --line: #29313a; --fg: #e7eaed; --text: #cfd5db; --muted: #8c97a2;
+  --cyan: #35d6ff; --teal: #3ad1c4; --violet: #b37dff; --amber: #ffb02e; --red: #ff5a5a; --green: #3ee07a; --pink: #f472b6;
+  --font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+html { scroll-padding-top: 20px; scroll-behavior: smooth; }
+body {
+  margin: 0; color: var(--fg); font: 16px/1.65 var(--font-ui);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, rgba(53, 214, 255, .10), transparent 62%),
+    radial-gradient(900px 460px at 8% -4%, rgba(179, 125, 255, .09), transparent 60%),
+    var(--bg);
+}
+::selection { background: rgba(53, 214, 255, .28); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; max-width: 1300px; margin: 0 auto; padding: 28px 24px 64px; }
+
+/* sidebar: search, the parts and their pages, the current page's sections */
+nav.side { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 1px;
+  padding: 16px 12px; background: rgba(18, 22, 26, .72); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); }
+nav.side .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--line);
+  font: 600 18px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
+nav.side .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+nav.side .brand small { margin-left: auto; font: 500 11px var(--font-data); letter-spacing: 0; color: var(--muted); text-transform: none; }
+nav.side .search { margin: 0 2px 6px; padding: 7px 10px; font: 13.5px var(--font-ui); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; outline: none; }
+nav.side .search:focus { border-color: var(--cyan); }
+nav.side .search::placeholder { color: #6c7884; }
+nav.side .pages { display: grid; gap: 1px; }
+nav.side .pages > a { color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+nav.side .pages > a:hover { color: var(--fg); background: var(--field); }
+nav.side .pages > a.on { color: var(--fg); background: rgba(53, 214, 255, .10); box-shadow: inset 2px 0 0 var(--cyan); }
+nav.side p.part { display: flex; align-items: center; gap: 10px; margin: 14px 10px 3px; font: 600 11px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #6c7884; }
+nav.side p.part::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+nav.side .subs { display: grid; margin: 2px 0 8px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+nav.side .subs a { color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.35; padding: 4px 9px; border-radius: 6px; }
+nav.side .subs a:hover { color: var(--fg); }
+nav.side .subs a.cur { color: var(--fg); background: var(--field); }
+nav.side .menu { display: none; margin: 0 2px 4px; padding: 7px 10px; font: 600 13px var(--font-ui); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+nav.side .menu::after { content: ' ▾'; color: var(--muted); }
+nav.side.open .menu::after { content: ' ▴'; }
+nav.side .tab { display: none; margin: 12px 10px 0; font-size: 12.5px; color: var(--muted); }
+.embed nav.side .tab { display: block; }
+
+/* search results (replace the page list while searching) */
+.results { display: grid; gap: 2px; }
+.results a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.results a:hover, .results a.sel { background: var(--field); }
+.results b { display: block; color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.results small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 1px; }
+.results mark { background: rgba(255, 176, 46, .25); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+.results p { margin: 6px 10px; font-size: 13px; color: var(--muted); }
+
+/* text */
+main { min-width: 0; }
+main > * { max-width: 82ch; }
+main > figure, main > .gallery, main > .table, main > .hl, main > pre, main > .pager { max-width: none; }
+.crumb { --c: var(--cyan); margin: 8px 0 2px; font: 600 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.crumb[data-part="2"] { --c: var(--teal); } .crumb[data-part="3"] { --c: var(--violet); } .crumb[data-part="4"] { --c: var(--amber); } .crumb[data-part="5"] { --c: var(--green); }
+h1 { font: 600 52px/1.04 var(--font-head); letter-spacing: .005em; margin: 4px 0 16px; text-wrap: balance;
+  background: linear-gradient(92deg, #f2f5f7 10%, var(--cyan) 58%, var(--violet) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.page h1 { font-size: 46px; }
+h1 + p { font-size: 18.5px; line-height: 1.6; color: var(--text); }
+h2 { position: relative; font: 600 31px/1.15 var(--font-head); letter-spacing: .01em; margin: 64px 0 12px; padding-top: 22px; border-top: 1px solid var(--line); text-wrap: balance; }
+h2::after { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; border-radius: 3px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+h3 { display: flex; align-items: center; gap: 11px; font: 600 22px/1.25 var(--font-head); letter-spacing: .015em; margin: 40px 0 10px; }
+h3::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px rgba(53, 214, 255, .6); }
+h4 { font: 600 15px var(--font-data); margin: 28px 0 8px; color: var(--fg); }
+h4 code { font-size: 15px; }
+p, li { color: var(--text); }
+strong { color: var(--fg); font-weight: 600; }
+a { color: var(--cyan); text-decoration-color: rgba(53, 214, 255, .35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--cyan); }
+ul, ol { padding-left: 1.4em; }
+li { margin: 4px 0; }
+li::marker { color: var(--cyan); }
+hr { border: 0; height: 1px; background: var(--line); margin: 40px 0; }
+
+/* the home page: each part's pages as cards */
+main.home h2 { font-size: 26px; margin-top: 48px; }
+main.home h2 + ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: none; }
+main.home h2 + ul li { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: border-color .15s, transform .15s; }
+main.home h2 + ul li:hover { border-color: var(--cyan); transform: translateY(-1px); }
+main.home h2 + ul li a { display: block; margin-bottom: 4px; font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); text-decoration: none; }
+main.home h2 + ul li a::after { content: ' →'; color: var(--cyan); }
+
+/* code */
+code { font: 13.5px var(--font-data); color: #8fe6ff; background: rgba(53, 214, 255, .07); border: 1px solid rgba(53, 214, 255, .14); padding: 1px 5px; border-radius: 5px; }
+a code { color: inherit; }
+p code, li code { overflow-wrap: anywhere; }   /* long paths wrap on narrow screens instead of widening the page */
+pre { margin: 16px 0; padding: 15px 18px; overflow-x: auto; background: #0a0d10; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+pre code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; line-height: 1.65; }
+.hl { margin: 16px 0; }
+.hl pre { margin: 0; }
+.hl .c, .hl .c1, .hl .cm, .hl .ch, .hl .cs, .hl .cp { color: #6c7884; font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .ow { color: var(--violet); }
+.hl .kt, .hl .nc, .hl .nn { color: var(--amber); }
+.hl .s, .hl .s1, .hl .s2, .hl .sa, .hl .sb, .hl .sc, .hl .sd, .hl .se, .hl .sh, .hl .si, .hl .sx, .hl .dl { color: #9be6a8; }
+.hl .m, .hl .mi, .hl .mf, .hl .mh, .hl .mo, .hl .il { color: var(--amber); }
+.hl .nt, .hl .nf, .hl .fm, .hl .nb, .hl .bp { color: var(--cyan); }
+.hl .nv, .hl .no, .hl .vi { color: var(--teal); }
+.hl .o, .hl .p { color: #9aa5af; }
+.hl .err { color: inherit; border: 0; background: none; }
+
+/* tables */
+.table { margin: 18px 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+th { text-align: left; padding: 10px 14px; background: var(--field); border-bottom: 1px solid var(--line);
+  font: 600 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid rgba(41, 49, 58, .65); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .016); }
+tbody tr:hover td { background: rgba(53, 214, 255, .045); }
+td code { white-space: nowrap; }
+td:first-child code { color: #d9c2ff; background: rgba(179, 125, 255, .10); border-color: rgba(179, 125, 255, .22); }
+
+/* pictures */
+figure { margin: 26px 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85); }
+figure img[src$=".svg"] { border: 0; background: none; border-radius: 18px; }   /* diagrams bring their own card */
+figcaption { margin-top: 10px; text-align: center; font-size: 13.5px; color: var(--muted); }
+figure.hero { margin: 26px 0 34px; }
+figure.hero img { border-radius: 18px; border-color: rgba(53, 214, 255, .25); box-shadow: 0 34px 90px -36px rgba(53, 214, 255, .45), 0 0 0 1px rgba(179, 125, 255, .08); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+.gallery figure { margin: 0; }
+.gallery img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s; }
+.gallery img:hover { transform: translateY(-2px); }
+
+/* callouts (GitHub-style alerts in the Markdown) */
+.callout { --c: var(--cyan); --g: 'i'; position: relative; margin: 20px 0; padding: 13px 18px 13px 50px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); }
+.callout::before { content: var(--g); position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--c); color: #0b0e11; font: 700 13px/20px var(--font-ui); text-align: center; }
+.callout-title { margin: 0 0 3px !important; font: 600 12.5px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--c) !important; }
+.callout > :last-child { margin-bottom: 0; }
+.callout > p:nth-child(2) { margin-top: 0; }
+.callout.tip { --c: var(--green); --g: '✓'; }
+.callout.important { --c: var(--violet); --g: '!'; }
+.callout.warning { --c: var(--amber); --g: '!'; }
+.callout.caution { --c: var(--red); --g: '×'; }
+blockquote { margin: 18px 0; padding: 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* keys */
+kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12px/1.6 var(--font-data); color: var(--fg); white-space: nowrap;
+  padding: 0 7px; border-radius: 6px; border: 1px solid #3a434d; border-bottom-width: 3px; background: linear-gradient(#242b32, #1a2026); }
+
+/* previous / next page */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 64px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.pager a { display: block; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-decoration: none;
+  font: 600 19px var(--font-head); letter-spacing: .02em; color: var(--fg); transition: border-color .15s; }
+.pager a:hover { border-color: var(--cyan); }
+.pager small { display: block; font: 500 11.5px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pager .prev small::before { content: '← '; }
+.pager .next { text-align: right; }
+.pager .next small::after { content: ' →'; }
+
+.totop { position: fixed; right: 22px; bottom: 22px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--fg); text-decoration: none; background: rgba(18, 22, 26, .85); border: 1px solid var(--line); backdrop-filter: blur(8px); opacity: .8; }
+.totop:hover { opacity: 1; border-color: var(--cyan); }
+
+/* in the simulator's Help window */
+.embed .wrap { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding: 16px 16px 48px; }
+.embed nav.side { top: 12px; max-height: calc(100vh - 24px); padding: 12px 8px; }
+.embed h1 { font-size: 38px; }
+.embed main.page h1 { font-size: 36px; }
+.embed h2 { font-size: 26px; margin-top: 48px; }
+
+@media (max-width: 760px) {
+  .wrap, .embed .wrap { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 72px; }
+  nav.side { position: static; max-height: none; }
+  nav.side .menu { display: block; }
+  nav.side .pages { display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  nav.side.open .pages:not([hidden]) { display: grid; }
+  nav.side .pages > p.part, nav.side .subs { grid-column: 1 / -1; }
+  nav.side .subs { display: none; }
+  h1, main.page h1, .embed h1 { font-size: 36px; }
+  h2 { font-size: 26px; margin-top: 48px; }
+  h3 { font-size: 20px; }
+  .pager { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .gallery img { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="side" aria-label="Documentation">
+<a class="brand" href="index.html"><i></i>SocNav Sim<small>docs</small></a>
+<input class="search" type="search" placeholder="Search the documentation…" aria-label="Search the documentation" autocomplete="off">
+<button class="menu" type="button" aria-expanded="false">Contents</button>
+<div class="results" hidden></div>
+<div class="pages">
+<a href="index.html" class="home on">Home</a>
+<p class="part" data-part="1">Start here</p>
+<a href="getting-started.html">Getting started</a>
+<p class="part" data-part="2">Using the simulator</p>
+<a href="interface.html">The interface</a>
+<a href="scenarios.html">Running scenarios</a>
+<a href="results.html">Results and metrics</a>
+<p class="part" data-part="3">Building scenarios</p>
+<a href="people.html">People</a>
+<a href="robots.html">Robots</a>
+<a href="sensors.html">Sensors</a>
+<a href="conversations.html">Conversations and speech</a>
+<a href="worlds.html">Worlds</a>
+<a href="scenario-files.html">Scenario files</a>
+<p class="part" data-part="4">Robots and ROS 2</p>
+<a href="urdf-robots.html">URDF robots</a>
+<a href="ros2.html">ROS 2</a>
+<p class="part" data-part="5">Going further</p>
+<a href="characters.html">Characters and animation</a>
+<a href="rendering.html">Rendering speed</a>
+<a href="extending.html">Extending the code</a>
+<a href="tools.html">Tools reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+</div>
+<a class="tab" href="" target="_blank" rel="noopener">Open in its own tab ↗</a>
+</nav>
+<main id="top" class="home">
+<h1 id="socnav-sim-documentation">SocNav Sim documentation</h1>
+<p>SocNav Sim is a browser-based simulator for human–robot interaction during navigation:</p>
+<ul>
+<li><strong>people</strong> walking, queuing, chatting, sitting and climbing stairs, driven by a social force model;</li>
+<li><strong>robots</strong> with built-in social navigation planners, or driven by your own controller or Nav2 through ROS 2;</li>
+<li><strong>conversations</strong> between robots and people, scripted with text to speech or driven from ROS;</li>
+<li><strong>worlds</strong> from built-in places, your own floor plans with several floors, or imported 3D scans;</li>
+<li><strong>sensors</strong> (2D and 3D lidars, RGB and RGB-D cameras) and <strong>social navigation metrics</strong>.</li>
+</ul>
+<figure class="hero"><img alt="The Busy plaza scenario: pedestrians, a conversation circle and two robots" src="img/hero.jpg" /><figcaption>The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners</figcaption></figure>
+<div class="gallery"><figure><img loading="lazy" src="img/office.jpg" alt="Open-plan office: people working seated at their desks"><figcaption>Open-plan office: people working seated at their desks</figcaption></figure><figure><img loading="lazy" src="img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot"><figcaption>Station concourse: travellers, benches and a delivery robot</figcaption></figure><figure><img loading="lazy" src="img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble"><figcaption>A robot and a visitor in conversation, with a speech bubble</figcaption></figure></div>
+
+<p>The guide is in five parts. Read the first two to run and watch scenarios, the third to build your own, and the last two when you connect ROS 2 or change the code.</p>
+<h2 id="start-here">🚀 Start here</h2>
+<ul>
+<li><a href="getting-started.html">Getting started</a>Run it with or without ROS 2, a first tour, how the page and ROS 2 connect, and the terms used in this guide.</li>
+</ul>
+<h2 id="using-the-simulator">🖥️ Using the simulator</h2>
+<ul>
+<li><a href="interface.html">The interface</a>Menus, windows, selecting and inspecting, cameras, the View menu and keyboard shortcuts.</li>
+<li><a href="scenarios.html">Running scenarios</a>The built-in experiments and the settings every scenario has.</li>
+<li><a href="results.html">Results and metrics</a>What is measured, batch comparisons of planners, and exports.</li>
+</ul>
+<h2 id="building-scenarios">🧩 Building scenarios</h2>
+<ul>
+<li><a href="people.html">People</a>Groups, their tasks and settings, regions, and how people move.</li>
+<li><a href="robots.html">Robots</a>Bodies, planners, tasks and tuning.</li>
+<li><a href="sensors.html">Sensors</a>2D and 3D lidars, RGB and RGB-D cameras, found in URDFs, edited, simulated and published.</li>
+<li><a href="conversations.html">Conversations and speech</a>Robots and people talking, dialogues, text to speech, and their ROS topics.</li>
+<li><a href="worlds.html">Worlds</a>Built-in places, obstacles and doors, your own floor plans (<code>walk</code>), several floors with stairs and elevators, imported meshes.</li>
+<li><a href="scenario-files.html">Scenario files</a>The JSON format, field by field, and scripted events.</li>
+</ul>
+<h2 id="robots-and-ros-2">🔌 Robots and ROS 2</h2>
+<ul>
+<li><a href="urdf-robots.html">URDF robots</a>Import any robot described in URDF, in the page, into the library or from ROS.</li>
+<li><a href="ros2.html">ROS 2</a>The bridge, Nav2, topics and frames, and switching trials while connected.</li>
+</ul>
+<h2 id="going-further">🛠️ Going further</h2>
+<ul>
+<li><a href="characters.html">Characters and animation</a>The people's bodies, how they move and look, and adding your own characters.</li>
+<li><a href="rendering.html">Rendering speed</a>Frame rate, the GPU, and what to do when it is slow.</li>
+<li><a href="extending.html">Extending the code</a>Where things are, adding planners, tasks, obstacles and places, running headless.</li>
+<li><a href="tools.html">Tools reference</a>Every script, ROS node and launch file, with its options.</li>
+<li><a href="troubleshooting.html">Troubleshooting</a>Common problems and their fixes.</li>
+</ul>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>Looking for one field of a scenario file, such as <code>walk</code>, <code>autoLift</code> or <code>delay</code>? <a href="scenario-files.html">Scenario files</a> lists every one, with links to the pages that explain them. The search box in the sidebar of the in-app documentation searches every page.</p>
+</div>
+<nav class="pager" aria-label="Previous and next page"><span></span><a class="next" href="getting-started.html"><small>Next</small>Getting started</a></nav>
+</main>
+</div>
+<a class="totop" href="#top" aria-label="Back to the top">↑</a>
+<script src="search.js"></script>
+<script>
+// The sidebar: highlight the section being read under the current page, and search every page as you type.
+(() => {
+  const nav = document.querySelector('nav.side'), box = nav.querySelector('.search'), list = nav.querySelector('.pages'), res = nav.querySelector('.results');
+  nav.querySelector('.tab').href = location.href;
+  // on phones the page list folds away behind the Contents button
+  const menu = nav.querySelector('.menu');
+  menu.addEventListener('click', () => { const o = nav.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+  const subs = new Map([...nav.querySelectorAll('.subs a')].map(a => [a.getAttribute('href').slice(1), a]));
+  const heads = [...document.querySelectorAll('main h2[id]')];
+  const mark = () => {
+    let cur = null;
+    for (const h of heads) { if (h.getBoundingClientRect().top >= innerHeight * 0.3) break; cur = h; }
+    subs.forEach((a, id) => a.classList.toggle('cur', id === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // Search: every word typed must appear in a section's heading or text; matches in headings and page titles rank first.
+  const INDEX = window.DOCS_INDEX || [];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const re = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hl = (s, words) => esc(s).replace(new RegExp('\\b(' + words.map(re).join('|') + ')', 'gi'), '<mark>$1</mark>');
+  let sel = -1;
+  const search = () => {
+    const q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(w => w.length > 1);
+    list.hidden = !!words.length; res.hidden = !words.length; sel = -1;
+    if (!words.length) return;
+    const hits = [], rx = words.map(w => new RegExp('\\b' + re(w), 'i'));
+    for (const e of INDEX) {
+      const head = e.page + ' ' + e.h;
+      if (!rx.every(r => r.test(head) || r.test(e.t))) continue;
+      const score = rx.reduce((s, r) => s + (r.test(e.h) ? 10 : r.test(e.page) ? 4 : 0) + Math.min(3, (e.t.match(new RegExp(r.source, 'gi')) || []).length), 0);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => b[0] - a[0]);
+    res.innerHTML = hits.length ? hits.slice(0, 40).map(([, e]) => {
+      const i = e.t.search(new RegExp('\\b' + re(words[0]), 'i')), from = Math.max(0, i - 50);
+      const snip = (from ? '…' : '') + e.t.slice(from, from + 150) + (e.t.length > from + 150 ? '…' : '');
+      return `<a href="${e.p}${e.a ? '#' + e.a : ''}"><small>${esc(e.page)}</small><b>${hl(e.h, words)}</b>${i >= 0 ? hl(snip, words) : ''}</a>`;
+    }).join('') : '<p>Nothing found.</p>';
+  };
+  box.addEventListener('input', search);
+  box.addEventListener('keydown', e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'Escape') { box.value = ''; search(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length;
+      links.forEach((a, i) => a.classList.toggle('sel', i === sel)); links[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && links.length) location.href = links[Math.max(0, sel)].href;
+  });
+  // "/" focuses the search box, as on many documentation sites
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== box) { e.preventDefault(); box.focus(); } });
+})();
+</script>
+</body>
+</html>

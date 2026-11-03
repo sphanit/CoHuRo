@@ -1,6 +1,6 @@
 {
   "name": "INRIA: C104 floor and ground floor",
-  "description": "The C104 floor rebuilt from its SLAM maps (map frame kept: sim x = map x, sim z = -map y), with a ground floor below. The service robot (on wheels) heads from the lab down to the cafeteria and waits at the elevator until someone calls it and sends it down; the humanoid walks up the stairs from the entrance hall to R7. Offices, R7, the cafeteria and the seminar room are busy; people go up and down the stairs. Doors and the elevator can be operated from View \u2192 Doors and elevators.",
+  "description": "The C104 floor rebuilt from its SLAM maps (map frame kept: sim x = map x, sim z = -map y), with a ground floor below. The service robot (on wheels) heads from the lab down to the cafeteria: it cannot press the elevator buttons, so it asks people passing by to call the car and send it down; the humanoid walks up the stairs from the entrance hall to R7. Offices, R7, the cafeteria and the seminar room are busy; people go up and down the stairs. Doors and the elevator can be operated from View \u2192 Doors and elevators.",
   "seed": 3,
   "duration": 240,
   "env": {
@@ -222,18 +222,18 @@
     {"id": "round_table", "task": "sit", "count": 2, "area": {"x": 1.7, "z": -14.6, "r": 1.6}},
     {"id": "lab", "task": "wander", "count": 3, "speed": [0.7, 1.1], "pause": [2, 8], "spawn": {"x": 1.2, "z": -1, "w": 4, "d": 4}, "area": {"x": 1.2, "z": -1, "w": 4.5, "d": 5}},
     {"id": "staff", "task": "wander", "count": 3, "speed": [0.8, 1.3], "pause": [1, 6], "spawn": {"x": 4, "z": -16.9, "w": 12, "d": 1.2}, "area": {"x": 4, "z": -15.1, "w": 16, "d": 5.4}},
-    {"id": "to_lobby", "task": "flow", "count": 2, "interval": 18, "spawn": {"x": -4.5, "z": -11.3, "w": 2, "d": 1.4}, "goal": {"x": 18.5, "z": -8.0, "w": 2.5, "d": 2.5}},
+    {"id": "to_lobby", "task": "goto", "then": "return", "count": 2, "interval": 18, "spawn": {"x": -4.5, "z": -11.3, "w": 2, "d": 1.4}, "goal": {"x": 18.5, "z": -8.0, "w": 2.5, "d": 2.5}},
     {"id": "reception", "task": "stand", "count": 1, "spawn": {"x": -3.6, "z": -11.75, "level": -1}, "face": 0},
     {"id": "cafeteria", "task": "sit", "count": 8, "area": {"x": 4.3, "z": -14.7, "w": 11.4, "d": 4.2, "level": -1}},
     {"id": "seminar", "task": "sit", "count": 7, "area": {"x": 4.0, "z": -3.2, "w": 10.4, "d": 4.0, "level": -1}},
     {"id": "hall_couches", "task": "sit", "count": 2, "area": {"x": 17.6, "z": -15.9, "w": 4.6, "d": 2.4, "level": -1}},
     {"id": "corridor_couch", "task": "sit", "count": 1, "area": {"x": 22.15, "z": -15.0, "w": 1.0, "d": 4.4}},
     {"id": "hall", "task": "wander", "count": 3, "speed": [0.8, 1.2], "pause": [2, 6], "spawn": {"x": 4, "z": -9.5, "w": 8, "d": 2, "level": -1}, "area": {"x": 4.5, "z": -9.6, "w": 20, "d": 4, "level": -1}},
-    {"id": "upstairs", "task": "flow", "count": 2, "interval": 20, "startTime": 3, "spawn": {"x": -4.5, "z": -9.0, "w": 2, "d": 2, "level": -1}, "goal": {"x": 0.0, "z": -15.8, "w": 2, "d": 1.2}},
-    {"id": "downstairs", "task": "flow", "count": 2, "interval": 20, "startTime": 10, "spawn": {"x": -4.5, "z": -11.3, "w": 2, "d": 1.4}, "goal": {"x": 17.6, "z": -15.5, "w": 2.5, "d": 3, "level": -1}}
+    {"id": "upstairs", "task": "goto", "then": "return", "count": 2, "interval": 20, "startTime": 3, "spawn": {"x": -4.5, "z": -9.0, "w": 2, "d": 2, "level": -1}, "goal": {"x": 0.0, "z": -15.8, "w": 2, "d": 1.2}},
+    {"id": "downstairs", "task": "goto", "then": "return", "count": 2, "interval": 20, "startTime": 10, "spawn": {"x": -4.5, "z": -11.3, "w": 2, "d": 1.4}, "goal": {"x": 17.6, "z": -15.5, "w": 2.5, "d": 3, "level": -1}}
   ],
   "robots": [
-    {"id": "r1", "type": "service", "planner": "social_force", "task": "goto", "start": {"x": 4.6, "z": -1.5, "yaw": 180}, "goal": {"x": 4.5, "z": -14.0, "level": -1}},
+    {"id": "r1", "type": "service", "planner": "social_force", "task": "goto", "autoLift": "ask", "start": {"x": 4.6, "z": -1.5, "yaw": 180}, "goal": {"x": 4.5, "z": -14.0, "level": -1}},
     {"id": "r2", "type": "humanoid", "planner": "social_force", "task": "goto", "start": {"x": -4.0, "z": -8.6, "yaw": 90, "level": -1}, "goal": {"x": 16.3, "z": -0.6}}
   ],
   "events": []

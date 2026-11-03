@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Documentation screenshots: loads the simulator in headless Chrome, stages a few scenes (scenario, simulated time,
-// camera, open windows) and saves them as JPEGs in web/docs/img/, where DOCUMENTATION.md and the README use them.
+// camera, open windows) and saves them as JPEGs in web/docs/img/, where the documentation (docs/) and the README use them.
 //
 //   node tools/docs_screenshots.mjs                 # every shot
 //   node tools/docs_screenshots.mjs hero talk       # only these
