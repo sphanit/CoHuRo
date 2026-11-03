@@ -22,7 +22,7 @@ Frame times on a laptop RTX 2000 Ada, 1600 × 900, medium quality, measured with
 | Office, 21 people | 6–7 ms | 402 |
 | Station, 26 people | 7–8 ms | 594 |
 
-Without the measures above, the INRIA building took 36–42 ms (23–28 fps) and 9,000 draw calls. Lidars and cameras render the same scene and gain the same way: a 2D lidar sweep in the INRIA building takes 3.6 ms (see [Cost](sensors.md#seeing-what-they-measure) for the others).
+Lidars and cameras render the same scene, so the same measures apply to them: a 2D lidar sweep in the INRIA building takes 3.6 ms (see [Cost](sensors.md#seeing-what-they-measure) for the others).
 
 ## Which GPU the browser uses
 
