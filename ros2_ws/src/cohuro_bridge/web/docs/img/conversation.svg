@@ -4,50 +4,50 @@
   <defs>
     <style>
       .n { font: 600 14px 'JetBrains Mono',Menlo,Consolas,monospace; }
-      .t { font: 500 13px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
-      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
-      .e { font: 500 12px 'JetBrains Mono',Menlo,Consolas,monospace; fill: #e7eaed; }
-      .node { fill: #12161a; stroke-width: 2; }
+      .t { font: 500 13px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #f6f6f3; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #b4b6b8; }
+      .e { font: 500 12px 'JetBrains Mono',Menlo,Consolas,monospace; fill: #f6f6f3; }
+      .node { fill: #1a1c1d; stroke-width: 2; }
     </style>
-    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c97a2"/></marker>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4b6b8"/></marker>
   </defs>
-  <rect x="1" y="1" width="958" height="378" rx="18" fill="#0d1013" stroke="#29313a"/>
+  <rect x="1" y="1" width="958" height="378" rx="18" fill="#121314" stroke="#44484c"/>
 
   <!-- person-started branch -->
   <g transform="translate(180 26)">
-    <rect width="206" height="50" rx="25" class="node" stroke="#e7eaed" stroke-opacity=".6"/>
-    <text x="103" y="22" class="n" fill="#e7eaed" text-anchor="middle">started</text>
+    <rect width="206" height="50" rx="25" class="node" stroke="#f6f6f3" stroke-opacity=".6"/>
+    <text x="103" y="22" class="n" fill="#f6f6f3" text-anchor="middle">started</text>
     <text x="103" y="39" class="m" text-anchor="middle">a person calls the robot over</text>
   </g>
-  <path d="M386 51H563V108" stroke="#8c97a2" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <path d="M386 51H563V108" stroke="#b4b6b8" stroke-width="2" fill="none" marker-end="url(#a)"/>
   <text x="470" y="44" class="m" text-anchor="middle">no asking</text>
 
   <!-- main row -->
   <g transform="translate(28 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#e7eaed" stroke-opacity=".6"/>
-    <text x="61" y="24" class="n" fill="#e7eaed" text-anchor="middle">started</text><text x="61" y="42" class="m" text-anchor="middle">the robot asks</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#f6f6f3" stroke-opacity=".6"/>
+    <text x="61" y="24" class="n" fill="#f6f6f3" text-anchor="middle">started</text><text x="61" y="42" class="m" text-anchor="middle">the robot asks</text>
   </g>
   <g transform="translate(182 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#ffb02e"/>
-    <text x="61" y="24" class="n" fill="#ffb02e" text-anchor="middle">approach</text><text x="61" y="42" class="m" text-anchor="middle">drives closer</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#e3bd6a"/>
+    <text x="61" y="24" class="n" fill="#e3bd6a" text-anchor="middle">approach</text><text x="61" y="42" class="m" text-anchor="middle">drives closer</text>
   </g>
   <g transform="translate(336 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#ffb02e"/>
-    <text x="61" y="24" class="n" fill="#ffb02e" text-anchor="middle">asking</text><text x="61" y="42" class="m" text-anchor="middle">person decides</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#e3bd6a"/>
+    <text x="61" y="24" class="n" fill="#e3bd6a" text-anchor="middle">asking</text><text x="61" y="42" class="m" text-anchor="middle">person decides</text>
   </g>
   <g transform="translate(502 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#35d6ff"/>
-    <text x="61" y="24" class="n" fill="#35d6ff" text-anchor="middle">joining</text><text x="61" y="42" class="m" text-anchor="middle">one walks up</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#9cc3e6"/>
+    <text x="61" y="24" class="n" fill="#9cc3e6" text-anchor="middle">joining</text><text x="61" y="42" class="m" text-anchor="middle">one walks up</text>
   </g>
   <g transform="translate(656 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#b37dff"/>
-    <text x="61" y="24" class="n" fill="#b37dff" text-anchor="middle">talking</text><text x="61" y="42" class="m" text-anchor="middle">dialogue runs</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#bda8e0"/>
+    <text x="61" y="24" class="n" fill="#bda8e0" text-anchor="middle">talking</text><text x="61" y="42" class="m" text-anchor="middle">dialogue runs</text>
   </g>
   <g transform="translate(810 112)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#8c97a2"/>
-    <text x="61" y="24" class="n" fill="#e7eaed" text-anchor="middle">ended</text><text x="61" y="42" class="m" text-anchor="middle">back to tasks</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#b4b6b8"/>
+    <text x="61" y="24" class="n" fill="#f6f6f3" text-anchor="middle">ended</text><text x="61" y="42" class="m" text-anchor="middle">back to tasks</text>
   </g>
-  <g stroke="#8c97a2" stroke-width="2" fill="none">
+  <g stroke="#b4b6b8" stroke-width="2" fill="none">
     <path d="M150 140H176" marker-end="url(#a)"/>
     <path d="M304 140H330" marker-end="url(#a)"/>
     <path d="M458 140H496" marker-end="url(#a)"/>
@@ -55,20 +55,20 @@
     <path d="M778 140H804" marker-end="url(#a)"/>
   </g>
   <text x="163" y="194" class="m" text-anchor="middle">&gt; 4 m</text>
-  <text x="480" y="104" class="e" text-anchor="middle" style="fill:#3ee07a">accepted</text>
+  <text x="480" y="104" class="e" text-anchor="middle" style="fill:#a0d4a0">accepted</text>
   <text x="565" y="194" class="m" text-anchor="middle">to 0.8 m</text>
   <!-- skip approach when close -->
-  <path d="M89 168V200Q89 210 99 210H387Q397 210 397 200V174" stroke="#8c97a2" stroke-opacity=".7" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a)"/>
+  <path d="M89 168V200Q89 210 99 210H387Q397 210 397 200V174" stroke="#b4b6b8" stroke-opacity=".7" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a)"/>
   <text x="243" y="226" class="m" text-anchor="middle">within 4 m: asks straight away</text>
 
   <!-- declined branch -->
   <g transform="translate(336 248)">
-    <rect width="122" height="56" rx="28" class="node" stroke="#ff5a5a"/>
-    <text x="61" y="24" class="n" fill="#ff5a5a" text-anchor="middle">declining</text><text x="61" y="42" class="m" text-anchor="middle">shakes head</text>
+    <rect width="122" height="56" rx="28" class="node" stroke="#e68a80"/>
+    <text x="61" y="24" class="n" fill="#e68a80" text-anchor="middle">declining</text><text x="61" y="42" class="m" text-anchor="middle">shakes head</text>
   </g>
-  <path d="M430 168V242" stroke="#8c97a2" stroke-width="2" fill="none" marker-end="url(#a)"/>
-  <text x="438" y="232" class="e" style="fill:#ff5a5a">declined</text>
-  <path d="M458 276H871V174" stroke="#8c97a2" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <path d="M430 168V242" stroke="#b4b6b8" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="438" y="232" class="e" style="fill:#e68a80">declined</text>
+  <path d="M458 276H871V174" stroke="#b4b6b8" stroke-width="2" fill="none" marker-end="url(#a)"/>
   <text x="664" y="268" class="m" text-anchor="middle">outcome declined</text>
   <text x="480" y="336" class="m" text-anchor="middle">Any phase can also end early: failed, aborted, timeout, or ended from ROS / the page.</text>
   <text x="480" y="356" class="m" text-anchor="middle">Every change is published on <tspan class="e">/interaction/state</tspan>.</text>

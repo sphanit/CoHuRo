@@ -520,7 +520,7 @@ function robotBodies() {
 // URDF, or a default 2D lidar) and the card lists them. "Customise" copies them into the scenario (robots[].sensors),
 // where every field can be edited, sensors added or removed; "Use the body's sensors" goes back.
 const addSensorPick = { v: 'camera' };   // type of the next "+ Add sensor", remembered between redraws
-const SENSOR_COLOR = { lidar2d: 'var(--warn)', lidar3d: '#f472b6', camera: 'var(--accent)', rgbd: 'var(--ok)' };
+const SENSOR_COLOR = { lidar2d: 'var(--warn)', lidar3d: '#f472b6', camera: 'var(--robot)', rgbd: 'var(--ok)' };
 function sensorEditor(r) {
   const live = sim?.robots.find(x => x.id === r.id), own = Array.isArray(r.sensors), list = own ? r.sensors : live?.sensors || [];
   const body = h('div', { class: 'body' });
@@ -648,7 +648,7 @@ function paneRobots() {
   const people = sim ? Object.fromEntries(sim.humans.map(x => [x.id, x.id])) : {};
   scenario.robots.forEach((r, ri) => {
     const d = h('details', { class: 'card', open: selectedRobotSpec === r.id ? true : null, ontoggle: e => { if (e.target.open) { selectedRobotSpec = r.id; const live = sim.robots.find(x => x.id === r.id); if (live) R.selected = live; updateRegions(); } else if (selectedRobotSpec === r.id) { selectedRobotSpec = null; updateRegions(); } } },
-      h('summary', {}, h('span', { class: 'dot', style: 'background:var(--accent)' }), h('span', { class: 'id' }, r.id), h('span', { class: 'meta' }, `${typeLabel(r.type)} · ${PLANNERS[r.planner]}`)));
+      h('summary', {}, h('span', { class: 'dot', style: 'background:var(--robot)' }), h('span', { class: 'id' }, r.id), h('span', { class: 'meta' }, `${typeLabel(r.type)} · ${PLANNERS[r.planner]}`)));
     const b = h('div', { class: 'body' });
     b.append(row('Body', sel(r, 'type', Object.fromEntries(Object.entries(ROBOT_TYPES).map(([k, v]) => [k, v.label])))));
     b.append(row('Planner', sel(r, 'planner', PLANNERS)));
@@ -874,7 +874,7 @@ function readout() {
     const pos = Math.max(0, Math.min(100, gap / 3.5 * 100));
     const chip = h('span', { class: 'chip ' + st[1] }, st[0]); if (s.vizState === 'close') chip.style.color = 'var(--bad)';
     put(
-      h('div', { class: 'hd', title: 'Show or hide details' }, h('span', { class: 'tw' }, '▾'), h('span', { class: 'dot', style: 'background:var(--accent)' }), h('b', {}, s.id), h('span', { class: 'sub' }, typeLabel(s.type)), chip),
+      h('div', { class: 'hd', title: 'Show or hide details' }, h('span', { class: 'tw' }, '▾'), h('span', { class: 'dot', style: 'background:var(--robot)' }), h('b', {}, s.id), h('span', { class: 'sub' }, typeLabel(s.type)), chip),
       h('div', { class: 'sub' }, PLANNERS[s.planner] + ' · ' + ROBOT_TASKS[s.task]),
       s.talk ? h('div', { class: 'sub', style: 'color:var(--talk)' }, talkLine(s)) : null,
       h('div', {}, h('div', { class: 'gap-bar' }, h('i', { style: `left:${pos}%` })), h('div', { class: 'gap-scale' }, h('span', {}, '0'), h('span', {}, '0.45'), h('span', {}, '1.2'), h('span', {}, `nearest ${gap > 8 ? '>8' : gap.toFixed(2)} m`), h('span', {}, '3.5'))),
@@ -930,7 +930,7 @@ function drawLabels() {
     const p = R.screen(e.x, labelY(e) + (e.y || 0), e.z);
     el.hidden = p.behind || p.x < 0 || p.y < 0 || p.x > R.w || p.y > R.h;
     el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
-    el.textContent = e.id; el.style.borderColor = e.kind === 'robot' ? 'var(--accent)' : 'var(--human)';
+    el.textContent = e.id; el.style.borderColor = e.kind === 'robot' ? 'var(--robot)' : 'var(--human)';
   }
 }
 
@@ -1532,7 +1532,7 @@ function paneRos() {
     ...sim.robots.map((r, i) => {
       const n = rosNaming(r.id, i), ext = r.planner === 'external';
       return h('div', { class: 'card', style: 'padding:9px 10px;display:grid;gap:4px' },
-        h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: 'background:var(--accent)' }), h('span', { class: 'id', style: 'font:500 13px var(--font-data)' }, r.id),
+        h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: 'background:var(--robot)' }), h('span', { class: 'id', style: 'font:500 13px var(--font-data)' }, r.id),
           h('span', { class: 'chip ' + (ext ? 'run' : 'end'), style: 'margin-left:auto' }, ext ? 'Driven by ROS' : 'Built-in planner')),
         h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' },
           h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom`), h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),

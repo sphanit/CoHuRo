@@ -4,62 +4,62 @@
   <defs>
     <style>
       .h { font: 600 17px 'Barlow Condensed','Arial Narrow','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing: .05em; }
-      .t { font: 500 13.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
-      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .t { font: 500 13.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #f6f6f3; }
+      .m { font: 400 12.5px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #b4b6b8; }
       .c { font: 500 12px 'JetBrains Mono',Menlo,Consolas,monospace; }
     </style>
-    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3ee07a"/></marker>
-    <marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3ad1c4"/></marker>
-    <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#35d6ff"/></marker>
-    <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb02e"/></marker>
-    <marker id="av" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b37dff"/></marker>
-    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#1a2026"/><path d="M0 0V8" stroke="#3a434d" stroke-width="3"/></pattern>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a0d4a0"/></marker>
+    <marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7fd0c2"/></marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9cc3e6"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e3bd6a"/></marker>
+    <marker id="av" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#bda8e0"/></marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#252729"/><path d="M0 0V8" stroke="#565a5f" stroke-width="3"/></pattern>
   </defs>
-  <rect x="1" y="1" width="958" height="398" rx="18" fill="#0d1013" stroke="#29313a"/>
+  <rect x="1" y="1" width="958" height="398" rx="18" fill="#121314" stroke="#44484c"/>
 
   <!-- scene -->
-  <rect x="24" y="24" width="520" height="352" rx="14" fill="#12161a" stroke="#29313a"/>
+  <rect x="24" y="24" width="520" height="352" rx="14" fill="#1a1c1d" stroke="#44484c"/>
   <rect x="24" y="24" width="520" height="42" rx="14" fill="url(#hatch)"/>
   <rect x="24" y="52" width="520" height="14" fill="url(#hatch)"/>
-  <text x="40" y="50" class="m" style="fill:#e7eaed">wall</text>
+  <text x="40" y="50" class="m" style="fill:#f6f6f3">wall</text>
   <!-- path -->
-  <path d="M60 172L230 140L420 128L528 146" stroke="#e7eaed" stroke-opacity=".35" stroke-width="2" stroke-dasharray="6 6" fill="none"/>
-  <circle cx="420" cy="128" r="5" fill="#e7eaed" fill-opacity=".6"/>
+  <path d="M60 172L230 140L420 128L528 146" stroke="#f6f6f3" stroke-opacity=".35" stroke-width="2" stroke-dasharray="6 6" fill="none"/>
+  <circle cx="420" cy="128" r="5" fill="#f6f6f3" fill-opacity=".6"/>
   <text x="404" y="154" class="m">next path point</text>
   <!-- the person -->
-  <circle cx="230" cy="140" r="17" fill="#3ad1c4" fill-opacity=".18" stroke="#3ad1c4" stroke-width="2"/>
-  <circle cx="230" cy="140" r="5" fill="#3ad1c4"/>
+  <circle cx="230" cy="140" r="17" fill="#7fd0c2" fill-opacity=".18" stroke="#7fd0c2" stroke-width="2"/>
+  <circle cx="230" cy="140" r="5" fill="#7fd0c2"/>
   <!-- driving force -->
-  <path d="M230 140L344 133" stroke="#3ee07a" stroke-width="3" marker-end="url(#ag)"/>
+  <path d="M230 140L344 133" stroke="#a0d4a0" stroke-width="3" marker-end="url(#ag)"/>
   <!-- wall push -->
-  <path d="M231 159V218" stroke="#ffb02e" stroke-width="3" marker-end="url(#aa)"/>
+  <path d="M231 159V218" stroke="#e3bd6a" stroke-width="3" marker-end="url(#aa)"/>
   <!-- other person -->
-  <circle cx="300" cy="216" r="15" fill="#e7eaed" fill-opacity=".12" stroke="#e7eaed" stroke-opacity=".6" stroke-width="1.6"/>
-  <path d="M218 127L192 100" stroke="#3ad1c4" stroke-width="3" marker-end="url(#at)"/>
+  <circle cx="300" cy="216" r="15" fill="#f6f6f3" fill-opacity=".12" stroke="#f6f6f3" stroke-opacity=".6" stroke-width="1.6"/>
+  <path d="M218 127L192 100" stroke="#7fd0c2" stroke-width="3" marker-end="url(#at)"/>
   <!-- robot -->
-  <rect x="340" y="176" width="34" height="34" rx="9" fill="#35d6ff" fill-opacity=".18" stroke="#35d6ff" stroke-width="2"/>
-  <path d="M212 133L156 112" stroke="#35d6ff" stroke-width="3" marker-end="url(#ac)"/>
+  <rect x="340" y="176" width="34" height="34" rx="9" fill="#9cc3e6" fill-opacity=".18" stroke="#9cc3e6" stroke-width="2"/>
+  <path d="M212 133L156 112" stroke="#9cc3e6" stroke-width="3" marker-end="url(#ac)"/>
   <!-- group cohesion -->
-  <circle cx="150" cy="212" r="15" fill="#b37dff" fill-opacity=".14" stroke="#b37dff" stroke-width="1.6"/>
-  <path d="M217 154L170 196" stroke="#b37dff" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#av)" opacity=".85"/>
+  <circle cx="150" cy="212" r="15" fill="#bda8e0" fill-opacity=".14" stroke="#bda8e0" stroke-width="1.6"/>
+  <path d="M217 154L170 196" stroke="#bda8e0" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#av)" opacity=".85"/>
   <text x="322" y="244" class="m">another person</text>
   <text x="382" y="198" class="m">robot</text>
   <text x="96" y="246" class="m">walking companion</text>
   <!-- formula -->
-  <line x1="44" y1="282" x2="524" y2="282" stroke="#29313a"/>
+  <line x1="44" y1="282" x2="524" y2="282" stroke="#44484c"/>
   <text x="44" y="310" class="t">Every push grows quickly as the gap closes:</text>
-  <text x="44" y="338" class="c" fill="#e7eaed">f = A · exp((r<tspan dy="4" font-size="10">sum</tspan><tspan dy="-4"> − d) / B) · w(angle)</tspan></text>
+  <text x="44" y="338" class="c" fill="#f6f6f3">f = A · exp((r<tspan dy="4" font-size="10">sum</tspan><tspan dy="-4"> − d) / B) · w(angle)</tspan></text>
   <text x="44" y="362" class="m">A strength, B range, d distance between centres, w larger for what is in front</text>
 
   <!-- legend -->
   <g transform="translate(572 30)">
-    <text x="0" y="16" class="h" fill="#e7eaed">FORCES ON A PERSON</text>
-    <g transform="translate(0 40)"><rect width="22" height="5" y="5" rx="2" fill="#3ee07a"/><text x="34" y="12" class="t">Driving force</text><text x="34" y="30" class="m">towards the next point of their A* path, at their</text><text x="34" y="46" class="m">preferred speed (relaxes in 0.5 s)</text></g>
-    <g transform="translate(0 98)"><rect width="22" height="5" y="5" rx="2" fill="#3ad1c4"/><text x="34" y="12" class="t">Other people</text><text x="34" y="30" class="m">exponential push, stronger for people in front;</text><text x="34" y="46" class="m">weaker inside the same walking group</text></g>
-    <g transform="translate(0 156)"><rect width="22" height="5" y="5" rx="2" fill="#35d6ff"/><text x="34" y="12" class="t">Robots</text><text x="34" y="30" class="m">wider and stronger with <tspan class="c" fill="#e7eaed">awareness</tspan>; people on</text><text x="34" y="46" class="m">their phone only react within 1.6 m</text></g>
-    <g transform="translate(0 214)"><rect width="22" height="5" y="5" rx="2" fill="#ffb02e"/><text x="34" y="12" class="t">Walls and furniture</text><text x="34" y="30" class="m">from the distance field, within 1.2 m</text></g>
-    <g transform="translate(0 256)"><rect width="22" height="5" y="5" rx="2" fill="#b37dff"/><text x="34" y="12" class="t">Group cohesion</text><text x="34" y="30" class="m">pulls a walking group back together</text></g>
+    <text x="0" y="16" class="h" fill="#f6f6f3">FORCES ON A PERSON</text>
+    <g transform="translate(0 40)"><rect width="22" height="5" y="5" rx="2" fill="#a0d4a0"/><text x="34" y="12" class="t">Driving force</text><text x="34" y="30" class="m">towards the next point of their A* path, at their</text><text x="34" y="46" class="m">preferred speed (relaxes in 0.5 s)</text></g>
+    <g transform="translate(0 98)"><rect width="22" height="5" y="5" rx="2" fill="#7fd0c2"/><text x="34" y="12" class="t">Other people</text><text x="34" y="30" class="m">exponential push, stronger for people in front;</text><text x="34" y="46" class="m">weaker inside the same walking group</text></g>
+    <g transform="translate(0 156)"><rect width="22" height="5" y="5" rx="2" fill="#9cc3e6"/><text x="34" y="12" class="t">Robots</text><text x="34" y="30" class="m">wider and stronger with <tspan class="c" fill="#f6f6f3">awareness</tspan>; people on</text><text x="34" y="46" class="m">their phone only react within 1.6 m</text></g>
+    <g transform="translate(0 214)"><rect width="22" height="5" y="5" rx="2" fill="#e3bd6a"/><text x="34" y="12" class="t">Walls and furniture</text><text x="34" y="30" class="m">from the distance field, within 1.2 m</text></g>
+    <g transform="translate(0 256)"><rect width="22" height="5" y="5" rx="2" fill="#bda8e0"/><text x="34" y="12" class="t">Group cohesion</text><text x="34" y="30" class="m">pulls a walking group back together</text></g>
     <text x="0" y="330" class="m">Plus a sidestep for anything ahead, keeping right.</text>
-    <text x="0" y="348" class="m">Bodies never overlap. <tspan class="c" fill="#e7eaed">Sim._stepHumans()</tspan></text>
+    <text x="0" y="348" class="m">Bodies never overlap. <tspan class="c" fill="#f6f6f3">Sim._stepHumans()</tspan></text>
   </g>
 </svg>

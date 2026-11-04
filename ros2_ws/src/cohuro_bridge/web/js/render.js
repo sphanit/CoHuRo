@@ -261,7 +261,7 @@ export class Renderer {
   }
 
   // Post-processing chain: scene render -> GTAO (ambient occlusion in corners and under furniture) -> bloom (glowing
-  // lamps, screens and robot lights) -> tone mapping and colour output -> SMAA anti-aliasing.
+  // lights, such as street lamps at night) -> tone mapping and colour output -> SMAA anti-aliasing.
   _initComposer() {
     const r = this.renderer;
     this.composer = new EffectComposer(r);
@@ -281,7 +281,8 @@ export class Renderer {
       this.gtao.gtaoMaterial.uniforms.tDepth.value = this.gtao.pdMaterial.uniforms.tDepth.value = read.depthTexture;
       gtaoRender(r, write, read, ...a);
     };
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.25, 0.5, 0.92);
+    // Threshold 2: only what is brighter than white glows (lamps at night), so white walls and paving keep clean edges.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.25, 0.5, 2);
     this.smaa = new SMAAPass(2, 2);
     this.output = new OutputPass();
     for (const p of [this.renderPass, this.gtao, this.bloom, this.output, this.smaa]) this.composer.addPass(p);

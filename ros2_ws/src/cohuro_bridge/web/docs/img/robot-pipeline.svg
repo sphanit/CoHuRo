@@ -5,81 +5,81 @@
     <style>
       .s { font: 600 11.5px 'JetBrains Mono',Menlo,Consolas,monospace; letter-spacing: .12em; }
       .h { font: 600 16px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; }
-      .t { font: 500 13px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #e7eaed; }
-      .m { font: 400 12px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #8c97a2; }
+      .t { font: 500 13px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #f6f6f3; }
+      .m { font: 400 12px 'Barlow','Segoe UI',Helvetica,Arial,sans-serif; fill: #b4b6b8; }
       .c { font: 500 11.5px 'JetBrains Mono',Menlo,Consolas,monospace; }
-      .box { fill: #12161a; stroke-width: 1.5; }
+      .box { fill: #1a1c1d; stroke-width: 1.5; }
     </style>
-    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c97a2"/></marker>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4b6b8"/></marker>
   </defs>
-  <rect x="1" y="1" width="958" height="370" rx="18" fill="#0d1013" stroke="#29313a"/>
+  <rect x="1" y="1" width="958" height="370" rx="18" fill="#121314" stroke="#44484c"/>
 
   <!-- 1 task -->
   <g transform="translate(27 26)">
-    <rect width="170" height="204" rx="12" class="box" stroke="#ffb02e"/>
-    <text x="14" y="24" class="s" style="fill:#ffb02e">STEP 1</text>
-    <text x="14" y="46" class="h" style="fill:#ffb02e">Task</text>
+    <rect width="170" height="204" rx="12" class="box" stroke="#e3bd6a"/>
+    <text x="14" y="24" class="s" style="fill:#e3bd6a">STEP 1</text>
+    <text x="14" y="46" class="h" style="fill:#e3bd6a">Task</text>
     <text x="14" y="70" class="t">Picks the next goal</text>
-    <text x="14" y="94" class="c" style="fill:#e7eaed">goto  patrol</text>
-    <text x="14" y="112" class="c" style="fill:#e7eaed">random  follow</text>
-    <text x="14" y="130" class="c" style="fill:#e7eaed">guide  idle</text>
+    <text x="14" y="94" class="c" style="fill:#f6f6f3">goto  patrol</text>
+    <text x="14" y="112" class="c" style="fill:#f6f6f3">random  follow</text>
+    <text x="14" y="130" class="c" style="fill:#f6f6f3">guide  idle</text>
     <text x="14" y="158" class="m">guide waits for the</text>
     <text x="14" y="174" class="m">person; follow keeps</text>
     <text x="14" y="190" class="m">1.3 m behind</text>
   </g>
   <!-- 2 global path -->
   <g transform="translate(211 26)">
-    <rect width="170" height="204" rx="12" class="box" stroke="#35d6ff"/>
-    <text x="14" y="24" class="s" style="fill:#35d6ff">STEP 2</text>
-    <text x="14" y="46" class="h" style="fill:#35d6ff">Global path</text>
+    <rect width="170" height="204" rx="12" class="box" stroke="#9cc3e6"/>
+    <text x="14" y="24" class="s" style="fill:#9cc3e6">STEP 2</text>
+    <text x="14" y="46" class="h" style="fill:#9cc3e6">Global path</text>
     <text x="14" y="70" class="t">A* on a 0.2 m grid</text>
     <text x="14" y="94" class="m">standing people, chat</text>
     <text x="14" y="110" class="m">circles, queues and</text>
     <text x="14" y="126" class="m">parked robots are</text>
     <text x="14" y="142" class="m">avoided too</text>
     <text x="14" y="164" class="m">keeps only the corners</text>
-    <text x="14" y="190" class="c" style="fill:#35d6ff">Grid.path()</text>
+    <text x="14" y="190" class="c" style="fill:#9cc3e6">Grid.path()</text>
   </g>
   <!-- 3 lookahead -->
   <g transform="translate(395 26)">
-    <rect width="170" height="204" rx="12" class="box" stroke="#3ad1c4"/>
-    <text x="14" y="24" class="s" style="fill:#3ad1c4">STEP 3</text>
-    <text x="14" y="46" class="h" style="fill:#3ad1c4">Lookahead</text>
+    <rect width="170" height="204" rx="12" class="box" stroke="#7fd0c2"/>
+    <text x="14" y="24" class="s" style="fill:#7fd0c2">STEP 3</text>
+    <text x="14" y="46" class="h" style="fill:#7fd0c2">Lookahead</text>
     <text x="14" y="70" class="t">A point to steer to</text>
     <text x="14" y="94" class="m">the next waypoint in</text>
     <text x="14" y="110" class="m">sight, at most 3 m</text>
     <text x="14" y="126" class="m">ahead</text>
     <text x="14" y="148" class="m">slows down near</text>
     <text x="14" y="164" class="m">the goal</text>
-    <text x="14" y="190" class="c" style="fill:#3ad1c4">_lookahead()</text>
+    <text x="14" y="190" class="c" style="fill:#7fd0c2">_lookahead()</text>
   </g>
   <!-- 4 local planner -->
   <g transform="translate(579 26)">
-    <rect width="170" height="204" rx="12" class="box" stroke="#b37dff"/>
-    <text x="14" y="24" class="s" style="fill:#b37dff">STEP 4</text>
-    <text x="14" y="46" class="h" style="fill:#b37dff">Local planner</text>
+    <rect width="170" height="204" rx="12" class="box" stroke="#bda8e0"/>
+    <text x="14" y="24" class="s" style="fill:#bda8e0">STEP 4</text>
+    <text x="14" y="46" class="h" style="fill:#bda8e0">Local planner</text>
     <text x="14" y="70" class="t">Speed v and turn ω</text>
-    <text x="14" y="94" class="c" style="fill:#e7eaed">dwa_social</text>
-    <text x="14" y="112" class="c" style="fill:#e7eaed">social_force</text>
-    <text x="14" y="130" class="c" style="fill:#e7eaed">stop_wait</text>
-    <text x="14" y="148" class="c" style="fill:#e7eaed">naive</text>
+    <text x="14" y="94" class="c" style="fill:#f6f6f3">dwa_social</text>
+    <text x="14" y="112" class="c" style="fill:#f6f6f3">social_force</text>
+    <text x="14" y="130" class="c" style="fill:#f6f6f3">stop_wait</text>
+    <text x="14" y="148" class="c" style="fill:#f6f6f3">naive</text>
     <text x="14" y="170" class="m">sees nearby people</text>
-    <text x="14" y="190" class="c" style="fill:#b37dff">_plan()</text>
+    <text x="14" y="190" class="c" style="fill:#bda8e0">_plan()</text>
   </g>
   <!-- 5 drive -->
   <g transform="translate(763 26)">
-    <rect width="170" height="204" rx="12" class="box" stroke="#3ee07a"/>
-    <text x="14" y="24" class="s" style="fill:#3ee07a">STEP 5</text>
-    <text x="14" y="46" class="h" style="fill:#3ee07a">Drive</text>
+    <rect width="170" height="204" rx="12" class="box" stroke="#a0d4a0"/>
+    <text x="14" y="24" class="s" style="fill:#a0d4a0">STEP 5</text>
+    <text x="14" y="46" class="h" style="fill:#a0d4a0">Drive</text>
     <text x="14" y="70" class="t">Moves the robot</text>
     <text x="14" y="94" class="m">acceleration and turn</text>
     <text x="14" y="110" class="m">limits, unicycle model</text>
     <text x="14" y="132" class="m">refuses moves into</text>
     <text x="14" y="148" class="m">walls</text>
     <text x="14" y="170" class="m">same for all planners</text>
-    <text x="14" y="190" class="c" style="fill:#3ee07a">_drive()</text>
+    <text x="14" y="190" class="c" style="fill:#a0d4a0">_drive()</text>
   </g>
-  <g stroke="#8c97a2" stroke-width="2" fill="none">
+  <g stroke="#b4b6b8" stroke-width="2" fill="none">
     <path d="M198 128H208" marker-end="url(#a)"/>
     <path d="M382 128H392" marker-end="url(#a)"/>
     <path d="M566 128H576" marker-end="url(#a)"/>
@@ -87,17 +87,17 @@
   </g>
 
   <!-- replanning loop -->
-  <path d="M480 234V258H296V236" stroke="#35d6ff" stroke-opacity=".7" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
+  <path d="M480 234V258H296V236" stroke="#9cc3e6" stroke-opacity=".7" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
   <text x="388" y="276" class="m" text-anchor="middle">replans every 2.5 s, and after 3 s stuck</text>
 
   <!-- external -->
   <g transform="translate(579 274)">
-    <rect width="354" height="72" rx="12" fill="#12161a" stroke="#e7eaed" stroke-opacity=".45" stroke-dasharray="6 4"/>
-    <text x="14" y="26" class="t">Planner <tspan class="c" style="fill:#3ee07a">external</tspan>: <tspan class="c" style="fill:#e7eaed">/cmd_vel</tspan> from ROS 2</text>
+    <rect width="354" height="72" rx="12" fill="#1a1c1d" stroke="#f6f6f3" stroke-opacity=".45" stroke-dasharray="6 4"/>
+    <text x="14" y="26" class="t">Planner <tspan class="c" style="fill:#a0d4a0">external</tspan>: <tspan class="c" style="fill:#f6f6f3">/cmd_vel</tspan> from ROS 2</text>
     <text x="14" y="46" class="m">Nav2 or your node decides; steps 1–4 are skipped.</text>
     <text x="14" y="62" class="m">The robot stops after 0.5 s without commands.</text>
   </g>
-  <path d="M848 274V236" stroke="#8c97a2" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <path d="M848 274V236" stroke="#b4b6b8" stroke-width="2" fill="none" marker-end="url(#a)"/>
   <text x="27" y="314" class="m">Runs for every robot, every simulation step (1/30 s).</text>
-  <text x="27" y="334" class="m">All in <tspan class="c" style="fill:#e7eaed">web/js/sim.js</tspan>.</text>
+  <text x="27" y="334" class="m">All in <tspan class="c" style="fill:#f6f6f3">web/js/sim.js</tspan>.</text>
 </svg>
