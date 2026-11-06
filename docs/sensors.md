@@ -16,7 +16,7 @@ Every robot carries sensors: 2D lidars, 3D lidars, RGB cameras and RGB-D cameras
 
 | Type | Measures | ROS 2 topics (in the robot's namespace) | Messages |
 |---|---|---|---|
-| `lidar2d` | A planar sweep of distances | `scan` when the robot has one 2D lidar, else `<id>/scan` for each | `sensor_msgs/LaserScan` |
+| `lidar2d` | A planar sweep of distances | `scan` when the robot has one 2D lidar. With several: `scan_front`, `scan_back`, `<id>/scan` for any others, and `scan` is all of them [merged](ros2.md#robots-with-several-2d-lidars) | `sensor_msgs/LaserScan` |
 | `lidar3d` | Distances on several rows (channels), as points | `<id>/points` | `sensor_msgs/PointCloud2` (x, y, z float32 in the sensor frame) |
 | `camera` | A colour image | `<id>/image_raw`, `<id>/camera_info` | `sensor_msgs/Image` (`rgb8`), `CameraInfo` |
 | `rgbd` | A colour image and a depth image | `<id>/color/image_raw`, `<id>/color/camera_info`, `<id>/depth/image_raw`, `<id>/depth/camera_info` | `Image` (`rgb8`, and `32FC1` depth in metres), `CameraInfo` |
@@ -127,7 +127,7 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 | One RGB-D image for ROS (colour and depth, read back from the GPU) | about 8 ms |
 | One RGB-D image in the Camera images window (stays on the GPU) | about 5 ms |
 
-With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. On a slower GPU, if it gets slow, lower `rate` or `samples` in the Sensors card.
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. The INRIA building is heavier: on a GTX 1070 at Low quality the page runs at about 15 fps, with every sensor still at its full rate. On a slower GPU, if it gets slow, lower `rate` or `samples` in the Sensors card. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
 
 ## Sensors on ROS 2
 

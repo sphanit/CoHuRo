@@ -257,7 +257,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>lidar2d</code></td>
 <td>A planar sweep of distances</td>
-<td><code>scan</code> when the robot has one 2D lidar, else <code>&lt;id&gt;/scan</code> for each</td>
+<td><code>scan</code> when the robot has one 2D lidar. With several: <code>scan_front</code>, <code>scan_back</code>, <code>&lt;id&gt;/scan</code> for any others, and <code>scan</code> is all of them <a href="ros2.html#robots-with-several-2d-lidars">merged</a></td>
 <td><code>sensor_msgs/LaserScan</code></td>
 </tr>
 <tr>
@@ -502,7 +502,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 </tbody>
 </table></div>
-<p>With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. On a slower GPU, if it gets slow, lower <code>rate</code> or <code>samples</code> in the Sensors card.</p>
+<p>With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. The INRIA building is heavier: on a GTX 1070 at Low quality the page runs at about 15 fps, with every sensor still at its full rate. On a slower GPU, if it gets slow, lower <code>rate</code> or <code>samples</code> in the Sensors card. If ROS can't take everything, point clouds and images are the ones left out, see <a href="ros2.html#when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</a>.</p>
 <h2 id="sensors-on-ros-2">Sensors on ROS 2</h2>
 <ul>
 <li><strong>Topics</strong> are listed in <a href="#sensor-types">Sensor types</a>, in the robot's namespace (none for the first robot, <code>/&lt;id&gt;/</code> for the others). The ROS 2 window lists every robot's sensor topics.</li>

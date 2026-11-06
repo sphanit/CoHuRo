@@ -446,7 +446,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>bridge<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>ws_port:<span class="o">=</span><span class="m">9095</span><span class="w"> </span>-p<span class="w"> </span>http_port:<span class="o">=</span><span class="m">8080</span>
 </code></pre></div>
 
-<p>Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in <a href="ros2.html">ROS 2</a> and <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>. <code>sim.launch.py</code> starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.</p>
+<p>Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in <a href="ros2.html">ROS 2</a> and <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>. <code>ros2 node list</code> also shows <code>cohuro_bridge_sensors</code>, the same process publishing images and point clouds. <code>sim.launch.py</code> starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.</p>
 <div class="table"><table>
 <thead>
 <tr>

@@ -1086,6 +1086,7 @@ export class Sim {
     // of the robot's base frame above the floor (the URDF model's lift); bodyH: how tall the robot is to other robots'
     // sensors. (r.lift is the elevator car the robot is riding in, set only while it rides.)
     r.sensors = resolveSensors(spec.sensors, T.sensors);
+    r.scanFrame = T.scanFrame || null;
     r.baseH = T.lift || 0;
     r.bodyH = T.h ?? BODY_HEIGHT[spec.type] ?? 0.6;
     this.robots.push(r);

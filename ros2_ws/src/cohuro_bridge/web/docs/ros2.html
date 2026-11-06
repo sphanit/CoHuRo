@@ -222,7 +222,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <p class="part" data-part="4">Robots and ROS 2</p>
 <a href="urdf-robots.html">URDF robots</a>
 <a href="ros2.html" class="on">ROS 2</a>
-<div class="subs"><a href="#building-the-package">Building the package</a><a href="#driving-a-robot-yourself">Driving a robot yourself</a><a href="#with-nav2">With Nav2</a><a href="#topics">Topics</a><a href="#frames-and-coordinates">Frames and coordinates</a><a href="#scripting-experiments-from-ros">Scripting experiments from ROS</a><a href="#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a><a href="#running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</a></div>
+<div class="subs"><a href="#building-the-package">Building the package</a><a href="#driving-a-robot-yourself">Driving a robot yourself</a><a href="#with-nav2">With Nav2</a><a href="#topics">Topics</a><a href="#frames-and-coordinates">Frames and coordinates</a><a href="#scripting-experiments-from-ros">Scripting experiments from ROS</a><a href="#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a><a href="#changing-a-robot-while-connected">Changing a robot while connected</a><a href="#robots-with-several-2d-lidars">Robots with several 2D lidars</a><a href="#when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</a><a href="#running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</a></div>
 <p class="part" data-part="5">Going further</p>
 <a href="characters.html">Characters and animation</a>
 <a href="rendering.html">Rendering speed</a>
@@ -314,7 +314,13 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>[/id]/scan</code></td>
 <td>sensor_msgs/LaserScan</td>
 <td>sim → ROS</td>
-<td>The robot's 2D lidar (one 2D lidar; with several, <code>[/id]/&lt;sensor&gt;/scan</code> each). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame <code>base_scan</code>. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots</td>
+<td>The robot's 2D lidar. With several, all of them merged into one full circle (see <a href="#robots-with-several-2d-lidars">Robots with several 2D lidars</a>). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame <code>base_scan</code>. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots</td>
+</tr>
+<tr>
+<td><code>[/id]/scan_front</code>, <code>[/id]/scan_back</code></td>
+<td>sensor_msgs/LaserScan</td>
+<td>sim → ROS</td>
+<td>A robot with several 2D lidars: the one furthest forward and the one furthest back, each in its own frame. Any others are on <code>[/id]/&lt;sensor&gt;/scan</code></td>
 </tr>
 <tr>
 <td><code>[/id]/&lt;sensor&gt;/points</code></td>
@@ -499,7 +505,61 @@ ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </
 <li><code>sim_goal</code> is only published for robots ROS drives (<code>external</code> planner). In a scenario where the built-in planner drives the robot, Nav2 stays idle instead of chasing a robot that ignores its <code>/cmd_vel</code>.</li>
 <li>Laser scans are published one state update (50 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as <code>Failed to make progress</code>, <code>Controller patience exceeded</code> or <code>extrapolation into the past</code> errors.</li>
 <li>Robots keep their settings when only the world changes. A robot standing inside a wall in the new world is moved to the nearest free spot. Robots that ROS should drive must use the <code>external</code> planner in the new scenario too.</li>
+<li>A page that connects while a trial is running (a reconnect, or <strong>Connect</strong> in the ROS 2 window) continues ROS time 1 s later, so <code>/clock</code> does not jump ahead by the simulator's time.</li>
 </ul>
+<h2 id="changing-a-robot-while-connected">Changing a robot while connected</h2>
+<p>You can change a robot's <strong>Body</strong> or sensors at any time, also while Nav2 or your own node is driving it. Like any edit, this starts a new trial (see above), and:</p>
+<ul>
+<li><strong>Topics stay up.</strong> <code>cmd_vel</code>, <code>odom</code>, <code>goal_pose</code> and every sensor topic the new body also has keep their publishers and subscriptions, so nodes stay connected and no command is lost. Only sensor topics that come or go are created or removed.</li>
+<li><strong>The base frame follows the body.</strong> A TurtleBot3 or Shelfy has <code>base_footprint</code> as its root link, so <code>odom → base_footprint → base_link</code>. Nav2's <code>robot_base_frame: base_link</code> keeps working.</li>
+<li><strong><code>/scan</code> keeps running.</strong> With a robot that has several 2D lidars, like Shelfy, <code>/scan</code> is all of them merged, so the RViz config and Nav2 parameters work unchanged and see all around.</li>
+<li><strong>Nav2's footprint does not follow the body.</strong> <code>robot_radius</code> in <code>nav2_params.yaml</code> is fixed, so give it your robot's size with <code>params_file:=...</code>.</li>
+</ul>
+<h2 id="robots-with-several-2d-lidars">Robots with several 2D lidars</h2>
+<p>With two or more 2D lidars, a robot publishes:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>What</th>
+<th>Frame</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scan_front</code></td>
+<td>The lidar furthest forward (largest <code>x</code> of its mount)</td>
+<td>Its own</td>
+</tr>
+<tr>
+<td><code>scan_back</code></td>
+<td>The lidar furthest back</td>
+<td>Its own</td>
+</tr>
+<tr>
+<td><code>&lt;sensor&gt;/scan</code></td>
+<td>Any other lidar</td>
+<td>Its own</td>
+</tr>
+<tr>
+<td><code>scan</code></td>
+<td>All of them merged</td>
+<td>The URDF's merged-scan frame, else <code>scan_merged</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The merged <code>scan</code> is a full circle, as fine as the finest lidar, at the rate of the fastest. Shelfy's two 270° TiMs give 1080 rays at 15 Hz, covering all directions.</p>
+<ul>
+<li><strong>Frame:</strong> a link with <code>virtual</code> or <code>merged</code> and <code>laser</code>, <code>lidar</code> or <code>scan</code> in its name, like <code>virtual_base_laser_link</code>, if the URDF has one. Otherwise the bridge adds <code>scan_merged</code>, above the base frame at the lidars' mean height.</li>
+<li><strong>Mounts and movement:</strong> every ray is placed in the world with the pose its lidar had when it measured, so tilted or upside-down lidars and the robot's movement between sweeps are taken into account.</li>
+<li><strong>Directions:</strong> per direction the nearest return wins. <code>inf</code> means rays went that way and hit nothing. <code>NaN</code> means no lidar can see that way, so a costmap does not take a blind spot for free space.</li>
+<li><strong>Range:</strong> ranges are measured from the merged frame, so <code>range_max</code> is the largest lidar range plus the distance of that lidar from the frame.</li>
+<li><strong>Your own <code>scan</code>:</strong> a sensor with <code>topicOverride: "scan"</code> keeps that topic, and no merged scan is published.</li>
+</ul>
+<h2 id="when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</h2>
+<p><code>/clock</code>, <code>/tf</code>, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over: for each sensor stream, one frame waits to be sent, and a newer frame replaces it. So on a slow link ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.</p>
+<p>On the ROS side, images and point clouds are published by a node of their own, <code>cohuro_bridge_sensors</code>, which has its own DDS participant, so subscribing to them does not disturb <code>/tf</code>.</p>
+<p>The ROS 2 window shows <strong>sensor frames dropped</strong> when this happens. Lower <code>rate</code>, <code>width</code> and <code>height</code> in the Sensors card if you need every frame.</p>
 <h2 id="running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</h2>
 <ul>
 <li>While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted <code>end</code>) adds its metrics to Results and then <strong>keeps running</strong> instead of pausing. Without ROS it pauses.</li>

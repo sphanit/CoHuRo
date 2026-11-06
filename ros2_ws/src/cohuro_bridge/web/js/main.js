@@ -22,7 +22,7 @@ import { ensureWorldMesh, importWorldFile, loadImportedWorlds } from './world.js
 import { SCENARIOS } from './scenarios.js';
 import { Renderer } from './render.js';
 import { RosLink } from './ros.js';
-import { SensorHub, SENSOR_TYPES, normalizeSensor, sensorSummary, sensorTopics } from './sensors.js';
+import { SensorHub, SENSOR_TYPES, normalizeSensor, sensorSummary, sensorTopics, mergedSpec } from './sensors.js';
 
 // ---------- tiny DOM helpers ----------
 const $ = s => document.querySelector(s);
@@ -488,7 +488,7 @@ function customWorldEditor(env) {
 // Make a loaded URDF model available as robot type 'urdf:<name>'.
 function registerUrdfType(rec) {
   registerRobotType('urdf:' + rec.name, { label: rec.label || rec.name + ' (URDF)', r: rec.meta?.radius ?? 0.3, vmax: rec.maxSpeed ?? 0.8, urdf: rec.name,
-    sensors: rec.sensors, tf: rec.tf, lift: rec.meta?.lift ?? 0, h: rec.meta?.height });
+    sensors: rec.sensors, tf: rec.tf, scanFrame: rec.scanFrame, lift: rec.meta?.lift ?? 0, h: rec.meta?.height });
 }
 const SOURCE = { manifest: ['Bundled', 'run'], import: ['Imported', 'pause'], ros: ['From ROS', 'run'] };
 // The list of robot bodies (built in and URDF) under the Robots window, with the URDF import buttons.
@@ -1526,7 +1526,8 @@ function paneRos() {
         ? h('button', { class: 'btn', onclick: () => ros.disconnect() }, 'Disconnect')
         : h('button', { class: 'btn accent', onclick: () => { try { localStorage.setItem(ROS_URL_KEY, url.value.trim()); } catch {} ros.connect(url.value.trim()); } }, 'Connect'),
       h('span', { class: 'chip ' + st[1] }, st[0]),
-      ros.connected ? h('span', { class: 'sub', style: 'font:11.5px var(--font-data)' }, `↑${ros.tx} ↓${ros.rx}`) : null),
+      ros.connected ? h('span', { class: 'sub', style: 'font:11.5px var(--font-data)' }, `↑${ros.tx} ↓${ros.rx}`) : null,
+      ros.connected && ros.dropped ? h('span', { class: 'sub', style: 'font:11.5px var(--font-data)', title: 'Point clouds and images left out because the link could not keep up. /clock, /tf, odometry and 2D scans are never left out.' }, `${ros.dropped} sensor frames dropped`) : null),
     ros.error ? h('p', { class: 'note', style: 'border-color:var(--bad)' }, ros.error) : null,
     h('h3', {}, 'Topics for this scenario'),
     ...sim.robots.map((r, i) => {
@@ -1538,6 +1539,7 @@ function paneRos() {
           h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom`), h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),
           ...(r.sensors || []).filter(s => s.enabled).map(s => h('div', { style: 'color:var(--fg)' }, sensorTopics(s).map(t => `${n.ns}/${t}`).join('  '),
             h('span', { style: 'color:var(--muted)' }, `  (${SENSOR_TYPES[s.type].split(' (')[0]}, frame ${s.frame})`))),
+          mergedSpec(r) ? h('div', { style: 'color:var(--fg)' }, `${n.ns}/scan`, h('span', { style: 'color:var(--muted)' }, `  (all 2D lidars merged, frame ${mergedSpec(r).frame})`)) : null,
           h('div', {}, `${n.ns}/audio  ${n.ns}/audio_text  ⇄ speech`),
           ext ? h('div', {}, `${n.ns}/sim_goal → (for Nav2)`) : null, h('div', {}, `tf: map → ${n.frames.odom} → ${n.frames.base}`),
           /^urdf:/.test(r.type) ? h('div', {}, `${n.ns}/joint_states (wheel joints)`) : null),
@@ -1713,7 +1715,7 @@ function loop() {
   R.update(sim, alpha, running ? dt * speed : 0);
   if (ros.connected || R.show.sensors) ros.queueLidars(sensorHub.tick(sim, (s0, r, s) => R.lidarScan(s0, r, s)));
   // Camera images are rendered between posing the scene and drawing it, only for ROS.
-  if (ros.connected) for (const [r, s] of sensorHub.dueCameras(sim)) {
+  if (ros.connected && !ros.congested) for (const [r, s] of sensorHub.dueCameras(sim)) {
     try { ros.sendImage(r, s, R.captureCamera(sim, r, s), sim.t); } catch (e) { console.warn('Camera image failed:', s.id, e); }
   }
   if (isOpen('camera')) drawCameraView(dt);

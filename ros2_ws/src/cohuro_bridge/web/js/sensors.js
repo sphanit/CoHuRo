@@ -88,7 +88,10 @@ export function resolveSensors(list, bodyDefault) {
     used.add(id); n.id = id; out.push(n);
   });
   const lidars2d = out.filter(s => s.type === 'lidar2d' && s.enabled);
-  for (const s of out) s.topic = s.topicOverride || sensorTopic(s, lidars2d.length);
+  // With several 2D lidars the one furthest forward is the front one, the one furthest back the rear one.
+  const front = lidars2d.reduce((a, s) => s.xyz[0] > a.xyz[0] ? s : a, lidars2d[0]);
+  const back = lidars2d.reduce((a, s) => s.xyz[0] <= a.xyz[0] ? s : a, lidars2d[0]);
+  for (const s of out) s.topic = s.topicOverride || sensorTopic(s, lidars2d.length, s === front ? 'front' : s === back ? 'back' : null);
   return out;
 }
 
@@ -98,10 +101,11 @@ export function defaultSensors() {
 }
 
 // ROS topic of a sensor, relative to the robot's namespace. A robot with a single 2D lidar publishes it on `scan`
-// (what Nav2 expects); with several, each gets `<id>/scan`. 3D lidars publish `<id>/points`. Cameras use `<id>` as
+// (what Nav2 expects). With several, the front and rear ones (end) publish `scan_front` and `scan_back`, any others
+// `<id>/scan`, and `scan` is all of them merged (mergedSpec). 3D lidars publish `<id>/points`. Cameras use `<id>` as
 // the prefix of `image_raw` / `camera_info` (RGB) or `color/...` and `depth/...` (RGB-D).
-export function sensorTopic(s, n2d = 1) {
-  if (s.type === 'lidar2d') return n2d === 1 ? 'scan' : `${s.id}/scan`;
+export function sensorTopic(s, n2d = 1, end = null) {
+  if (s.type === 'lidar2d') return n2d === 1 ? 'scan' : end ? `scan_${end}` : `${s.id}/scan`;
   if (s.type === 'lidar3d') return `${s.id}/points`;
   return s.id;
 }
@@ -111,6 +115,39 @@ export function sensorTopics(s) {
   if (s.type === 'camera') return [`${s.topic}/image_raw`, `${s.topic}/camera_info`];
   if (s.type === 'rgbd') return [`${s.topic}/color/image_raw`, `${s.topic}/color/camera_info`, `${s.topic}/depth/image_raw`, `${s.topic}/depth/camera_info`];
   return [s.topic];
+}
+
+// The merged scan of a robot with several 2D lidars, as a sensor spec, or null. It is not a real sensor: no rays are
+// cast for it, and it is not in r.sensors. Its frame is the URDF's merged-scan frame (r.scanFrame, such as PAL's
+// virtual_base_laser_link), else `scan_merged` above the base at the lidars' mean height. A full circle, as fine as
+// the finest lidar, at the rate of the fastest. Ranges are measured from this frame, so range_max grows by the
+// distance of the furthest lidar. A scan an override already puts on `scan` leaves no room for it.
+export function mergedSpec(r) {
+  const on = (r.sensors || []).filter(s => s.enabled), lidars = on.filter(s => s.type === 'lidar2d');
+  if (lidars.length < 2 || on.some(s => s.topic === 'scan')) return null;
+  const m = r.scanFrame || { frame: 'scan_merged', xyz: [0, 0, lidars.reduce((a, s) => a + s.xyz[2], 0) / lidars.length], rpy: [0, 0, 0] };
+  const reach = Math.max(...lidars.map(s => hyp(s.xyz[0] - m.xyz[0], s.xyz[1] - m.xyz[1]) + s.rangeMax));
+  const samples = Math.ceil(2 * Math.PI / Math.min(...lidars.map(s => lidarGrid(s).inc)));
+  return { id: 'scan_merged', type: 'lidar2d', merged: true, enabled: true, topic: 'scan', frame: m.frame, xyz: m.xyz, rpy: m.rpy,
+    hfov: 360, samples, rangeMin: Math.min(...lidars.map(s => s.rangeMin)), rangeMax: reach, rate: Math.max(...lidars.map(s => s.rate)), lidars };
+}
+
+// Merge lidar results (scan2d or render.js lidarScan, measured at different moments) into one scan from robot r's
+// current pose. Each ray goes through the world, using the pose its lidar had when it measured, so the lidars' mounts
+// and the robot's movement between their sweeps are taken care of. Per direction the nearest return wins. A direction
+// rays went through without a return is Infinity; one no ray reached is NaN (REP-117: unknown), because Infinity would
+// tell Nav2 that a blind spot is free and clear real obstacles from its costmap.
+export function mergeScans(r, spec, results) {
+  const pose = sensorWorld(r, spec), Rt = tr(pose.R), n = spec.samples, inc = 2 * Math.PI / n, ranges = new Array(n).fill(NaN);
+  for (const res of results) for (let i = 0; i < res.ranges.length; i++) {
+    const a = res.angleMin + i * res.angleInc, hit = Number.isFinite(res.ranges[i]), t = hit ? res.ranges[i] : res.rangeMax;
+    const d = mv(res.pose.R, [Math.cos(a), Math.sin(a), 0]);
+    const p = mv(Rt, [0, 1, 2].map(k => res.pose.o[k] + d[k] * t - pose.o[k]));
+    const k = Math.min(n - 1, Math.floor((Math.atan2(p[1], p[0]) + Math.PI) / inc));
+    if (hit) { const q = hyp(p[0], p[1]); if (!(ranges[k] <= q)) ranges[k] = q; }
+    else if (Number.isNaN(ranges[k])) ranges[k] = Infinity;
+  }
+  return { kind: 'scan', pose, ranges, angleMin: -Math.PI, angleInc: inc, rangeMin: spec.rangeMin, rangeMax: spec.rangeMax };
 }
 
 // Pinhole intrinsics of a camera with square pixels: focal length from the horizontal FOV; vfov follows the aspect.
@@ -312,6 +349,13 @@ export class SensorHub {
       Object.assign(res, { robot: r, sensor: s, t: sim.t });
       this.last.set(this.key(r, s), res); out.push(res);
     }
+    // A robot's merged scan goes out with each sweep of its fastest lidar, with the latest sweep of the others.
+    for (const r of sim.robots) {
+      const m = mergedSpec(r), first = m && m.lidars.reduce((a, s) => s.rate > a.rate ? s : a);
+      if (!m || !out.some(x => x.robot === r && x.sensor === first)) continue;
+      const parts = m.lidars.map(s => this.last.get(this.key(r, s))).filter(p => p && sim.t - p.t < 2 / p.sensor.rate);
+      out.push(Object.assign(mergeScans(r, m, parts), { robot: r, sensor: m, t: sim.t }));
+    }
     if (out.length) this.version++;
     return out;
   }
@@ -453,5 +497,8 @@ export function detectSensorsFromUrdf(xml, rootLink) {
   // Stable order: lidars, then cameras; in each, front before rear, then by name.
   const rank = s => ({ lidar2d: 0, lidar3d: 1, rgbd: 2, camera: 3 })[s.type] * 10 + (/front/.test(s.frame) ? 0 : /rear|back/.test(s.frame) ? 2 : 1);
   sensors.sort((a, b) => rank(a) - rank(b) || a.frame.localeCompare(b.frame));
-  return { sensors, tf, root };
+  // A frame the URDF keeps for a merged scan, such as PAL's virtual_base_laser_link (see mergedSpec).
+  const merged = [...links.keys()].find(l => /virtual|merged/i.test(l) && /laser|lidar|scan/i.test(l)), mp = merged && fk(merged);
+  const scanFrame = mp ? { frame: merged, xyz: mp[1].map(v => +v.toFixed(4)), rpy: matRpy(mp[0]).map(v => +(v * R2D).toFixed(3)) } : null;
+  return { sensors, tf, root, scanFrame };
 }

@@ -303,7 +303,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><code>js/ros.js</code></td>
-<td>ROS 2 bridge protocol (browser side)</td>
+<td>ROS 2 bridge protocol (browser side). The WebSocket runs in a worker defined there, so a busy page can't hold back <code>/clock</code> and <code>/tf</code></td>
 </tr>
 <tr>
 <td><code>js/main.js</code></td>

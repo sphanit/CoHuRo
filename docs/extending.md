@@ -20,7 +20,7 @@ The simulator is plain JavaScript modules with no build step. Edit a file, reloa
 | `js/materials.js` | Procedural PBR floor and wall materials |
 | `js/urdf.js` | URDF loading, xacro subset, wheel detection, imported robot storage |
 | `js/world.js` | World mesh import and occupancy slicing |
-| `js/ros.js` | ROS 2 bridge protocol (browser side) |
+| `js/ros.js` | ROS 2 bridge protocol (browser side). The WebSocket runs in a worker defined there, so a busy page can't hold back `/clock` and `/tf` |
 | `js/main.js` | User interface: menus, windows, editors, files, speech bubbles, the Talk window, the Doors and elevators window, and what the page does on `/sim/control` |
 | `cohuro_bridge/bridge_node.py` | The ROS 2 bridge: HTTP and WebSocket servers, every topic, TF, `/map` |
 | `cohuro_bridge/goal_sender.py`, `reactive_controller.py` | The Nav2 goal sender and the example controller |

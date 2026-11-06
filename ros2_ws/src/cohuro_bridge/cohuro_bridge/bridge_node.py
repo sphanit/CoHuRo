@@ -13,7 +13,9 @@ Published (first robot in the scenario = root namespace, others under /<id>/):
   [/<id>]/odom              nav_msgs/Odometry
   Sensors (sensors.js in the page; each robot's list comes from the page's hello message):
   [/<id>]/scan              sensor_msgs/LaserScan        the robot's 2D lidar (default: 360 deg, 12 m, frame base_scan);
-                                                         with several 2D lidars, [/<id>]/<sensor>/scan each
+                                                         with several 2D lidars, all of them merged into a full circle
+  [/<id>]/scan_front, scan_back   sensor_msgs/LaserScan  the front and rear lidar of a robot with several; any others
+                                                         on [/<id>]/<sensor>/scan
   [/<id>]/<sensor>/points   sensor_msgs/PointCloud2      3D lidars (x, y, z float32 in the sensor frame)
   [/<id>]/<sensor>/image_raw, camera_info                RGB cameras (rgb8), in the optical frame
   [/<id>]/<sensor>/color/image_raw, color/camera_info, depth/image_raw (32FC1, metres), depth/camera_info   RGB-D cameras
@@ -69,8 +71,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
 
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import Pose, PoseArray, PoseStamped, TransformStamped, Twist, TwistStamped
@@ -343,35 +347,21 @@ class RobotIO:
     """Publishers and subscriptions for one simulated robot."""
 
     def __init__(self, node, rid, root, base='base_link', sensors=None, tf=None):
+        # Set before the first subscription: from then on the executor thread can call back into this object.
+        self.node = node
         self.rid = rid
         # The root robot uses plain topics and frames (/cmd_vel, odom, base_link) so Nav2 and RViz work with their defaults;
         # the others are namespaced by id (/r2/cmd_vel, r2/odom, r2/base_link).
-        self.base_name = base
         self.root = root
-        self.ns = '' if root else '/' + rid
+        self.ns = '' if root else '/' + ros_name(rid)
         self.odom_frame = 'odom' if root else f'{rid}/odom'
-        self.base_frame = self.frame(base)
+        self.last_goal = None
         n = node
         self.joints = n.create_publisher(JointState, f'{self.ns}/joint_states', 10)
         self.odom = n.create_publisher(Odometry, f'{self.ns}/odom', 10)
         self.goal = n.create_publisher(PoseStamped, f'{self.ns}/sim_goal', LATCHED)
-        # Sensors, as the page describes them (ros.js rosSensor).
-        sensors = RobotIO.sensors_or_default(base, sensors)
-        self.sensors = {s['id']: s for s in sensors}
-        self.tf = tf or []
-        self.signature = RobotIO.signature_of(base, sensors, self.tf)   # the topics are rebuilt when this changes
-        self.pubs = {}   # sensor id -> {stream: publisher}
-        for s in sensors:
-            topic = f"{self.ns}/{s['topic']}"
-            if s['type'] == 'lidar2d':
-                self.pubs[s['id']] = {'scan': n.create_publisher(LaserScan, topic, 10)}
-            elif s['type'] == 'lidar3d':
-                self.pubs[s['id']] = {'points': n.create_publisher(PointCloud2, topic, 10)}
-            elif s['type'] == 'camera':
-                self.pubs[s['id']] = {'image': (n.create_publisher(Image, f'{topic}/image_raw', 10), n.create_publisher(CameraInfo, f'{topic}/camera_info', 10))}
-            elif s['type'] == 'rgbd':
-                self.pubs[s['id']] = {k: (n.create_publisher(Image, f'{topic}/{k}/image_raw', 10), n.create_publisher(CameraInfo, f'{topic}/{k}/camera_info', 10))
-                                      for k in ('color', 'depth')}
+        self.topics = {}   # (message type, topic) -> publisher, for the sensors
+        self.configure(base, sensors, tf)
         cmd_type = TwistStamped if n.cmd_vel_stamped else Twist
         self.subs = [
             n.create_subscription(cmd_type, f'{self.ns}/cmd_vel', self._on_cmd, 10),
@@ -379,8 +369,38 @@ class RobotIO:
             n.create_subscription(Path, f'{self.ns}/plan', self._on_plan, 10),
         ]
         self.speech = SpeechIO(n, 'robot', rid, self.ns)
-        self.node = node
-        self.last_goal = None
+
+    def configure(self, base, sensors, tf):
+        """Take on a body: its base frame, sensors (as the page describes them, ros.js rosSensor) and URDF joints.
+        A changed body only touches the sensor topics that come or go: cmd_vel, odom and any topic the new body also
+        has stay as they are, so subscribers stay matched and no message is lost while DDS finds a new publisher."""
+        sensors = RobotIO.sensors_or_default(base, sensors)
+        self.base_name, self.base_frame = base, self.frame(base)
+        self.sensors = {s['id']: s for s in sensors}
+        self.tf = tf or []
+        self.signature = RobotIO.signature_of(base, sensors, self.tf)   # configure() is called again when this changes
+        old, self.topics = self.topics, {}
+
+        def pub(kind, topic):
+            key = (kind, f'{self.ns}/{topic}')
+            if key not in self.topics:
+                self.topics[key] = old.pop(key, None) or self.node.owner(kind).create_publisher(kind, key[1], 10)
+            return self.topics[key]
+
+        self.pubs = {}   # sensor id -> {stream: publisher}
+        for s in sensors:
+            topic = s['topic']
+            if s['type'] == 'lidar2d':
+                self.pubs[s['id']] = {'scan': pub(LaserScan, topic)}
+            elif s['type'] == 'lidar3d':
+                self.pubs[s['id']] = {'points': pub(PointCloud2, topic)}
+            elif s['type'] == 'camera':
+                self.pubs[s['id']] = {'image': (pub(Image, f'{topic}/image_raw'), pub(CameraInfo, f'{topic}/camera_info'))}
+            elif s['type'] == 'rgbd':
+                self.pubs[s['id']] = {k: (pub(Image, f'{topic}/{k}/image_raw'), pub(CameraInfo, f'{topic}/{k}/camera_info'))
+                                      for k in ('color', 'depth')}
+        for (kind, _), p in old.items():
+            self.node.owner(kind).destroy_publisher(p)
 
     @staticmethod
     def sensors_or_default(base, sensors):
@@ -436,10 +456,8 @@ class RobotIO:
     def destroy(self):
         for p in (self.odom, self.goal, self.joints):
             self.node.destroy_publisher(p)
-        for streams in self.pubs.values():
-            for p in streams.values():
-                for q in (p if isinstance(p, tuple) else (p,)):
-                    self.node.destroy_publisher(q)
+        for (kind, _), p in self.topics.items():
+            self.node.owner(kind).destroy_publisher(p)
         for s in self.subs:
             self.node.destroy_subscription(s)
         self.speech.destroy()
@@ -455,6 +473,12 @@ class CohuroBridge(Node):
         #   publish_map_odom          publish an identity map -> odom static transform per robot (no localisation needed)
         #   map_frame                 name of the map frame
         super().__init__('cohuro_bridge')
+        # Images and point clouds go out through a DDS participant of their own: a second context, with a node that only
+        # has publishers, so it needs no executor. Sharing one participant with /tf, its megabytes of traffic made /tf
+        # stall for up to 0.7 s whenever something subscribed to them.
+        self.bulk_context = rclpy.Context()
+        rclpy.init(context=self.bulk_context, signal_handler_options=SignalHandlerOptions.NO)
+        self.bulk = rclpy.create_node('cohuro_bridge_sensors', context=self.bulk_context)
         dp = self.declare_parameter
         self.host = dp('host', '').value  # '' = every interface, IPv4 and IPv6
         self.ws_port = int(dp('ws_port', 9095).value)
@@ -477,7 +501,9 @@ class CohuroBridge(Node):
             threading.Thread(target=tts.warm_up, daemon=True).start()  # start the Piper worker now, not on the first line
 
         self.pub_clock = self.create_publisher(Clock, '/clock', 10)
-        self.pub_tf = self.create_publisher(TFMessage, '/tf', 100)
+        # Depth 10, not tf2's usual 100: when a sample is lost, readers hold back everything after it until it is resent,
+        # and Fast DDS resends much later for a deep history. /tf then stopped for up to 3 s, against 0.7 s at depth 10.
+        self.pub_tf = self.create_publisher(TFMessage, '/tf', 10)
         self.pub_tf_static = self.create_publisher(TFMessage, '/tf_static', LATCHED)
         self.pub_map = self.create_publisher(OccupancyGrid, '/map', LATCHED)
         self.pub_markers = self.create_publisher(MarkerArray, '/humans/markers', 10)
@@ -512,6 +538,7 @@ class CohuroBridge(Node):
         self.last_t = -1.0      # last published ROS time
         self.t_offset = 0.0     # ROS time = simulator time + offset; grows on every restart so /clock never runs backwards
         self.scenario = ''
+        self.pending_static = None  # TFMessage waiting for the first state message of a trial, see _state
         self.pending_scans = None  # (stamp, scans) waiting for the next state message, see _state
         self.pending_bin = []      # point clouds and images (header, payload) waiting for the next state message
 
@@ -519,6 +546,15 @@ class CohuroBridge(Node):
         threading.Thread(target=self._ws_thread, daemon=True).start()
         if self.http_port > 0:
             threading.Thread(target=self._http_thread, daemon=True).start()
+
+    def owner(self, kind):
+        """The node that publishes messages of this type."""
+        return self.bulk if kind in (Image, CameraInfo, PointCloud2) else self
+
+    def destroy_node(self):
+        self.bulk.destroy_node()
+        rclpy.try_shutdown(context=self.bulk_context)
+        return super().destroy_node()
 
     # ------------------------------------------------------------------ servers
     # The WebSocket server: an asyncio loop in its own thread, one _accept task per page.
@@ -641,7 +677,8 @@ class CohuroBridge(Node):
                         continue
                     self._on_browser(ws, json.loads(raw))
                 except Exception as e:
-                    self.get_logger().error(f'Bad message from simulator: {e}')
+                    if rclpy.ok():   # otherwise ROS is shutting down under a message still being handled
+                        self.get_logger().error(f'Bad message from simulator: {e}')
         except Exception as e:
             self.get_logger().warn(f'Simulator connection error: {e}')
         finally:
@@ -795,27 +832,28 @@ class CohuroBridge(Node):
                 if rid not in ids:
                     self.robots.pop(rid).destroy()
             for rid in ids:
-                # (Re)create a robot's topics when it is new, or its base frame, sensors or URDF joints changed.
+                # Create a robot's topics when it is new; update them when its base frame, sensors or URDF joints changed.
                 sensors, tf = specs[rid].get('sensors'), specs[rid].get('tf') or []
                 old = self.robots.get(rid)
-                if old is not None and old.signature != RobotIO.signature_of(bases[rid], sensors, tf):
-                    old.destroy()
-                    old = None
                 if old is None:
                     self.robots[rid] = RobotIO(self, rid, rid == root, bases[rid], sensors, tf)
+                elif old.signature != RobotIO.signature_of(bases[rid], sensors, tf):
+                    old.configure(bases[rid], sensors, tf)
         self.scenario = m.get('scenario', '')
         # A new trial (scenario switch, world change, reset) starts the simulator clock at 0 again. Keep ROS time
-        # monotonic instead, so TF buffers, Nav2 and rosbag never see time jump backwards.
+        # monotonic instead, so TF buffers, Nav2 and rosbag never see time jump backwards. A page that connects during
+        # a trial says hello at its current time: ROS time carries on 1 s later, not sim time later.
+        t = float(m.get('t') or 0)
         if self.last_t >= 0:
-            self.t_offset = self.last_t + 1.0
-            self.get_logger().info(f'New trial: ROS time continues from {self.t_offset:.1f} s')
-        self.last_t = self.t_offset
+            self.t_offset = self.last_t + 1.0 - t
+            self.get_logger().info(f'New trial: ROS time continues from {self.t_offset + t:.1f} s')
+        self.last_t = self.t_offset + t
         self.pending_scans = None  # from the previous trial: the robot is somewhere else now
         self.pending_bin = []
         for io in self.robots.values():
             io.last_goal = None  # resend the goal even if it is the same point as last trial
         # All static transforms go out in one message: /tf_static is latched with depth 1, so a second message would
-        # replace the first for nodes that start later.
+        # replace the first for nodes that start later. They wait for the first state message (see _state).
         tfs = []
         for io in self.robots.values():
             if self.publish_map_odom:
@@ -825,8 +863,7 @@ class CohuroBridge(Node):
                 t.transform.rotation.w = 1.0
                 tfs.append(t)
             tfs += io.static_tfs()
-        if tfs:
-            self.pub_tf_static.publish(TFMessage(transforms=tfs))
+        self.pending_static = TFMessage(transforms=tfs) if tfs else None
         self.pub_status.publish(String(data=json.dumps({'scenario': self.scenario, 'seed': m.get('seed'), 'time_offset': self.t_offset, 'robots': self._ack()['robots']})))
         self.get_logger().info(f'Scenario "{self.scenario}": robots {", ".join(ids) or "(none)"}; root robot {root}')
 
@@ -896,6 +933,11 @@ class CohuroBridge(Node):
                 io.joints.publish(js)
         if tfs:
             self.pub_tf.publish(TFMessage(transforms=tfs))
+        # A new body's static transforms go out after its first odom -> base transform. The other way round, a URDF joint
+        # base_footprint -> base_link would move base_link under a frame that is not yet connected to the map.
+        if self.pending_static is not None:
+            self.pub_tf_static.publish(self.pending_static)
+            self.pending_static = None
         # Scans go out one state message late, after the TF for their stamp has already been sent. Nav2's
         # costmaps (tf2_ros::MessageFilter) can then transform each scan at once instead of queueing a request
         # with a sim-time timeout; those requests racing the /tf + /clock updates can leave a node's TF buffer
@@ -939,10 +981,11 @@ class CohuroBridge(Node):
             ls.angle_min = float(s.get('angle_min', -math.pi))
             ls.angle_max = ls.angle_min + ls.angle_increment * (n - 1)
             ls.scan_time = 1.0 / float(cfg.get('rate') or 10)
-            ls.time_increment = ls.scan_time / n
+            ls.time_increment = 0.0 if cfg.get('merged') else ls.scan_time / n   # a merged scan is not one sweep
             ls.range_min = float(s.get('range_min', cfg.get('range_min', 0.05)))
             ls.range_max = float(s.get('range_max', s.get('rmax', cfg.get('range_max', 12.0))))
-            ls.ranges = array.array('f', [float('inf') if v is None else float(v) for v in ranges])
+            # null: no return (inf). Negative: unknown, a direction no lidar of a merged scan can see (NaN, see REP-117).
+            ls.ranges = array.array('f', [float('inf') if v is None else float('nan') if v < 0 else float(v) for v in ranges])
             io.pubs[cfg['id']]['scan'].publish(ls)
 
     def _on_binary(self, ws, data):
@@ -1111,7 +1154,7 @@ def main(args=None):
     node = CohuroBridge()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):   # Ctrl-C, and the SIGINT ros2 launch sends
         pass
     finally:
         node.destroy_node()

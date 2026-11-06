@@ -397,6 +397,26 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td>Another process holds the port. Pass <code>http_port:=8081 ws_port:=9096</code>.</td>
 </tr>
 <tr>
+<td>RViz or Nav2 falls behind the page, or looks stuck, with a robot that has cameras</td>
+<td>Update and rebuild the package (<code>colcon build</code>), then reload the page: images used to hold back <code>/clock</code> and <code>/tf</code>. If ROS still can't keep up, the ROS 2 window shows <strong>sensor frames dropped</strong>; lower <code>rate</code>, <code>width</code> or <code>height</code> in the Sensors card. See <a href="ros2.html#when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</a>.</td>
+</tr>
+<tr>
+<td>The RViz Lidar display or Nav2 shows no scans after changing to a robot with two 2D lidars</td>
+<td>Rebuild the package: <code>/scan</code> is now all the robot's 2D lidars merged. See <a href="ros2.html#robots-with-several-2d-lidars">Robots with several 2D lidars</a>.</td>
+</tr>
+<tr>
+<td><code>/tf</code> stops for up to 3 s and comes in a burst (<code>Message Filter dropping message</code> in Nav2) while something subscribes to images or point clouds</td>
+<td>Update and rebuild the package: images and point clouds now have their own DDS participant.</td>
+</tr>
+<tr>
+<td>Nav2 never starts, stuck on <code>Configuring planner_server</code> (<code>failed to send response to /planner_server/change_state</code>)</td>
+<td>Nav2's own start-up, before the simulator is involved. Seen about once in 15 launches on Humble. Stop the launch and start it again.</td>
+</tr>
+<tr>
+<td><code>rviz2: symbol lookup error ... /snap/core20/...libpthread</code></td>
+<td>The terminal inside VS Code installed as a snap passes on its environment. Launch from a normal terminal.</td>
+</tr>
+<tr>
 <td>The robot ignores Nav2</td>
 <td>Its planner must be <strong>External (ROS 2 cmd_vel)</strong>. <code>ros2 topic echo /cmd_vel</code> shows whether Nav2 publishes.</td>
 </tr>

@@ -75,7 +75,7 @@ export function registerModel(rec) {
   // Sensors found in the URDF (cameras, lidars) and its fixed joints, which the ROS bridge publishes as static TF.
   // A body's sensors can be replaced in the Robots window (setBodySensors); those win over the detected ones.
   const det = detectSensorsFromUrdf(rec.xml, rec.rootLink);
-  rec.detectedSensors = det.sensors; rec.sensors = savedBodySensors()[rec.name] || det.sensors; rec.tf = det.tf;
+  rec.detectedSensors = det.sensors; rec.sensors = savedBodySensors()[rec.name] || det.sensors; rec.tf = det.tf; rec.scanFrame = det.scanFrame;
   MODELS.set(rec.name, rec);
   templates.delete(rec.name);
   return rec;

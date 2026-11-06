@@ -62,7 +62,8 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot; static: URDF fixed joints, sensor frames and camera optical frames |
 | `/map` | nav_msgs/OccupancyGrid | sim → ROS | Static obstacles, 0.1 m, transient local |
 | `[/id]/odom` | nav_msgs/Odometry | sim → ROS | |
-| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar (one 2D lidar; with several, `[/id]/<sensor>/scan` each). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
+| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar. With several, all of them merged into one full circle (see [Robots with several 2D lidars](#robots-with-several-2d-lidars)). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
+| `[/id]/scan_front`, `[/id]/scan_back` | sensor_msgs/LaserScan | sim → ROS | A robot with several 2D lidars: the one furthest forward and the one furthest back, each in its own frame. Any others are on `[/id]/<sensor>/scan` |
 | `[/id]/<sensor>/points` | sensor_msgs/PointCloud2 | sim → ROS | 3D lidars: x, y, z in the sensor frame |
 | `[/id]/<sensor>/image_raw`, `camera_info` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB cameras (`rgb8`) |
 | `[/id]/<sensor>/color/...`, `depth/...` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB-D cameras: `image_raw` (`rgb8`, and `32FC1` depth in metres) and `camera_info`, in the camera's optical frame |
@@ -125,6 +126,43 @@ You can change the world, load another scenario or restart at any time; ROS foll
 - `sim_goal` is only published for robots ROS drives (`external` planner). In a scenario where the built-in planner drives the robot, Nav2 stays idle instead of chasing a robot that ignores its `/cmd_vel`.
 - Laser scans are published one state update (50 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as `Failed to make progress`, `Controller patience exceeded` or `extrapolation into the past` errors.
 - Robots keep their settings when only the world changes. A robot standing inside a wall in the new world is moved to the nearest free spot. Robots that ROS should drive must use the `external` planner in the new scenario too.
+- A page that connects while a trial is running (a reconnect, or **Connect** in the ROS 2 window) continues ROS time 1 s later, so `/clock` does not jump ahead by the simulator's time.
+
+## Changing a robot while connected
+
+You can change a robot's **Body** or sensors at any time, also while Nav2 or your own node is driving it. Like any edit, this starts a new trial (see above), and:
+
+- **Topics stay up.** `cmd_vel`, `odom`, `goal_pose` and every sensor topic the new body also has keep their publishers and subscriptions, so nodes stay connected and no command is lost. Only sensor topics that come or go are created or removed.
+- **The base frame follows the body.** A TurtleBot3 or Shelfy has `base_footprint` as its root link, so `odom → base_footprint → base_link`. Nav2's `robot_base_frame: base_link` keeps working.
+- **`/scan` keeps running.** With a robot that has several 2D lidars, like Shelfy, `/scan` is all of them merged, so the RViz config and Nav2 parameters work unchanged and see all around.
+- **Nav2's footprint does not follow the body.** `robot_radius` in `nav2_params.yaml` is fixed, so give it your robot's size with `params_file:=...`.
+
+## Robots with several 2D lidars
+
+With two or more 2D lidars, a robot publishes:
+
+| Topic | What | Frame |
+|---|---|---|
+| `scan_front` | The lidar furthest forward (largest `x` of its mount) | Its own |
+| `scan_back` | The lidar furthest back | Its own |
+| `<sensor>/scan` | Any other lidar | Its own |
+| `scan` | All of them merged | The URDF's merged-scan frame, else `scan_merged` |
+
+The merged `scan` is a full circle, as fine as the finest lidar, at the rate of the fastest. Shelfy's two 270° TiMs give 1080 rays at 15 Hz, covering all directions.
+
+- **Frame:** a link with `virtual` or `merged` and `laser`, `lidar` or `scan` in its name, like `virtual_base_laser_link`, if the URDF has one. Otherwise the bridge adds `scan_merged`, above the base frame at the lidars' mean height.
+- **Mounts and movement:** every ray is placed in the world with the pose its lidar had when it measured, so tilted or upside-down lidars and the robot's movement between sweeps are taken into account.
+- **Directions:** per direction the nearest return wins. `inf` means rays went that way and hit nothing. `NaN` means no lidar can see that way, so a costmap does not take a blind spot for free space.
+- **Range:** ranges are measured from the merged frame, so `range_max` is the largest lidar range plus the distance of that lidar from the frame.
+- **Your own `scan`:** a sensor with `topicOverride: "scan"` keeps that topic, and no merged scan is published.
+
+## When there is more sensor data than the link can carry
+
+`/clock`, `/tf`, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over: for each sensor stream, one frame waits to be sent, and a newer frame replaces it. So on a slow link ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.
+
+On the ROS side, images and point clouds are published by a node of their own, `cohuro_bridge_sensors`, which has its own DDS participant, so subscribing to them does not disturb `/tf`.
+
+The ROS 2 window shows **sensor frames dropped** when this happens. Lower `rate`, `width` and `height` in the Sensors card if you need every frame.
 
 ## Running on past the end, and in the background
 

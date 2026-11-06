@@ -83,7 +83,7 @@ Everything `sim.launch.py` starts, plus Nav2's controller, planner, behavior ser
 ros2 run cohuro_bridge bridge --ros-args -p ws_port:=9095 -p http_port:=8080
 ```
 
-Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in [ROS 2](ros2.md) and [Speech and conversation topics](conversations.md#speech-and-conversation-topics). `sim.launch.py` starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.
+Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in [ROS 2](ros2.md) and [Speech and conversation topics](conversations.md#speech-and-conversation-topics). `ros2 node list` also shows `cohuro_bridge_sensors`, the same process publishing images and point clouds. `sim.launch.py` starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.
 
 | Parameter | Default | Meaning |
 |---|---|---|

@@ -11,6 +11,7 @@ template for your own social navigation policy (replace `command()`).
 import math
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 
@@ -106,11 +107,11 @@ def main(args=None):
     node = ReactiveController()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):   # Ctrl-C, and the SIGINT ros2 launch sends
         pass
     finally:
-        # Leave the robot stopped when the controller exits.
-        node.pub.publish(Twist())
+        # Without commands the simulator stops the robot within 0.5 s, so nothing needs publishing here: by now ROS
+        # has shut down and the publisher can no longer be used.
         node.destroy_node()
         rclpy.try_shutdown()
 

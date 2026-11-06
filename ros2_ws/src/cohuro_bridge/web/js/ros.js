@@ -11,6 +11,12 @@
 //                   door's state, on every change)
 //   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), cmd_vel, goal, plan, control (play / pause /
 //                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, door_hold, tts_audio / tts_error
+//
+// The socket lives in a worker (SOCKET_WORKER). A page's WebSocket sends from its main thread, so with a heavy frame
+// loop it gets only a little out per frame: a robot with cameras then queued hundreds of MB in the browser, with the
+// state messages (/clock, /tf) waiting behind the images, and ROS fell further behind the page for as long as it ran.
+
+import { mergedSpec } from './sensors.js';
 
 const wrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 // Round to millimetres / milliradians to keep messages small.
@@ -19,11 +25,51 @@ const r3 = v => Math.round(v * 1000) / 1000;
 export const toRos = (x, z) => [x, -z];
 export const fromRos = (X, Y) => [X, -Y];
 
+// Above this many bytes waiting to go out, sensor data is held back, and cameras are not captured at all.
+const BULK_LIMIT = 4 << 20;
+
+// The worker that owns the WebSocket. Text messages (state, hello, goals...) go out at once. Binary ones (point clouds,
+// images) wait in `bulk`, one per sensor stream: while the socket is backed up a newer frame replaces the waiting one,
+// so ROS gets fewer frames rather than older and older ones, and text never waits behind more than BULK_LIMIT.
+//   from the page:   open (url), close, send (text), bulk (key, data), flush (forget waiting frames: a new trial)
+//   to the page:     open, error, close, fail (message), msg (data), load (bytes waiting, frames dropped)
+const SOCKET_WORKER = `
+const LIMIT = ${BULK_LIMIT};
+let ws = null, timer = 0, reported = 0, dropped = 0;
+const bulk = new Map();
+const waiting = () => { let n = ws ? ws.bufferedAmount : 0; for (const b of bulk.values()) n += b.byteLength; return n; };
+function pump() {
+  timer = 0;
+  if (!ws || ws.readyState !== 1) return;
+  for (const [key, data] of bulk) {
+    if (ws.bufferedAmount > LIMIT) break;
+    bulk.delete(key); ws.send(data);
+  }
+  const bytes = waiting(), now = performance.now();
+  if (!bytes || now - reported > 100) { reported = now; postMessage({ e: 'load', bytes, dropped }); }
+  if (bytes) timer = setTimeout(pump, 4);
+}
+onmessage = ({ data: m }) => {
+  if (m.c === 'open') {
+    try { ws = new WebSocket(m.url); } catch (e) { postMessage({ e: 'fail', message: e.message }); return; }
+    ws.onopen = () => postMessage({ e: 'open' });
+    ws.onerror = () => postMessage({ e: 'error' });
+    ws.onclose = () => postMessage({ e: 'close' });
+    ws.onmessage = e => postMessage({ e: 'msg', data: e.data });
+  } else if (m.c === 'close') { if (ws) ws.close(); }
+  else if (m.c === 'flush') bulk.clear();
+  else if (ws && ws.readyState === 1) {
+    if (m.c === 'send') ws.send(m.data);
+    else if (m.c === 'bulk') { if (bulk.has(m.key)) dropped++; bulk.set(m.key, m.data); if (!timer) pump(); }
+  }
+};`;
+
 // A sensor as the bridge needs it (sensors.js spec, angles in radians): its frames, topic and parameters, and for
 // cameras the pinhole intrinsics of camera_info.
 function rosSensor(s) {
   const out = { id: s.id, type: s.type, frame: s.frame, topic: s.topic, xyz: s.xyz, rpy: s.rpy.map(a => a * Math.PI / 180), rate: s.rate };
   if (s.type === 'lidar2d' || s.type === 'lidar3d') Object.assign(out, { range_min: s.rangeMin, range_max: s.rangeMax, samples: s.samples });
+  if (s.merged) out.merged = true;
   if (s.type === 'camera' || s.type === 'rgbd') {
     const f = s.width / 2 / Math.tan(s.hfov * Math.PI / 360);
     Object.assign(out, { optical: s.optical, width: s.width, height: s.height, fx: f, fy: f, cx: s.width / 2, cy: s.height / 2 });
@@ -31,12 +77,13 @@ function rosSensor(s) {
   return out;
 }
 
-// One WebSocket connection to the bridge. state: 'off' | 'connecting' | 'connected' | 'closed' | 'error'.
-// rx / tx count messages for the ROS 2 window; listeners are told about every state change.
+// One WebSocket connection to the bridge, through SOCKET_WORKER. state: 'off' | 'connecting' | 'connected' | 'closed' |
+// 'error'. rx / tx count messages and dropped the sensor frames left out, for the ROS 2 window; backlog is the bytes
+// waiting to go out; listeners are told about every state change.
 export class RosLink {
   constructor(app) {
     this.app = app;               // { setGoal(id, x, z), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m), doorHold(data) }
-    this.ws = null; this.state = 'off'; this.error = ''; this.url = '';
+    this.worker = null; this.state = 'off'; this.error = ''; this.url = ''; this.backlog = 0; this.dropped = 0;
     this.sim = null; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.wMetrics = 0;
     this.info = null; this.rx = 0; this.tx = 0; this.listeners = new Set();
     this.humansKey = ''; this.wHumans = 0; this.ttsN = 0; this.ttsWait = new Map();
@@ -44,59 +91,75 @@ export class RosLink {
   }
   // the bridge can synthesize speech (and then publishes it on the speaker's audio topic)
   get tts() { return this.connected && this.info?.tts || null; }
-  get connected() { return !!this.ws && this.ws.readyState === 1; }
+  get connected() { return !!this.worker && this.state === 'connected'; }
+  // The socket is backed up: don't spend time capturing camera images that could not be sent.
+  get congested() { return this.backlog > BULK_LIMIT; }
   onChange(fn) { this.listeners.add(fn); }
   emit() { for (const f of this.listeners) try { f(this); } catch (e) { console.error(e); } }
 
-  // Open the connection (closing any previous one). Messages from a socket that has since been replaced are ignored.
+  // Open the connection (closing any previous one). Messages from a worker that has since been replaced are ignored.
   connect(url) {
     this.disconnect(true);
-    this.url = url; this.state = 'connecting'; this.error = ''; this.emit();
-    let ws;
-    try { ws = new WebSocket(url); } catch (e) { this.state = 'error'; this.error = e.message; this.emit(); return; }
-    this.ws = ws;
-    ws.onopen = () => { if (this.ws !== ws) return; this.state = 'connected'; this.sim = null; this.emit(); };
-    ws.onerror = () => { if (this.ws !== ws) return; this.error = `Could not reach ${url}. Is the cohuro_bridge node running?`; };
-    ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.ws = null; this.info = null;
-      for (const [, w] of this.ttsWait) { clearTimeout(w.timer); w.reject(new Error('disconnected')); }
-      this.ttsWait.clear();
-      this.state = this.state === 'connected' ? 'closed' : 'error';
-      if (this.state === 'closed') this.error = 'The bridge closed the connection.';
-      this.emit();
+    this.url = url; this.state = 'connecting'; this.error = ''; this.backlog = 0; this.dropped = 0; this.emit();
+    let w;
+    try { w = new Worker(URL.createObjectURL(new Blob([SOCKET_WORKER], { type: 'text/javascript' }))); }
+    catch (e) { this.state = 'error'; this.error = e.message; this.emit(); return; }
+    this.worker = w;
+    w.onmessage = ({ data: m }) => {
+      if (this.worker !== w) return;
+      if (m.e === 'msg') { this.rx++; try { this.handle(JSON.parse(m.data)); } catch (err) { console.warn('ROS bridge message ignored:', err); } }
+      else if (m.e === 'load') { this.backlog = m.bytes; this.dropped = m.dropped; }
+      else if (m.e === 'open') { this.state = 'connected'; this.sim = null; this.emit(); }
+      else if (m.e === 'error') this.error = `Could not reach ${url}. Is the cohuro_bridge node running?`;
+      else if (m.e === 'fail') { this.closed(w); this.state = 'error'; this.error = m.message; this.emit(); }
+      else if (m.e === 'close') {
+        const was = this.state; this.closed(w);
+        this.state = was === 'connected' ? 'closed' : 'error';
+        if (this.state === 'closed') this.error = 'The bridge closed the connection.';
+        this.emit();
+      }
     };
-    ws.onmessage = e => { this.rx++; try { this.handle(JSON.parse(e.data)); } catch (err) { console.warn('ROS bridge message ignored:', err); } };
+    w.postMessage({ c: 'open', url });
+  }
+  // The connection is gone: stop its worker and fail whatever was waiting for an answer from the bridge.
+  closed(w) {
+    w.terminate(); this.worker = null; this.info = null; this.backlog = 0;
+    for (const [, t] of this.ttsWait) { clearTimeout(t.timer); t.reject(new Error('disconnected')); }
+    this.ttsWait.clear();
   }
   disconnect(silent) {
-    if (this.ws) { const w = this.ws; this.ws = null; try { w.close(); } catch {} }
+    if (this.worker) { const w = this.worker; this.worker = null; w.postMessage({ c: 'close' }); setTimeout(() => w.terminate(), 1000); }
     if (!silent) { this.state = 'off'; this.info = null; this.error = ''; this.emit(); }
   }
-  send(o) { if (this.connected) { this.ws.send(JSON.stringify(o)); this.tx++; } }
+  send(o) { if (this.connected) { this.worker.postMessage({ c: 'send', data: JSON.stringify(o) }); this.tx++; } }
   // A binary message: [uint32 little-endian length of the JSON header][header][zero padding to 4 bytes][payload].
-  // Used for point clouds and images, which would triple in size as JSON.
-  sendBinary(header, payload) {
+  // Used for point clouds and images, which would triple in size as JSON. key: its sensor stream, see SOCKET_WORKER.
+  sendBinary(header, payload, key) {
     if (!this.connected) return;
     const h = new TextEncoder().encode(JSON.stringify(header)), off = (4 + h.length + 3) & ~3;
     const p = payload instanceof Uint8Array ? payload : new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
     const buf = new Uint8Array(off + p.length);
     new DataView(buf.buffer).setUint32(0, h.length, true);
     buf.set(h, 4); buf.set(p, off);
-    this.ws.send(buf); this.tx++;
+    this.worker.postMessage({ c: 'bulk', key, data: buf.buffer }, [buf.buffer]); this.tx++;
   }
   // A camera image from render.js (captureCamera): colour as rgb8, and for RGB-D also depth as 32FC1 (metres).
   sendImage(r, s, img, t) {
     const base = { op: 'image', robot: r.id, sensor: s.id, t: r3(t), width: img.w, height: img.h };
-    this.sendBinary({ ...base, stream: s.type === 'rgbd' ? 'color' : 'image', encoding: 'rgb8' }, img.rgb);
-    if (img.depth) this.sendBinary({ ...base, stream: 'depth', encoding: '32FC1' }, img.depth);
+    const stream = s.type === 'rgbd' ? 'color' : 'image', key = `${r.id}/${s.id}/`;
+    this.sendBinary({ ...base, stream, encoding: 'rgb8' }, img.rgb, key + stream);
+    if (img.depth) this.sendBinary({ ...base, stream: 'depth', encoding: '32FC1' }, img.depth, key + 'depth');
   }
 
   // ---- outgoing ----
-  // Sent once per Sim (scenario start or restart): the robots, so the bridge can create their topics, and the map.
+  // Sent once per Sim (scenario start or restart) and on every new connection: the robots, so the bridge can create
+  // their topics, and the map. t: on a new connection the trial is already under way. Sensor frames still waiting
+  // belong to the previous trial, and their stamps would mean something else after this.
   sendWorld(sim) {
-    this.send({ op: 'hello', scenario: sim.sc.name, seed: sim.seed,
+    if (this.connected) this.worker.postMessage({ c: 'flush' });
+    this.send({ op: 'hello', scenario: sim.sc.name, seed: sim.seed, t: r3(sim.t),
       robots: sim.robots.map(r => ({ id: r.id, type: r.type, radius: r.r, planner: r.planner, max_speed: r.vmax, base_frame: this.app.baseFrame?.(r) || 'base_link',
-        sensors: (r.sensors || []).filter(s => s.enabled).map(rosSensor), tf: this.app.robotTf?.(r) || [] })) });
+        sensors: [...(r.sensors || []).filter(s => s.enabled), mergedSpec(r)].filter(Boolean).map(rosSensor), tf: this.app.robotTf?.(r) || [] })) });
     this.scans2d = []; this.clouds = [];
     this.send(this.mapMsg(sim));
   }
@@ -169,10 +232,10 @@ export class RosLink {
       // TF of the next state, so costmaps can transform them at once). 3D clouds follow as binary messages.
       if (this.scans2d.length) msg.scans = this.scans2d.splice(0).map(res => ({ id: res.robot.id, sensor: res.sensor.id, t: r3(res.t),
         angle_min: res.angleMin, angle_increment: res.angleInc, range_min: res.rangeMin, range_max: res.rangeMax,
-        ranges: res.ranges.map(v => Number.isFinite(v) ? r3(v) : null) }));
+        ranges: res.ranges.map(v => Number.isNaN(v) ? -1 : Number.isFinite(v) ? r3(v) : null) }));   // JSON has neither: -1 NaN, null Infinity
       this.send(msg);
       for (const res of this.clouds.splice(0))
-        this.sendBinary({ op: 'points', robot: res.robot.id, sensor: res.sensor.id, t: r3(res.t), n: res.points.length / 3 }, res.points);
+        this.sendBinary({ op: 'points', robot: res.robot.id, sensor: res.sensor.id, t: r3(res.t), n: res.points.length / 3 }, res.points, `${res.robot.id}/${res.sensor.id}/points`);
     }
     // goals: send whenever any robot's goal changes. Only robots ROS drives: Nav2 chasing a goal for a robot
     // that ignores its /cmd_vel just fails its progress checks and loops through recoveries.
