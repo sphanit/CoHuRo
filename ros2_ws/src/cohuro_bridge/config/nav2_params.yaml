@@ -21,10 +21,10 @@ bt_navigator:
 controller_server:
   ros__parameters:
     use_sim_time: true
-    controller_frequency: 10.0
+    controller_frequency: 20.0
     enable_stamped_cmd_vel: false
     min_x_velocity_threshold: 0.001
-    min_y_velocity_threshold: 0.5
+    min_y_velocity_threshold: 0.001
     min_theta_velocity_threshold: 0.001
     failure_tolerance: 0.3
     odom_topic: /odom
@@ -40,7 +40,7 @@ controller_server:
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
       xy_goal_tolerance: 0.25
-      yaw_goal_tolerance: 3.14   # the simulator's goals are positions; any final heading is fine
+      yaw_goal_tolerance: 0.2   # the simulator's goals are positions; any final heading is fine
     FollowPath:
       plugin: "dwb_core::DWBLocalPlanner"
       debug_trajectory_details: false
