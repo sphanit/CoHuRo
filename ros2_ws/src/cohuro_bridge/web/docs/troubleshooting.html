@@ -417,8 +417,8 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td><code>ros2 topic hz</code> loses raw images (it subscribes best effort) and can't keep up with them. Measure <code>image_raw/compressed</code> instead, which comes at the same rate, or use a reliable subscriber. See <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>.</td>
 </tr>
 <tr>
-<td>Sensors come at less than their rate, and <code>/clock</code> runs slower than real time</td>
-<td>The GPU can't keep up with all the sensors: sensors keep their rate in simulation time and the simulation slows down instead. Check that the browser uses the fast GPU (on a laptop with two, the discrete one), or lower <code>rate</code>, <code>samples</code> or image sizes in the Sensors card.</td>
+<td>Sensors come at less than their rate in wall-clock time, <code>/clock</code> runs slower than real time, and the clock shows e.g. <code>· 0.8×</code></td>
+<td>The computer can't render all the sensors in real time (on most computers the CPU, not the GPU, is the limit): sensors keep their rate in simulation time and the simulation slows down instead, while the view keeps about 10 frames a second. Check that the browser uses the fast GPU (on a laptop with two, the discrete one), or lower <code>rate</code>, <code>samples</code> or image sizes in the Sensors card. See <a href="rendering.html#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a>.</td>
 </tr>
 <tr>
 <td>RViz or the image topics stop while the browser window is minimised, and RViz stays stuck after it is restored</td>

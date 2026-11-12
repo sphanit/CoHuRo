@@ -118,19 +118,19 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 
 **Rates** are in simulation time, so a sensor at 20 Hz gives 20 measurements per simulated second at any speed setting. Sensors are timed by simulation steps (30 a second), not by the frames the page draws, so they keep their rate however few frames the view gets, also while the window is minimised. 30 Hz is the most a sensor can give, and at 20 Hz the measurements are one or two steps apart. Each sensor starts at its own point of its period, so they don't all measure in the same step (real sensors aren't synchronised either).
 
-**When the GPU can't keep up**, the sensors keep their rates and the rest gives way: first the view draws fewer frames, and on a GPU too slow even for the sensors the simulation runs slower than real time (ROS time follows it, so the data stays consistent). Lower `rate`, `samples` or the image size in the Sensors card if that happens.
+**When the computer can't keep up**, the sensors keep their rates and the rest gives way: first the view draws fewer frames, down to about 10 a second, then the simulation runs slower than real time (ROS time follows it, so the data stays consistent) and the clock shows by how much, e.g. `42.0 s · 0.8×`. On most computers the CPU, which hands every draw call to the browser, is the limit rather than the GPU. Lower `rate`, `samples` or the image size in the Sensors card if that happens (see [With ROS 2 and many sensors](rendering.md#with-ros-2-and-many-sensors)).
 
-**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while something subscribes to one of their images, and for the Camera images window only while it is open. Images and lidar sweeps are read back from the GPU without waiting for it: they reach ROS a frame later, stamped with the time they were measured. Times measured on a laptop RTX 2000, at 1920 × 1080, in the INRIA building with 54 people:
+**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while something subscribes to one of their images, and for the Camera images window only while it is open. Images and lidar sweeps are read back from the GPU without waiting for it: they reach ROS a frame later, stamped with the time they were measured. Times measured on a desktop GTX 1070 with an i7-7700K, at 1600 × 900, in the INRIA building with 54 people (CPU time, read-back included):
 
 | Measurement | Time |
 |---|---|
-| One TiM sweep (270°, 811 rays) | about 2.8 ms |
-| One Mid-360 sweep (20,000 points) | about 9 ms |
-| One RGB-D image (colour, JPEG and depth) | about 9 ms, plus 4 ms for the JPEG |
-| Posing the scene for a step that measures something | about 3 ms |
-| One view frame | about 12 ms |
+| One TiM sweep (270°, 811 rays) | about 3–4 ms |
+| One Mid-360 sweep (20,000 points) | about 13 ms: 7 to render, 2.5 to read back, 3.5 for the rays |
+| One RGB-D image (raw colour and depth) | about 5 ms to render, plus the read-back; a JPEG adds a few ms to encode |
+| Posing the scene for a step that measures something | about 5 ms |
+| One view frame | about 13–19 ms |
 
-With Shelfy (two TiMs, a Mid-360 and an RGB-D camera, all at 20 Hz) in the INRIA building and every topic subscribed (raw, compressed and depth images), every sensor is published at 20 Hz in real time, with the window open or minimised, and the view draws about 11 frames a second. The integrated Intel GPU of the same laptop can't keep up with that: the simulation ran at 75% of real time with the window open and 90% minimised. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera, all at 20 Hz) in the INRIA building, on that computer, every sensor is published at 20 Hz in real time: the view draws about 25 frames a second with the lidars, and about 15 with the colour and depth images subscribed as well. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
 
 ## Sensors on ROS 2
 

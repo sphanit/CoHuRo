@@ -1708,16 +1708,27 @@ function wire() {
 }
 
 let uiT = 0, last = performance.now(), fps = 60;
-// Wall-clock time since the last frame, capped at 0.25 s so a stalled tab does not make the simulation jump. (A slow
-// GPU drawing 5 frames a second still keeps the simulation in real time.)
+// Wall-clock time since the last frame, capped at 0.25 s so a stalled tab does not make the simulation jump.
 function frameDt() { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; return dt; }
+// Time budget for the simulation in each frame drawn. Sensors are rendered for every simulation step they are due in,
+// so the work per simulated second is set by the sensors, not by the frame rate. When a computer cannot do it in real
+// time, the frames got further apart, each had more steps to catch up, and the view fell to a few frames a second
+// while the simulation still fell behind. Now a frame stops stepping once its budget is spent (the view keeps at
+// least MIN_FPS frames a second) and at most MAX_BEHIND seconds are carried over: the simulation runs slower than
+// real time instead (shown next to the clock). Sensors keep their rates in simulation time, and ROS follows /clock.
+// frameRest: what the rest of a frame takes (posing, drawing the view, labels), smoothed, in ms.
+const MIN_FPS = 10, MAX_BEHIND = 0.25;
+let frameRest = 0;
 // Fixed time step: real time (times the speed setting) accumulates in acc and is spent in steps of DT, at most 40
-// per frame. Then scripted pauses and notes, the end of a trial (its metrics go to Results), speech, and ROS.
-function advance(dt) {
+// per frame and within the frame's budget (from t0, when the frame's simulation work began). Then scripted pauses
+// and notes, the end of a trial (its metrics go to Results), speech, and ROS.
+function advance(dt, t0 = performance.now()) {
   if (running && !sim.ended) {
     acc += dt * speed; let n = 0;
-    while (acc >= DT && n < 40) { sim.step(DT); acc -= DT; n++; stepSensors(); }
-    if (n >= 40) acc = 0;
+    // (a hidden page draws no view: the worker's ticks come at 60 Hz and are skipped while the page is busy)
+    const budget = document.hidden ? 250 : Math.max(8, 1000 / MIN_FPS - frameRest);
+    while (acc >= DT && n < 40) { sim.step(DT); acc -= DT; n++; stepSensors(); if (performance.now() - t0 > budget) break; }
+    if (n >= 40) acc = 0; else acc = Math.min(acc, MAX_BEHIND);
     if (sim.wantPause) { sim.wantPause = false; setRunning(false); }
     while (sim.notes.length) { const nt = sim.notes.shift(); toast(nt.text); ros.send({ op: 'note', t: nt.t, text: nt.text }); }
     if (sim.ended && !loggedEnd) {
@@ -1778,8 +1789,9 @@ function onVisibility() {
 }
 document.addEventListener('visibilitychange', onVisibility);
 function hiddenFrame() {
+  const t0 = performance.now();
   collectReads();
-  advance(frameDt());
+  advance(frameDt(), t0);
 }
 // Sensor results the GPU has finished since the last frame: camera images go out (their callbacks), lidar sweeps join
 // the next state message.
@@ -1788,23 +1800,43 @@ function collectReads() {
   R.pollReads();
   ros.queueLidars(sensorHub.take());
 }
+// Real-time factor: simulation seconds per wall-clock second over the last two seconds of running; null when there is
+// nothing to measure (paused, just started, a new trial).
+let rtf = null, rtfSim = null;
+const rtfHist = [];
+function trackRtf() {
+  const now = performance.now() / 1000;
+  if (!running || sim.ended || document.hidden || rtfSim !== sim || (rtfHist.length && sim.t < rtfHist[rtfHist.length - 1][1])) { rtfHist.length = 0; rtfSim = sim; rtf = null; }
+  if (!running || sim.ended) return;
+  rtfHist.push([now, sim.t]);
+  while (rtfHist.length > 2 && now - rtfHist[1][0] > 2) rtfHist.shift();
+  const [w0, t0] = rtfHist[0];
+  rtf = now - w0 > 1 ? (sim.t - t0) / (now - w0) : null;
+}
 // One animation frame. alpha = how far we are between the last step and the next, for smooth drawing.
 // The inspector, clock and windows are refreshed only four times a second.
 function loop() {
   requestAnimationFrame(loop);
   const dt = frameDt();
   if (dt > 0) fps += (1 / dt - fps) * 0.05;   // frame rate, smoothed (View -> Render quality)
+  const t0 = performance.now();
   collectReads();
-  advance(dt);
+  advance(dt, t0);
+  const t1 = performance.now();
   poseScene(running ? Math.min(1, acc / DT) : 1);
   if (isOpen('camera')) drawCameraView(dt);
   R.render();
   drawLabels();
   drawBubbles();
+  frameRest += (performance.now() - t1 - frameRest) * 0.1;
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.25;
-    $('#clock').textContent = sim.t.toFixed(1) + ' s';
+    trackRtf();
+    const clock = $('#clock'), slow = rtf != null && rtf < 0.95 * speed;
+    clock.textContent = sim.t.toFixed(1) + ' s' + (slow ? ` · ${rtf.toFixed(2)}×` : '');
+    clock.title = slow ? `The simulation runs at ${rtf.toFixed(2)} × real time: this computer cannot render the robots' sensors at their rates in real time. ` +
+      'Sensor rates hold in simulation time, and ROS follows /clock. Lower sensor rates, samples or image sizes in the Sensors card, or switch off sensors not needed, to speed it up.' : '';
     updateStatus(); readout();
     if (isOpen('results')) liveTable();
     if (isOpen('doors') && !document.querySelector('[data-pane="doors"]:hover')) paneDoors();

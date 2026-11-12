@@ -443,6 +443,10 @@ export class Renderer {
       edge.bind(o.skeleton, o.bindMatrix); edge.userData.hairEdge = true; edge.receiveShadow = true; edge.frustumCulled = false;
       o.parent.add(edge);
     }
+    // Transparent double-sided parts (eyelashes, brows, the hair's soft edges: thin cards) in one pass. three.js
+    // otherwise draws each twice, back faces then front, and marks its material changed before each: the shader
+    // program was looked up again for every such part of every person, in the view and in every camera image.
+    scene.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.material.transparent && o.material.side === THREE.DoubleSide) o.material.forceSinglePass = true; });
   }
 
   // Which garment each vertex of a clothing mesh belongs to (attribute clothSlot), and each garment's main colour
@@ -597,7 +601,7 @@ export class Renderer {
   // ---------- environment ----------
   _clearWorld() {
     this.world.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    this.world.clear(); this.lamps = []; this.cut = []; this.cutHide = []; this.cutaway = true;
+    this.world.clear(); this.lamps = []; this.cut = []; this.cutHide = []; this.cutaway = true; this.range = null;
     // Several floors: one group per level (hidden above the floor being viewed, see setViewLevel), the doors and
     // elevator cars that move (animated from the simulation in update).
     this.levelGroups = new Map(); this.doorMeshes = new Map(); this.liftCars = new Map();
@@ -650,25 +654,30 @@ export class Renderer {
     }
     await this._lighting(env);
     this._mergeStatic();
+    this._buildRangeProxies();
     this._frameCamera(env);
   }
 
   // Merges the world's static meshes into one mesh per floor, material and role, so a building is drawn in a few
   // hundred draw calls instead of thousands (and each mesh is drawn again for the shadow map and the ambient
-  // occlusion pass, so the calls, not the GPU, were what limited the frame rate). Kept as they are: doors and elevator
-  // cars (they move), transparent materials (drawn sorted), meshes on other layers or with several materials. Walls cut
-  // down in the orbit view (this.cut) are merged by the height they are scaled from and their cut ratio, and lintels
-  // and signs hidden then (this.cutHide) apart from the rest, so the cutaway still works on the merged meshes.
+  // occlusion pass, and by every lidar sector and camera image, so the calls, not the GPU, were what limited the frame
+  // rate). What moves is merged within the part that moves, in its own frame: a door's leaf (with its handles), an
+  // elevator door's panel, an elevator car; the rest of a door (jambs, lintel) with its floor. Kept as they are:
+  // transparent materials (drawn sorted), meshes on other layers or with several materials. Walls cut down in the
+  // orbit view (this.cut) are merged by the height they are scaled from and their cut ratio, and lintels and signs
+  // hidden then (this.cutHide) apart from the rest, so the cutaway still works on the merged meshes.
   _mergeStatic() {
-    const keep = new Set([...this.doorMeshes.values(), ...this.liftCars.values()]), cut = new Set(this.cut), hide = new Set(this.cutHide);
-    const containers = new Set([this.world, ...this.levelGroups.values()]), batches = new Map(), inv = new THREE.Matrix4(), m = new THREE.Matrix4();
+    const cut = new Set(this.cut), hide = new Set(this.cutHide), movers = new Set(this.liftCars.values());
+    for (const d of this.doorMeshes.values()) d.traverse(o => { if (o.userData.moving) movers.add(o); });
+    const containers = new Set([this.world, ...this.levelGroups.values(), ...movers]), batches = new Map(), inv = new THREE.Matrix4(), m = new THREE.Matrix4();
     this.world.updateMatrixWorld(true);
     this.world.traverse(o => {
       if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent || o.layers.mask !== 1 || o.morphTargetInfluences) return;
-      // its floor (or the world), and its role: the innermost cut-down or hidden-in-cutaway object it belongs to
+      // its floor (or the world, or the moving part), and its role: the innermost cut-down or hidden-in-cutaway object
+      // it belongs to below that (a moving part takes its door's cut with it)
       let c = o, role = null;
       for (; c && !containers.has(c); c = c.parent) {
-        if (keep.has(c) || !c.visible) return;
+        if (!c.visible) return;
         role ??= cut.has(c) ? c : hide.has(c) ? 'hide' : null;
       }
       if (!c) return;
@@ -704,6 +713,54 @@ export class Renderer {
     // the cut and hidden lists: merged meshes, the groups (some of their meshes may be left), meshes left as they were
     this.cut = [...cutOut, ...this.cut.filter(x => x.isMesh && !merged.has(x))];
     this.cutHide = [...hideOut, ...this.cutHide.filter(x => x.isMesh && !merged.has(x))];
+  }
+
+  // Lidar sweeps and depth images draw everything with one material (rangeMaterial, depthMaterial), so for them the
+  // static world is one mesh per floor, and one per moving part (a door's leaf, an elevator car), positions only,
+  // instead of one per floor and material (_mergeStatic) plus every glass pane and door jamb: in the INRIA building a
+  // 90° lidar sector drew about 100 meshes of the world, and now draws a few. _rangeSwap shows these proxies, and hides
+  // the meshes they replace, for those renders only. Built at full height with lintels shown, as sensors always see
+  // the walls (see _sensorBegin). Left as they are: lines and points, instanced and skinned meshes, meshes a range
+  // render does not see (DETAIL layer only) or that were hidden when the world was built, and a part with one mesh.
+  _buildRangeProxies() {
+    const movers = new Set(this.liftCars.values());
+    for (const d of this.doorMeshes.values()) d.traverse(o => { if (o.userData.moving) movers.add(o); });
+    const containers = new Set([this.world, ...this.levelGroups.values(), ...movers]), groups = new Map();
+    const inv = new THREE.Matrix4(), m = new THREE.Matrix4(), mat = new THREE.MeshBasicMaterial();
+    this.world.updateMatrixWorld(true);
+    this.world.traverse(o => {
+      if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.morphTargetInfluences || !(o.layers.mask & 1) || !o.geometry?.attributes.position) return;
+      let c = o;
+      for (; c && !containers.has(c); c = c.parent) if (!c.visible) return;
+      if (!c) return;
+      if (!groups.has(c)) groups.set(c, []);
+      groups.get(c).push(o);
+    });
+    const parts = [], proxies = [];
+    for (const [c, list] of groups) {
+      if (list.length < 2) continue;
+      inv.copy(c.matrixWorld).invert();
+      const geos = list.map(o => {
+        const src = o.geometry, p = src.attributes.position, a = new Float32Array(p.count * 3), g = new THREE.BufferGeometry();
+        for (let i = 0; i < p.count; i++) { a[i * 3] = p.getX(i); a[i * 3 + 1] = p.getY(i); a[i * 3 + 2] = p.getZ(i); }
+        g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+        g.setIndex(new THREE.BufferAttribute(src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i), 1));
+        return g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+      });
+      const geo = mergeGeometries(geos);
+      geos.forEach(g => g.dispose());
+      if (!geo) continue;
+      const px = new THREE.Mesh(geo, mat);
+      px.visible = false; px.castShadow = px.receiveShadow = false; px.userData.rangeProxy = true;
+      c.add(px); proxies.push(px); parts.push(...list);
+    }
+    this.range = proxies.length ? { parts, proxies, was: [] } : null;
+  }
+  // Draw the world as its range proxies (on) or as itself again (off). See _buildRangeProxies.
+  _rangeSwap(on) {
+    const R = this.range; if (!R) return;
+    if (on) { R.was = R.parts.map(o => o.visible); for (const o of R.parts) o.visible = false; for (const p of R.proxies) p.visible = true; }
+    else { R.parts.forEach((o, i) => { o.visible = R.was[i]; }); for (const p of R.proxies) p.visible = false; }
   }
 
   // Walls along the boundary of the walkable area (indoors: full height, with skirting; outdoors: a low kerb with
@@ -1019,6 +1076,11 @@ export class Renderer {
         && s.boneInverses.every((m, i) => m.elements.every((v, j) => Math.abs(v - skel.boneInverses[i].elements[j]) < 1e-6));
       if (same) o.skeleton = skel; else skel ??= s;
     });
+    // Bones are never drawn, but every render (the view, the shadow map, each lidar sector, each camera image) walks
+    // the scene graph through them looking for things to draw: about 65 a person, two thirds of all the nodes in a
+    // crowded scene. Hidden, the walk skips them. Their world matrices, which the skinned meshes use, are still
+    // updated (updateMatrixWorld ignores visibility). Nothing that is drawn hangs off a bone.
+    root.traverse(o => { if (o.isBone && !o.parent?.isBone) o.visible = false; });
     const holder = new THREE.Group(); holder.add(root);
     // stature: men about 1.76 m and women 1.64 m (older people 5 cm less), children their own height, the mannequin
     // 1.72 m; all varied by h.height
@@ -1030,6 +1092,10 @@ export class Renderer {
     root.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = !o.userData.hairEdge; o.receiveShadow = true; o.frustumCulled = false;
+      // Opaque parts are drawn after the rest of the opaque scene (their order makes no difference to the picture). A
+      // lidar sweep or depth image draws everything with one material, whose shader differs for skinned meshes:
+      // people mixed in among the world switched it back and forth, at a cost on the CPU each time.
+      if (o.isSkinnedMesh && !o.material.transparent) o.renderOrder = 1;
       if (o.userData.hairEdge || /^(eyes|brow)$/.test(materialKind(o.material))) o.layers.set(DETAIL);
       if (robotSkin) { o.material = o.material.clone(); Object.assign(o.material, { map: null, metalness: 0.6, roughness: 0.25 }); o.material.color.set(0xe9ecef); }
       else if (base.category === 'mannequin') { o.material = o.material.clone(); o.material.color.setHSL(hue, 0.08 + 0.1 * ((hue * 7) % 1), 0.3 + 0.45 * ((hue * 13) % 1)); o.material.roughness = 0.35; }
@@ -1478,6 +1544,7 @@ export class Renderer {
   // Create 3D objects for new people and robots and remove those that left. Robots get a body (procedural model,
   // humanoid avatar, or URDF model loaded in the background), a dashed path line, a goal marker and a trail.
   sync(sim) {
+    this._poseRev = (this._poseRev || 0) + 1;   // (see _sensorBegin)
     const seenH = new Set(), seenR = new Set();
     for (const h of sim.humans) {
       seenH.add(h);
@@ -1622,6 +1689,7 @@ export class Renderer {
   // Pose everything for this frame. alpha (0-1) interpolates between the previous and current simulation step, so
   // motion is smooth whatever the frame rate; dt is the simulated time since the last frame (0 while paused).
   update(sim, alpha, dt) {
+    this._poseRev = (this._poseRev || 0) + 1;   // (see _sensorBegin)
     const show = this.show;
     // Several floors: what is above the floor being viewed is hidden (people and robots by their height).
     const multi = this.env?.floors?.length > 1, vY = this.viewLevel != null && multi ? this.viewLevel * this.env.storey + 1.6 : Infinity;
@@ -1944,14 +2012,16 @@ export class Renderer {
         depth: new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
     }
     this._sensorOut ??= new OutputPass();
-    const st = this._sensorBegin(r);
+    const st = this._sensorBegin(r, pose.o, cam.far);
     R3.setRenderTarget(T.hdr); R3.clear(); R3.render(this.scene, cam);
     this._sensorOut.render(R3, T.ldr, T.hdr);
     if (s.type === 'rgbd' && depth) {
       const sc = this.scene, bg = sc.background, fog = sc.fog, cc = R3.getClearColor(new THREE.Color()), ca = R3.getClearAlpha();
       sc.background = null; sc.fog = null; sc.overrideMaterial = this._depthMat ??= depthMaterial(); R3.setClearColor(0x000000, 0);
       cam.layers.disable(DETAIL);
+      this._rangeSwap(true);
       R3.setRenderTarget(T.depth); R3.clear(); R3.render(sc, cam);
+      this._rangeSwap(false);
       sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
     }
     this._sensorEnd(st);
@@ -2008,19 +2078,29 @@ export class Renderer {
 
   // Set the scene up for a sensor of robot r, and put it back afterwards: overlays and the robot's own body are hidden,
   // indoor walls cut down for the orbit view are restored (a sensor sees them whole), and the sun's shadow map from the
-  // last frame is reused. The scene's world matrices are brought up to date once here instead of in every render
-  // (a lidar renders the scene several times, and the walk through every person's skeleton adds up).
-  _sensorBegin(r) {
-    const R3 = this.renderer, own = this.robotMeshes.get(r)?.mesh;
-    const st = { own, ownVis: own?.visible, ov: this.overlay.visible, au: R3.shadowMap.autoUpdate, prev: R3.getRenderTarget(), cut: this._cutState,
+  // last frame is reused. The scene's world matrices are brought up to date here instead of in every render (a lidar
+  // renders the scene several times, and the walk through every person's skeleton adds up), and only once for all
+  // the sensors measuring at the same pose: _poseRev counts the changes to the scene (update, sync, the view's
+  // render), _matRev is the one the matrices were last brought up to date for. Walls cut down for the view were
+  // already full height then: a sensor always restores them before this.
+  // People and robots are shown as the sensor sees them, whatever the view shows: every person about (the view hides
+  // those above the floor it shows, and the one it looks through), every robot but this one. People further than
+  // `reach` (metres, along the floor) from the sensor at o, beyond its far plane, are left out: rendering walks
+  // through each person's parts in every lidar sector to find that out.
+  _sensorBegin(r, o = null, reach = Infinity) {
+    const R3 = this.renderer;
+    const st = { vis: [], ov: this.overlay.visible, au: R3.shadowMap.autoUpdate, prev: R3.getRenderTarget(), cut: this._cutState,
       mau: this.scene.matrixWorldAutoUpdate };
-    if (own) own.visible = false;
+    const show = (x, v) => { if (x.visible !== v) { st.vis.push([x, x.visible]); x.visible = v; } };
+    for (const [h, av] of this.avatars) { const p = av.holder.position; show(av.holder, !!h.active && (!o || Math.hypot(p.x - o[0], p.z - o[2]) <= reach + 1)); }
+    for (const [rb, obj] of this.robotMeshes) show(obj.mesh, rb !== r);
     this.overlay.visible = false; R3.shadowMap.autoUpdate = false;
     if (st.cut) { for (const m of this.cut) m.scale.y = 1; for (const m of this.cutHide) m.visible = true; }
     // a sensor sees every floor, whatever floor the view shows
     st.lv = [...this.levelGroups.values()].map(g => [g, g.visible]); for (const [g] of st.lv) g.visible = true;
     st.cars = [...this.liftCars.values()].map(c => [c, c.visible]); for (const [c] of st.cars) c.visible = true;
-    this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
+    if (this._matRev !== this._poseRev || this._poseRev == null) { this.scene.updateMatrixWorld(); this._matRev = this._poseRev; }
+    this.scene.matrixWorldAutoUpdate = false;
     return st;
   }
   _sensorEnd(st) {
@@ -2029,7 +2109,7 @@ export class Renderer {
     if (st.cut) { for (const m of this.cut) m.scale.y = (m.userData.cutH ?? 1.15) / (m.userData.fullH ?? this.env?.ceiling ?? 3); for (const m of this.cutHide) m.visible = false; }
     for (const [g, v] of st.lv || []) g.visible = v;
     for (const [c, v] of st.cars || []) c.visible = v;
-    if (st.own) st.own.visible = st.ownVis;
+    for (const [x, v] of st.vis) x.visible = v;
     this.overlay.visible = st.ov; R3.shadowMap.autoUpdate = st.au; this.scene.matrixWorldAutoUpdate = st.mau;
   }
 
@@ -2050,8 +2130,9 @@ export class Renderer {
     const dir = v => { const w = toWorld(pose, v); return [w[0] - pose.o[0], w[1] - pose.o[1], w[2] - pose.o[2]]; };
     const up = dir([0, 0, 1]);
     const sc = this.scene, bg = sc.background, fog = sc.fog, cc = R3.getClearColor(new THREE.Color()), ca = R3.getClearAlpha();
-    const st = this._sensorBegin(r);
+    const st = this._sensorBegin(r, pose.o, far);
     sc.background = null; sc.fog = null; sc.overrideMaterial = mat; R3.setClearColor(0x000000, 0);
+    this._rangeSwap(true);
     const rt = plan.rt;
     try {
       rt.scissorTest = false; rt.viewport.set(0, 0, plan.W, plan.h); R3.setRenderTarget(rt); R3.clear();
@@ -2070,6 +2151,7 @@ export class Renderer {
     } finally {
       rt.scissorTest = false;
       sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
+      this._rangeSwap(false);
       this._sensorEnd(st);
     }
     return done ? true : this._lidarRays(s, pose, g, plan, plan.buf);
@@ -2080,20 +2162,27 @@ export class Renderer {
     // image plane at x = -tan(a - c) (azimuth grows to the left, image x to the right), y = tan(e) / cos(a - c).
     // The depth there comes from sampleDepth (exact on flat surfaces, no points floating between a person and the
     // wall behind). Range = depth · |(x, y, 1)|.
+    // What depends on the azimuth only (sector, x, 1 / cos(a - c), image column, direction) is worked out once per
+    // column and what depends on the elevation once per row: a 3D lidar has thousands of rays per row.
     const { n, m, inc, a0, e0, einc } = g, two = s.type === 'lidar2d', noise = s.noise || 0;
     const ranges = two ? new Array(n) : null, pts = two ? null : new Float32Array(n * m * 3);
+    const cq = new Int32Array(n), cx = new Float64Array(n), cic = new Float64Array(n), cfx = new Float64Array(n), cca = new Float64Array(n), csa = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i * inc, qi = Math.min(plan.sectors.length - 1, Math.max(0, Math.floor((a - plan.a0) / plan.width)));
+      const q = plan.sectors[qi], l = a - q.center, x = -Math.tan(l);
+      cq[i] = qi; cx[i] = x; cic[i] = 1 / Math.cos(l); cfx[i] = (x - q.left) / (q.right - q.left) * q.w - 0.5; cca[i] = Math.cos(a); csa[i] = Math.sin(a);
+    }
     let k = 0;
     for (let j = 0; j < m; j++) {
       const e = e0 + j * einc, te = Math.tan(e), ce = Math.cos(e), se = Math.sin(e);
       for (let i = 0; i < n; i++) {
-        const a = a0 + i * inc, qi = Math.min(plan.sectors.length - 1, Math.max(0, Math.floor((a - plan.a0) / plan.width)));
-        const q = plan.sectors[qi], l = a - q.center, x = -Math.tan(l), y = te / Math.cos(l);
-        const fx = (x - q.left) / (q.right - q.left) * q.w - 0.5, fy = (y - q.bottom) / (q.top - q.bottom) * q.h - 0.5;
-        const z = sampleDepth(buf, plan.W, q.x0, q.w, q.h, fx, fy), d = z * Math.sqrt(1 + x * x + y * y);
+        const q = plan.sectors[cq[i]], x = cx[i], y = te * cic[i];
+        const fy = (y - q.bottom) / (q.top - q.bottom) * q.h - 0.5;
+        const z = sampleDepth(buf, plan.W, q.x0, q.w, q.h, cfx[i], fy), d = z * Math.sqrt(1 + x * x + y * y);
         const ok = d > s.rangeMin && d <= s.rangeMax;
         const v = ok ? d + (noise ? noise * (Math.random() + Math.random() + Math.random() - 1.5) : 0) : 0;
         if (two) ranges[i] = ok ? Math.max(s.rangeMin, v) : Infinity;
-        else if (ok) { pts[k++] = ce * Math.cos(a) * v; pts[k++] = ce * Math.sin(a) * v; pts[k++] = se * v; }
+        else if (ok) { pts[k++] = ce * cca[i] * v; pts[k++] = ce * csa[i] * v; pts[k++] = se * v; }
       }
     }
     return two ? { kind: 'scan', pose, ranges, angleMin: a0, angleInc: inc, rangeMin: s.rangeMin, rangeMax: s.rangeMax }
@@ -2224,7 +2313,7 @@ export class Renderer {
     return P;
   }
 
-  render() { this.composer.render(); this._frameNo = (this._frameNo || 0) + 1; }
+  render() { this.composer.render(); this._frameNo = (this._frameNo || 0) + 1; this._poseRev = (this._poseRev || 0) + 1; }
 
   // Wheel joint angles of a URDF robot, for /joint_states.
   jointState(r) {

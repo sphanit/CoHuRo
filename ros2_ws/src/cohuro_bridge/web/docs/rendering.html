@@ -225,7 +225,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <p class="part" data-part="5">Going further</p>
 <a href="characters.html">Characters and animation</a>
 <a href="rendering.html" class="on">Rendering speed</a>
-<div class="subs"><a href="#how-the-renderer-keeps-it-fast">How the renderer keeps it fast</a><a href="#frame-times">Frame times</a><a href="#which-gpu-the-browser-uses">Which GPU the browser uses</a><a href="#still-slow">Still slow</a></div>
+<div class="subs"><a href="#how-the-renderer-keeps-it-fast">How the renderer keeps it fast</a><a href="#frame-times">Frame times</a><a href="#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a><a href="#which-gpu-the-browser-uses">Which GPU the browser uses</a><a href="#still-slow">Still slow</a></div>
 <a href="extending.html">Extending the code</a>
 <a href="tools.html">Tools reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
@@ -239,13 +239,16 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <h2 id="how-the-renderer-keeps-it-fast">How the renderer keeps it fast</h2>
 <p>What usually limits the frame rate is not the GPU's speed but the number of separate objects it is asked to draw. Each one costs the browser time on the CPU, and each is drawn up to three times a frame: for the view, the sun's shadow map and ambient occlusion. So the renderer keeps that number low:</p>
 <ul>
-<li><strong>The static world is merged</strong> into one mesh per floor and material once it is built: walls, floors, ceilings, furniture and stairs. The two-floor INRIA building, about 2,200 pieces, is drawn with about 250. Doors and elevator cars (they move) and glass (see-through) stay separate. Walls cut down in the orbit view are merged by cut height, so the cutaway lowers each group as one.</li>
-<li><strong>People outside the view are skipped</strong>, and so are people outside the shadow map's and each sensor camera's view.</li>
-<li><strong>Each person has one skeleton.</strong> A person is several meshes bound to the same bones: body, clothes, shoes, hair, eyes. They all share one skeleton, so the person's bone matrices are computed and uploaded to the GPU once a frame.</li>
+<li><strong>The static world is merged</strong> into one mesh per floor and material once it is built: walls, floors, ceilings, furniture, stairs and door frames. The two-floor INRIA building, about 2,200 pieces, is drawn with about 250. What moves is merged within the part that moves: a door's leaf with its handles, an elevator car. Glass (see-through) stays separate. Walls cut down in the orbit view are merged by cut height, so the cutaway lowers each group as one.</li>
+<li><strong>Lidars and depth images see the world as one mesh per floor.</strong> They draw everything with a single material, so for them the static world, glass included, is one position-only mesh per floor (and per door leaf), made once with the world. A 90° lidar sector in the INRIA building draws a handful of meshes of the world instead of about 100.</li>
+<li><strong>People outside the view are skipped</strong>, and so are people outside the shadow map's and each sensor camera's view. Sensors also leave out people beyond their range before looking for what to draw.</li>
+<li><strong>Each person has one skeleton.</strong> A person is several meshes bound to the same bones: body, clothes, shoes, hair, eyes. They all share one skeleton, so the person's bone matrices are computed and uploaded to the GPU once a frame. The bones themselves are left out of the search for things to draw, which visited about 65 of them per person in every render.</li>
+<li><strong>Thin see-through parts are drawn in one pass.</strong> Eyelashes, brows and the soft edges of hair are transparent and two-sided, which three.js would otherwise draw twice and set up again each time, for every person in every render.</li>
 <li><strong>Ambient occlusion is computed from the depth of the view just drawn</strong>, so the scene is not drawn a second time for it.</li>
+<li><strong>A sensor measuring at the same moment as another reuses its scene setup</strong>: the scene's positions are worked out once per simulation step, not once per lidar.</li>
 </ul>
 <h2 id="frame-times">Frame times</h2>
-<p>Frame times on a laptop RTX 2000 Ada, 1600 × 900, medium quality, measured with <a href="tools.html#toolsbench_rendermjs"><code>tools/bench_render.mjs</code></a> (CPU and GPU work, the GPU waited for):</p>
+<p>Frame times on a desktop GTX 1070 with an i7-7700K, 1600 × 900, medium quality, measured with <a href="tools.html#toolsbench_rendermjs"><code>tools/bench_render.mjs</code></a> (CPU and GPU work, the GPU waited for):</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -257,27 +260,52 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td>INRIA, two floors, 54 people</td>
-<td>13–15 ms (60 fps on a 60 Hz display; 65–75 fps possible)</td>
-<td>about 1,500</td>
+<td>19 ms (53 fps possible)</td>
+<td>1,360</td>
 </tr>
 <tr>
 <td>Plaza, 22 people</td>
-<td>6.5 ms</td>
-<td>606</td>
+<td>8.3 ms</td>
+<td>549</td>
 </tr>
 <tr>
 <td>Office, 21 people</td>
-<td>6–7 ms</td>
-<td>402</td>
+<td>8.4 ms</td>
+<td>351</td>
 </tr>
 <tr>
 <td>Station, 26 people</td>
-<td>7–8 ms</td>
-<td>594</td>
+<td>10.6 ms</td>
+<td>525</td>
 </tr>
 </tbody>
 </table></div>
-<p>Lidars and cameras render the same scene, so the same measures apply to them: a 2D lidar sweep in the INRIA building takes 3.6 ms (see <a href="sensors.html#seeing-what-they-measure">Cost</a> for the others).</p>
+<p>Most of a frame's time is spent by the CPU, handing each draw call to the browser, not by the GPU: on this computer the GPU is busy a third of the time or less. So a faster CPU helps more than a faster GPU.</p>
+<p>Lidars and cameras render the same scene, so the same measures apply to them. On the same computer, in the INRIA building: a 270° 2D lidar sweep takes about 2–3 ms, a Livox Mid-360 sweep about 7 ms and a 640 × 400 RGB-D image about 5 ms, read-back included (see <a href="sensors.html#seeing-what-they-measure">Cost</a> for the others).</p>
+<h2 id="with-ros-2-and-many-sensors">With ROS 2 and many sensors</h2>
+<p>Sensors are rendered for every simulation step they are due in, so what they cost per simulated second is set by their rates, not by the view's frame rate. Shelfy in the INRIA building (two SICK TiM 2D lidars, a Mid-360 and an RGB-D camera, all at 20 Hz) with ROS connected, on the GTX 1070 computer above:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Real-time factor</th>
+<th>View</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lidars</td>
+<td>1.0</td>
+<td>25 fps</td>
+</tr>
+<tr>
+<td>Lidars and the RGB-D camera, subscribed to</td>
+<td>1.0</td>
+<td>15 fps</td>
+</tr>
+</tbody>
+</table></div>
+<p>When a computer cannot render all the sensors in real time, the simulation runs slower than real time rather than the view stalling: each frame spends at most what keeps the view at about 10 frames a second on the simulation, and the clock then shows the real-time factor, e.g. <code>42.0 s · 0.8×</code>. Sensors keep their rates in simulation time and ROS follows <code>/clock</code>, so Nav2 (with <code>use_sim_time</code>) sees the same data, only later. To get back to real time, lower <code>rate</code>, <code>samples</code> or the image size in the Sensors card, or switch off the sensors you don't need.</p>
 <h2 id="which-gpu-the-browser-uses">Which GPU the browser uses</h2>
 <p>View → Render quality shows the frame rate and the GPU. If it says <em>no GPU (software)</em>, the browser has hardware acceleration off or blocked: turn on <em>Use graphics acceleration when available</em> in its settings, then check <code>chrome://gpu</code>. Laptops with two GPUs (Intel or AMD, plus NVIDIA):</p>
 <ul>
