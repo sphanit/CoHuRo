@@ -369,6 +369,11 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <td>Robot on root topics and frames (<code>auto</code> = the first robot)</td>
 </tr>
 <tr>
+<td><code>pose_robot</code></td>
+<td><code>auto</code></td>
+<td>Robot whose pose is on <code>/robot_pose</code>: an id, <code>auto</code> (the root robot) or <code>none</code></td>
+</tr>
+<tr>
 <td><code>cmd_vel_stamped</code></td>
 <td><code>false</code></td>
 <td>Expect <code>geometry_msgs/TwistStamped</code> on <code>cmd_vel</code></td>
@@ -480,6 +485,11 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <td><code>root_robot</code></td>
 <td><code>auto</code></td>
 <td>Robot on root topics and frames</td>
+</tr>
+<tr>
+<td><code>pose_robot</code></td>
+<td><code>auto</code></td>
+<td>Robot whose pose is on <a href="ros2.html#the-pose-of-one-robot"><code>/robot_pose</code></a>: an id, <code>auto</code> (the root robot) or <code>none</code>. Can be set while running</td>
 </tr>
 <tr>
 <td><code>cmd_vel_stamped</code></td>

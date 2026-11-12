@@ -11,6 +11,9 @@ Published (first robot in the scenario = root namespace, others under /<id>/):
                                                          sensor frames and camera optical frames
   /map                      nav_msgs/OccupancyGrid       static obstacles, transient local
   [/<id>]/odom              nav_msgs/Odometry
+  /robot_pose               geometry_msgs/PoseStamped    pose of one robot in the map frame: the one chosen with the
+                                                         pose_robot parameter, "pose_robot <id>" on /sim/control or
+                                                         the page's ROS 2 window. One robot at a time
   Sensors (sensors.js in the page; each robot's list comes from the page's hello message):
   [/<id>]/scan              sensor_msgs/LaserScan        the robot's 2D lidar (default: 360 deg, 12 m, frame base_scan);
                                                          with several 2D lidars, all of them merged into a full circle
@@ -33,6 +36,7 @@ Subscribed:
   [/<id>]/goal_pose         geometry_msgs/PoseStamped    sets the robot's goal (RViz "2D Goal Pose")
   [/<id>]/plan              nav_msgs/Path                drawn in the simulator for external robots
   /sim/control              std_msgs/String  "play" | "pause" | "reset" | "load <key>" | "speed <x>" | "seed <n>"
+                                             | "pose_robot <id>|auto|none"
                                              | "door <id> open|close|toggle|partial|<0 to 1>" | "lift <id> <level>|open|close"
   /door/hold                std_msgs/String  "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>]"
                                              or JSON: someone opens the door and holds it for the robot (sent again:
@@ -73,12 +77,14 @@ from urllib.parse import unquote
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import Pose, PoseArray, PoseStamped, TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
+from rcl_interfaces.msg import SetParametersResult
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan, PointCloud2, PointField
 from std_msgs.msg import MultiArrayDimension, String, UInt8MultiArray
@@ -469,6 +475,8 @@ class CohuroBridge(Node):
         #   host, ws_port, http_port  where to listen; http_port 0 disables the web server
         #   web_root                  folder with index.html (default: the installed web/ folder)
         #   root_robot                which robot gets the un-namespaced topics ('auto' = the first in the scenario)
+        #   pose_robot                which robot's pose goes out on /robot_pose ('auto' = the root robot, 'none' = no
+        #                             robot); can be changed while running
         #   cmd_vel_stamped           subscribe to geometry_msgs/TwistStamped instead of Twist (for controllers that publish stamped commands)
         #   publish_map_odom          publish an identity map -> odom static transform per robot (no localisation needed)
         #   map_frame                 name of the map frame
@@ -485,6 +493,9 @@ class CohuroBridge(Node):
         self.http_port = int(dp('http_port', 8080).value)
         self.web_root = dp('web_root', '').value or default_web_root()
         self.root_robot = dp('root_robot', 'auto').value
+        self.pose_choice = str(dp('pose_robot', 'auto').value)  # as asked for: a robot id, 'auto' or 'none'
+        self.pose_id = None                                     # the robot that is on /robot_pose now, see _pose_resolve
+        self.add_on_set_parameters_callback(self._on_parameters)
         self.cmd_vel_stamped = bool(dp('cmd_vel_stamped', False).value)
         self.publish_map_odom = bool(dp('publish_map_odom', True).value)
         self.map_frame = dp('map_frame', 'map').value
@@ -506,6 +517,7 @@ class CohuroBridge(Node):
         self.pub_tf = self.create_publisher(TFMessage, '/tf', 10)
         self.pub_tf_static = self.create_publisher(TFMessage, '/tf_static', LATCHED)
         self.pub_map = self.create_publisher(OccupancyGrid, '/map', LATCHED)
+        self.pub_pose = self.create_publisher(PoseStamped, '/robot_pose', 10)
         self.pub_markers = self.create_publisher(MarkerArray, '/humans/markers', 10)
         self.pub_poses = self.create_publisher(PoseArray, '/humans/poses', 10)
         self.pub_humans = self.create_publisher(String, '/humans/state', 10)
@@ -538,6 +550,7 @@ class CohuroBridge(Node):
         self.last_t = -1.0      # last published ROS time
         self.t_offset = 0.0     # ROS time = simulator time + offset; grows on every restart so /clock never runs backwards
         self.scenario = ''
+        self.seed = None
         self.pending_static = None  # TFMessage waiting for the first state message of a trial, see _state
         self.pending_scans = None  # (stamp, scans) waiting for the next state message, see _state
         self.pending_bin = []      # point clouds and images (header, payload) waiting for the next state message
@@ -723,6 +736,8 @@ class CohuroBridge(Node):
             self._state(m)
         elif op == 'goals':
             self._goals(m)
+        elif op == 'pose_robot':
+            self.select_pose(m.get('id'))
         elif op == 'metrics':
             self.pub_metrics.publish(String(data=json.dumps(m)))
         elif op == 'note':
@@ -839,7 +854,9 @@ class CohuroBridge(Node):
                     self.robots[rid] = RobotIO(self, rid, rid == root, bases[rid], sensors, tf)
                 elif old.signature != RobotIO.signature_of(bases[rid], sensors, tf):
                     old.configure(bases[rid], sensors, tf)
+            self._pose_resolve()
         self.scenario = m.get('scenario', '')
+        self.seed = m.get('seed')
         # A new trial (scenario switch, world change, reset) starts the simulator clock at 0 again. Keep ROS time
         # monotonic instead, so TF buffers, Nav2 and rosbag never see time jump backwards. A page that connects during
         # a trial says hello at its current time: ROS time carries on 1 s later, not sim time later.
@@ -864,12 +881,47 @@ class CohuroBridge(Node):
                 tfs.append(t)
             tfs += io.static_tfs()
         self.pending_static = TFMessage(transforms=tfs) if tfs else None
-        self.pub_status.publish(String(data=json.dumps({'scenario': self.scenario, 'seed': m.get('seed'), 'time_offset': self.t_offset, 'robots': self._ack()['robots']})))
-        self.get_logger().info(f'Scenario "{self.scenario}": robots {", ".join(ids) or "(none)"}; root robot {root}')
+        self._status()
+        self.get_logger().info(f'Scenario "{self.scenario}": robots {", ".join(ids) or "(none)"}; root robot {root}; /robot_pose: {self.pose_id or "no robot"}')
+
+    def _status(self):
+        self.pub_status.publish(String(data=json.dumps({'scenario': self.scenario, 'seed': self.seed, 'time_offset': self.t_offset,
+                                                        'pose_robot': self.pose_id, 'robots': self._ack()['robots']})))
+
+    # /robot_pose carries one robot's pose. pose_choice is what was asked for (the pose_robot parameter, "pose_robot <id>"
+    # on /sim/control, or the page's ROS 2 window); pose_id is the robot that gives: there is one topic and one id, so
+    # choosing a robot takes the topic from the one that had it. A robot that is not in the scenario gives none, and
+    # gets the topic when a scenario has it.
+    def _pose_resolve(self):
+        c = self.pose_choice
+        with self.lock:
+            self.pose_id = self.root if c in ('auto', '') else c if c != 'none' and c in self.robots else None
+        return self.pose_id
+
+    def select_pose(self, choice):
+        """Put another robot on /robot_pose ('auto': the root robot, 'none': no robot), as the pose_robot parameter."""
+        self.set_parameters([Parameter('pose_robot', value=str(choice if choice is not None else 'none').strip() or 'none')])
+
+    def _on_parameters(self, params):
+        for p in params:
+            if p.name != 'pose_robot':
+                continue
+            if p.type_ != Parameter.Type.STRING:
+                return SetParametersResult(successful=False, reason='pose_robot is a robot id, "auto" or "none"')
+            self.pose_choice = p.value
+            rid = self._pose_resolve()
+            if rid is None and p.value != 'none':
+                self.get_logger().warning(f'/robot_pose: no robot "{p.value}" in this scenario, so nothing is published on it')
+            else:
+                self.get_logger().info(f'/robot_pose: {rid or "no robot"}')
+            self._status()
+            self.to_browser({'op': 'pose_robot', 'id': rid, 'choice': p.value})
+        return SetParametersResult(successful=True)
 
     # What the page needs to know about the bridge: its text-to-speech engine and each robot's topics and frames.
     def _ack(self):
         return {'op': 'hello_ack', 'tts': self.tts_name, 'human_topics': self.human_topics,
+                'pose_robot': self.pose_id, 'pose_choice': self.pose_choice,
                 'robots': {rid: {'ns': io.ns, 'frames': {'odom': io.odom_frame, 'base': io.base_frame}}
                            for rid, io in self.robots.items()}}
 
@@ -916,6 +968,13 @@ class CohuroBridge(Node):
                 o.pose.covariance[i] = 1e-4
                 o.twist.covariance[i] = 1e-4
             io.odom.publish(o)
+            if r['id'] == self.pose_id:
+                # The simulator's odometry is exact and starts at the map origin, so this is the true pose in the map.
+                ps = PoseStamped()
+                ps.header.stamp = st
+                ps.header.frame_id = self.map_frame
+                ps.pose = o.pose.pose
+                self.pub_pose.publish(ps)
             tf = TransformStamped()
             tf.header.stamp = st
             tf.header.frame_id = io.odom_frame
@@ -1127,10 +1186,14 @@ class CohuroBridge(Node):
 
     # ---------------------------------------------------------------- from ROS
     # /sim/control "command [value]" is passed to the page as is (play, pause, reset, speed <x>, load <key>, seed <n>,
-    # door <id> open|close|toggle|partial|<0 to 1>, lift <id> <level>|open|close).
+    # door <id> open|close|toggle|partial|<0 to 1>, lift <id> <level>|open|close). "pose_robot <id>|auto|none" is for
+    # the bridge itself: which robot is on /robot_pose.
     def _on_control(self, msg):
         parts = msg.data.strip().split(None, 1)
         if not parts:
+            return
+        if parts[0] == 'pose_robot':
+            self.select_pose(parts[1] if len(parts) > 1 else 'none')
             return
         self.to_browser({'op': 'control', 'cmd': parts[0], 'value': parts[1] if len(parts) > 1 else None})
 

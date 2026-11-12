@@ -113,7 +113,7 @@ Localization is perfect: the bridge publishes `map → odom` as identity, so AMC
 
 The first robot in the scenario uses root topics and frames, so Nav2 and RViz defaults work unchanged. Other robots are namespaced by their id: `/r2/cmd_vel`, frames `r2/odom` and `r2/base_link`. Choose a different root robot with `root_robot:=r2`.
 
-The main ones: `/clock`, `/tf`, `/map`, `[/id]/odom`, `[/id]/scan` and the other sensors, `[/id]/cmd_vel` (robots on the External planner), `[/id]/goal_pose`, `[/id]/sim_goal` (for Nav2), people as `/humans/markers`, `/humans/poses` and `/humans/state`, `/sim/metrics`, `/sim/control`, and speech and conversation topics. **Every topic, with its type and direction, is in [docs/ros2.md](docs/ros2.md#topics).**
+The main ones: `/clock`, `/tf`, `/map`, `[/id]/odom`, `/robot_pose` (the map-frame pose of one robot you choose), `[/id]/scan` and the other sensors, `[/id]/cmd_vel` (robots on the External planner), `[/id]/goal_pose`, `[/id]/sim_goal` (for Nav2), people as `/humans/markers`, `/humans/poses` and `/humans/state`, `/sim/metrics`, `/sim/control`, and speech and conversation topics. **Every topic, with its type and direction, is in [docs/ros2.md](docs/ros2.md#topics).**
 
 For URDF robots the base frame is the URDF's root link (`base_footprint` for TurtleBot3), so TF is `map → odom → base_footprint`. Run `robot_state_publisher` with the same URDF to get the full tree and the robot model in RViz.
 
@@ -156,6 +156,7 @@ ROS frames follow REP-103: x forward, y left, z up. The page's x/z editor coordi
 | `http_port` | 8080 | Port serving the page (0 = don't serve) |
 | `host` | (all interfaces) | Use 127.0.0.1 to keep it local only |
 | `root_robot` | auto | Robot on root topics (`auto` = first robot) |
+| `pose_robot` | auto | Robot whose pose is on `/robot_pose` (`auto` = the root robot, `none` = no robot). Also set from the ROS 2 window or with `pose_robot <id>` on `/sim/control` |
 | `cmd_vel_stamped` | false | Subscribe to TwistStamped instead of Twist |
 | `publish_map_odom` | true | Publish identity `map → odom` |
 | `web_root` | installed `web/` | Serve a different copy of the page |

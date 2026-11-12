@@ -62,6 +62,7 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot; static: URDF fixed joints, sensor frames and camera optical frames |
 | `/map` | nav_msgs/OccupancyGrid | sim → ROS | Static obstacles, 0.1 m, transient local |
 | `[/id]/odom` | nav_msgs/Odometry | sim → ROS | |
+| `/robot_pose` | geometry_msgs/PoseStamped | sim → ROS | The pose of one robot in the `map` frame, at 20 Hz. You choose the robot, and only one has the topic at a time (see [The pose of one robot](#the-pose-of-one-robot)) |
 | `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar. With several, all of them merged into one full circle (see [Robots with several 2D lidars](#robots-with-several-2d-lidars)). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
 | `[/id]/scan_front`, `[/id]/scan_back` | sensor_msgs/LaserScan | sim → ROS | A robot with several 2D lidars: the one furthest forward and the one furthest back, each in its own frame. Any others are on `[/id]/<sensor>/scan` |
 | `[/id]/<sensor>/points` | sensor_msgs/PointCloud2 | sim → ROS | 3D lidars: x, y, z in the sensor frame |
@@ -78,7 +79,7 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `[/id]/cmd_vel` | geometry_msgs/Twist | ROS → sim | Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. `cmd_vel_stamped:=true` for TwistStamped. |
 | `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose) |
 | `[/id]/plan` | nav_msgs/Path | ROS → sim | Drawn in the 3D view for external robots |
-| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `door <id> open\|close\|toggle\|partial\|<0 to 1>`, `lift <id> <level>\|open\|close\|toggle` |
+| `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `pose_robot <id>\|auto\|none`, `door <id> open\|close\|toggle\|partial\|<0 to 1>`, `lift <id> <level>\|open\|close\|toggle` |
 | `/door/hold` | std_msgs/String | ROS → sim | A person opens a door and holds it for a robot: `<door> [full\|partial\|<0 to 1>\|release] [robot <id>] [human <id>] [group <id>]`, or JSON with the fields of the [`holdDoor` event](worlds.md#people-holding-doors). Sent again for a door being held, it changes how far it is held open; `release` lets go |
 | `/sim/scenario` | std_msgs/String | ROS → sim | A full scenario JSON (copy one from the Script window) |
 | `/robot_description` | std_msgs/String | ROS → sim | URDF (transient local). Becomes a robot body in the page; `package://` meshes are served by the bridge from `/pkg/<package>/` |
@@ -92,6 +93,22 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 
 Sensors and their topics are described in [Sensors on ROS 2](sensors.md#sensors-on-ros-2), speech and conversations in [Speech and conversation topics](conversations.md#speech-and-conversation-topics).
 
+## The pose of one robot
+
+`/robot_pose` is a single topic, never namespaced, with the true pose of one robot in the `map` frame (`geometry_msgs/PoseStamped`, 20 Hz of simulation time). It is for nodes that want a pose without reading TF: a logger, a planner of your own, a people-aware controller.
+
+Any robot can have it, on a built-in planner or driven by ROS, and only one does at a time: choosing a robot takes the topic from the one that had it. By default it is the robot on the root topics. Choose another in any of these ways, also while the simulation runs:
+
+| Where | How |
+|---|---|
+| The page | **ROS 2** window, in the robot's card: **Publish /robot_pose for this robot**. The card that has the topic lists it and shows **Stop publishing /robot_pose** |
+| `/sim/control` | `ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'pose_robot r2'}"` |
+| Parameter | `ros2 param set /cohuro_bridge pose_robot r2`, or at start: `ros2 launch cohuro_bridge sim.launch.py pose_robot:=r2` |
+
+The value is a robot id, `auto` (the robot on the root topics) or `none` (no robot: nothing is published). All three ways set the same choice, so `ros2 param get /cohuro_bridge pose_robot` always shows it, and `/sim/status` has the robot now on the topic as `pose_robot`.
+
+The choice is kept when you restart or load another scenario. If that scenario has no robot with the chosen id, nothing is published on `/robot_pose` (the bridge logs a warning) until a scenario has that robot again.
+
 ## Frames and coordinates
 
 - **TF**: `map → odom → base frame` for every robot. For URDF robots the base frame is the URDF's root link (`base_footprint` for TurtleBot3); run `robot_state_publisher` with the same URDF to get the full tree and the robot model in RViz. The bridge also publishes the URDF's fixed joints and every sensor frame on `/tf_static`.
@@ -104,6 +121,7 @@ Sensors and their topics are described in [Sensors on ROS 2](sensors.md#sensors-
 ```bash
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'load crowd'}"
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'seed 42'}"
+ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'pose_robot r2'}"     # r2's pose on /robot_pose
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 open'}"      # worlds with doors
 ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'door R7 partial'}"   # part open (or a number, 0 to 1)
 ros2 topic pub --once /door/hold std_msgs/msg/String "{data: 'corridor_door partial robot r1'}"   # someone holds it part open
@@ -114,7 +132,7 @@ ros2 topic pub --once /sim/scenario std_msgs/msg/String "{data: '$(cat my_scenar
 ros2 bag record /tf /odom /scan /humans/state /sim/metrics /cmd_vel /clock
 ```
 
-`/sim/control` takes `play`, `pause`, `reset`, `load <key>`, `speed <x>` (0.1 to 8), `seed <n>`, `door <id> open|close|toggle|partial|<0 to 1>` and `lift <id> <level>|open|close|toggle`, with door and elevator ids as in the scenario (`R3`, `lift`). `/door/hold` has a person open a door and hold it for a robot (see [People holding doors](worlds.md#people-holding-doors)), and switches between part and wide open while they hold it. Conversations are started and answered on their own topics; `tools/ros/talk_test.py` runs a whole one (see [Conversation events](conversations.md#conversation-events)).
+`/sim/control` takes `play`, `pause`, `reset`, `load <key>`, `speed <x>` (0.1 to 8), `seed <n>`, `pose_robot <id>|auto|none` (see [The pose of one robot](#the-pose-of-one-robot)), `door <id> open|close|toggle|partial|<0 to 1>` and `lift <id> <level>|open|close|toggle`, with door and elevator ids as in the scenario (`R3`, `lift`). `/door/hold` has a person open a door and hold it for a robot (see [People holding doors](worlds.md#people-holding-doors)), and switches between part and wide open while they hold it. Conversations are started and answered on their own topics; `tools/ros/talk_test.py` runs a whole one (see [Conversation events](conversations.md#conversation-events)).
 
 ## Switching worlds or scenarios while connected
 
@@ -132,7 +150,7 @@ You can change the world, load another scenario or restart at any time; ROS foll
 
 You can change a robot's **Body** or sensors at any time, also while Nav2 or your own node is driving it. Like any edit, this starts a new trial (see above), and:
 
-- **Topics stay up.** `cmd_vel`, `odom`, `goal_pose` and every sensor topic the new body also has keep their publishers and subscriptions, so nodes stay connected and no command is lost. Only sensor topics that come or go are created or removed.
+- **Topics stay up.** `cmd_vel`, `odom`, `/robot_pose`, `goal_pose` and every sensor topic the new body also has keep their publishers and subscriptions, so nodes stay connected and no command is lost. Only sensor topics that come or go are created or removed.
 - **The base frame follows the body.** A TurtleBot3 or Shelfy has `base_footprint` as its root link, so `odom → base_footprint → base_link`. Nav2's `robot_base_frame: base_link` keeps working.
 - **`/scan` keeps running.** With a robot that has several 2D lidars, like Shelfy, `/scan` is all of them merged, so the RViz config and Nav2 parameters work unchanged and see all around.
 - **Nav2's footprint does not follow the body.** `robot_radius` in `nav2_params.yaml` is fixed, so give it your robot's size with `params_file:=...`.

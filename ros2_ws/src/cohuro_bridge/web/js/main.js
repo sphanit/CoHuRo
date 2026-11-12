@@ -664,6 +664,7 @@ function paneRobots() {
     if (r.task === 'patrol') b.append(row('Waypoints', h('div', { class: 'btns' }, h('span', { class: 'sub' }, `${r.waypoints?.length || 0} points`),
       h('button', { class: 'btn sm', onclick: () => { selectedRobotSpec = r.id; setTool({ kind: 'waypoints', obj: r, pts: [] }, 'Click to add waypoints, Enter to finish'); } }, 'Draw'))));
     if (r.task === 'follow' || r.task === 'guide') b.append(row(r.task === 'follow' ? 'Person to follow' : 'Person to guide', sel(r, 'target', { '': 'Choose…', ...people })));
+    b.append(row('ROS pose topic', poseBtn(r.id)));
     b.append(sensorEditor(r));
     b.append(talkSettings(r, 'robot'));
     b.append(h('div', { class: 'btns' },
@@ -1511,6 +1512,23 @@ function rosNaming(id, idx) {
   const root = idx === 0;
   return { ns: root ? '' : '/' + id, frames: { odom: root ? 'odom' : id + '/odom', base: root ? 'base_link' : id + '/base_link' } };
 }
+// The button that puts a robot on /robot_pose, in its card in the Robots and the ROS 2 window. /robot_pose is one topic
+// for one robot, and the bridge holds the choice: choosing a robot takes the topic from the one that had it. Without a
+// bridge that has the topic the button is greyed out and says why.
+function poseBtn(id) {
+  const b = h('button', { class: 'btn sm', style: 'justify-self:start', 'data-pose-robot': id, onclick: () => ros.send({ op: 'pose_robot', id: ros.info?.pose_robot === id ? 'none' : id }) });
+  syncPoseBtn(b); return b;
+}
+function syncPoseBtn(b) {
+  const id = b.dataset.poseRobot, can = ros.connected && !!ros.info && 'pose_robot' in ros.info, posed = can && ros.info.pose_robot === id;
+  b.disabled = !can;
+  b.textContent = posed ? 'Stop publishing /robot_pose' : !ros.connected ? 'Publish /robot_pose (connect to ROS 2 first)' : !can ? 'Publish /robot_pose (restart the bridge first)' : 'Publish /robot_pose for this robot';
+  b.classList.toggle('on', posed);
+  b.title = !ros.connected ? 'Connect to the ROS 2 bridge first (ROS 2 window).'
+    : !can ? 'The bridge that is running does not have /robot_pose. Restart it (after colcon build, if it was not built with --symlink-install).'
+    : posed ? 'This robot\'s pose in the map frame is on /robot_pose.'
+    : 'One robot at a time has its pose on /robot_pose. Choosing this one takes the topic from ' + (ros.info.pose_robot || 'no one') + '.';
+}
 // The ROS 2 window: connection, and the topics of every robot in this scenario.
 function paneRos() {
   const p = $('[data-pane="ros"]'); if (!p) return; p.replaceChildren();
@@ -1532,22 +1550,25 @@ function paneRos() {
     h('h3', {}, 'Topics for this scenario'),
     ...sim.robots.map((r, i) => {
       const n = rosNaming(r.id, i), ext = r.planner === 'external';
+      const posed = ros.connected && ros.info?.pose_robot === r.id;
       return h('div', { class: 'card', style: 'padding:9px 10px;display:grid;gap:4px' },
         h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'dot', style: 'background:var(--robot)' }), h('span', { class: 'id', style: 'font:500 13px var(--font-data)' }, r.id),
           h('span', { class: 'chip ' + (ext ? 'run' : 'end'), style: 'margin-left:auto' }, ext ? 'Driven by ROS' : 'Built-in planner')),
         h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' },
-          h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom`), h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),
+          h('div', {}, `${n.ns}/cmd_vel  ← Twist`), h('div', {}, `${n.ns}/odom`),
+          posed ? h('div', { style: 'color:var(--fg)' }, '/robot_pose', h('span', { style: 'color:var(--muted)' }, '  (PoseStamped, this robot in the map frame)')) : null, h('div', {}, `${n.ns}/goal_pose ← PoseStamped`),
           ...(r.sensors || []).filter(s => s.enabled).map(s => h('div', { style: 'color:var(--fg)' }, sensorTopics(s).map(t => `${n.ns}/${t}`).join('  '),
             h('span', { style: 'color:var(--muted)' }, `  (${SENSOR_TYPES[s.type].split(' (')[0]}, frame ${s.frame})`))),
           mergedSpec(r) ? h('div', { style: 'color:var(--fg)' }, `${n.ns}/scan`, h('span', { style: 'color:var(--muted)' }, `  (all 2D lidars merged, frame ${mergedSpec(r).frame})`)) : null,
           h('div', {}, `${n.ns}/audio  ${n.ns}/audio_text  ⇄ speech`),
           ext ? h('div', {}, `${n.ns}/sim_goal → (for Nav2)`) : null, h('div', {}, `tf: map → ${n.frames.odom} → ${n.frames.base}`),
           /^urdf:/.test(r.type) ? h('div', {}, `${n.ns}/joint_states (wheel joints)`) : null),
-        !ext ? h('button', { class: 'btn sm', style: 'justify-self:start', onclick: () => { const sp = scenario.robots.find(x => x.id === r.id); if (sp) { sp.planner = 'external'; changed(true); } } }, 'Let ROS drive this robot') : null);
+        !ext ? h('button', { class: 'btn sm', style: 'justify-self:start', onclick: () => { const sp = scenario.robots.find(x => x.id === r.id); if (sp) { sp.planner = 'external'; changed(true); } } }, 'Let ROS drive this robot') : null,
+        poseBtn(r.id));
     }),
     h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' },
       h('div', {}, 'Shared: /clock /map /tf /tf_static'), h('div', {}, '/humans/markers /humans/poses /humans/state'),
-      h('div', {}, '/sim/metrics /sim/status /sim/notes'), h('div', {}, '/robot_description ← URDF becomes a robot body'), h('div', {}, '/sim/control ← "play" | "pause" | "reset" | "load <key>"'), h('div', {}, '/sim/scenario ← scenario JSON'),
+      h('div', {}, '/sim/metrics /sim/status /sim/notes'), h('div', {}, '/robot_description ← URDF becomes a robot body'), h('div', {}, '/sim/control ← "play" | "pause" | "reset" | "load <key>" | "pose_robot <id>"'), h('div', {}, '/sim/scenario ← scenario JSON'),
       h('div', {}, '/humans/<person>/audio, audio_text ⇄ speech' + (ros.info && !ros.info.human_topics ? ' (off: human_topics:=false)' : '')),
       h('div', {}, '/interaction/start | response | end ← conversations'), h('div', {}, '/interaction/state  /sim/speech →'),
       h('div', {}, '/door/hold ← "<door> full | partial | release"'), h('div', {}, '/door/state →'),
@@ -1559,6 +1580,7 @@ ros.onChange(() => {
   const chip = $('#rosChip');
   if (chip) { chip.hidden = ros.state === 'off'; chip.textContent = ros.connected ? 'ROS 2' : ros.state === 'connecting' ? 'ROS…' : 'ROS ✕'; chip.className = 'chip ' + (ros.connected ? 'run' : ros.state === 'connecting' ? 'pause' : 'end'); }
   if (isOpen('ros') || ros.state === 'error') paneRos();
+  document.querySelectorAll('[data-pose-robot]').forEach(syncPoseBtn);  // the Robots window: only its buttons, so an edit under way keeps its focus
   if (ros.state === 'error' && ros.error) toast(ros.error, 6000);
 });
 // Connect to the bridge automatically: from ?ros=ws://... in the URL, or from ros.json, which the bridge's own web

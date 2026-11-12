@@ -52,6 +52,7 @@ Starts the bridge, RViz and, after 2 s, the simulator page in the default browse
 | `http_port` | `8080` | Port serving the simulator page |
 | `scenario` | `ros_nav2` | Scenario the page opens with |
 | `root_robot` | `auto` | Robot on root topics and frames (`auto` = the first robot) |
+| `pose_robot` | `auto` | Robot whose pose is on `/robot_pose`: an id, `auto` (the root robot) or `none` |
 | `cmd_vel_stamped` | `false` | Expect `geometry_msgs/TwistStamped` on `cmd_vel` |
 | `web_root` | (installed page) | Serve the page from another folder, e.g. the source tree while editing |
 | `rviz` | `true` | Start RViz with `rviz/cohuro.rviz` |
@@ -92,6 +93,7 @@ Connects the page to ROS 2. It serves the page over HTTP, talks to it over a Web
 | `http_port` | `8080` | HTTP port for the page, `/ros.json` (tells the page the WebSocket port) and `/tts` |
 | `web_root` | (installed page) | Folder with the simulator page |
 | `root_robot` | `auto` | Robot on root topics and frames |
+| `pose_robot` | `auto` | Robot whose pose is on [`/robot_pose`](ros2.md#the-pose-of-one-robot): an id, `auto` (the root robot) or `none`. Can be set while running |
 | `cmd_vel_stamped` | `false` | Expect `TwistStamped` on `cmd_vel` |
 | `publish_map_odom` | `true` | Publish the `map → odom` transform. Turn it off when a localization node publishes it. |
 | `map_frame` | `map` | Frame of `/map`, `map → odom` and goals |

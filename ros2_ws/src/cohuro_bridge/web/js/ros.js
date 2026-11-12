@@ -7,9 +7,9 @@
 // Messages are JSON objects with an `op` field.
 //   page -> bridge: hello (scenario and robots), map, state (20 Hz: robot poses, velocities, joints; people;
 //                   lidar scans at 10 Hz), humans (ids, for per-person speech topics), goals, metrics (1 Hz),
-//                   said (a line someone said), tts (synthesize a scripted line), interaction_state, doors (every
+//                   pose_robot (which robot goes on /robot_pose), said (a line someone said), tts (synthesize a scripted line), interaction_state, doors (every
 //                   door's state, on every change)
-//   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), cmd_vel, goal, plan, control (play / pause /
+//   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), pose_robot (the robot on /robot_pose), cmd_vel, goal, plan, control (play / pause /
 //                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, door_hold, tts_audio / tts_error
 //
 // The socket lives in a worker (SOCKET_WORKER). A page's WebSocket sends from its main thread, so with a heavy frame
@@ -261,6 +261,7 @@ export class RosLink {
     const sim = this.sim, robot = id => sim && sim.robots.find(r => r.id === id);
     switch (m.op) {
       case 'hello_ack': this.info = m; this.emit(); break;
+      case 'pose_robot': if (this.info) { this.info.pose_robot = m.id; this.info.pose_choice = m.choice; this.emit(); } break;
       case 'cmd_vel': { const r = robot(m.robot); if (r) r.ext = { v: +m.v || 0, w: +m.w || 0, t: sim.t }; break; }
       case 'goal': { const [x, z] = fromRos(m.x, m.y); this.app.setGoal(m.robot, x, z); break; }
       case 'plan': {
