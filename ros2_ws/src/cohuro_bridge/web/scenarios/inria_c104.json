@@ -227,7 +227,7 @@
     {"id": "downstairs", "task": "goto", "then": "return", "count": 2, "interval": 20, "startTime": 10, "spawn": {"x": -4.5, "z": -11.3, "w": 2, "d": 1.4}, "goal": {"x": 17.6, "z": -15.5, "w": 2.5, "d": 3, "level": -1}}
   ],
   "robots": [
-    {"id": "r1", "type": "service", "planner": "social_force", "task": "goto", "autoLift": "ask", "start": {"x": 4.6, "z": -1.5, "yaw": 180}, "goal": {"x": 4.5, "z": -14.0, "level": -1}},
+    {"id": "r1", "type": "urdf:shelfy", "planner": "social_force", "task": "goto", "autoLift": "ask", "start": {"x": 4.6, "z": -1.5, "yaw": 180}, "goal": {"x": 4.5, "z": -14.0, "level": -1}},
     {"id": "r2", "type": "humanoid", "planner": "social_force", "task": "goto", "start": {"x": -4.0, "z": -8.6, "yaw": 90, "level": -1}, "goal": {"x": 16.3, "z": -0.6}}
   ],
   "events": []
