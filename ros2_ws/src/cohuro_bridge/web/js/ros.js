@@ -5,11 +5,12 @@
 // Mapping: ROS X = sim x, ROS Y = -sim z, ROS yaw = sim yaw - pi/2.
 //
 // Messages are JSON objects with an `op` field.
-//   page -> bridge: hello (scenario and robots), map, state (20 Hz: robot poses, velocities, joints; people;
-//                   lidar scans at 10 Hz), humans (ids, for per-person speech topics), goals, metrics (1 Hz),
-//                   pose_robot (which robot goes on /robot_pose), said (a line someone said), tts (synthesize a scripted line), interaction_state, doors (every
+//   page -> bridge: hello (scenario and robots), map, state (every simulation step, 30 Hz of sim time: robot poses,
+//                   velocities, joints; people; the lidar scans of that step), humans (ids, for per-person speech topics), goals, metrics (1 Hz),
+//                   image and points (binary, see sendBinary), pose_robot (which robot goes on /robot_pose), said (a line someone said), tts (synthesize a scripted line), interaction_state, doors (every
 //                   door's state, on every change)
-//   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), pose_robot (the robot on /robot_pose), cmd_vel, goal, plan, control (play / pause /
+//   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), pose_robot (the robot on /robot_pose), demand (the
+//                   camera streams that have subscribers), cmd_vel, goal, plan, control (play / pause /
 //                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, door_hold, tts_audio / tts_error
 //
 // The socket lives in a worker (SOCKET_WORKER). A page's WebSocket sends from its main thread, so with a heavy frame
@@ -143,12 +144,35 @@ export class RosLink {
     buf.set(h, 4); buf.set(p, off);
     this.worker.postMessage({ c: 'bulk', key, data: buf.buffer }, [buf.buffer]); this.tx++;
   }
-  // A camera image from render.js (captureCamera): colour as rgb8, and for RGB-D also depth as 32FC1 (metres).
+  // The forms of camera s's image that ROS has subscribers for: { raw, jpeg, depth }, for captureCamera. The bridge
+  // says which (hello_ack and demand); one that does not gets the raw images, as before.
+  wants(r, s) {
+    const rgbd = s.type === 'rgbd', d = this.info?.demand;
+    if (!d) return { raw: true, jpeg: false, depth: rgbd };
+    const c = d[`${r.id}/${s.id}/${rgbd ? 'color' : 'image'}`] || [];
+    return { raw: !!c[0], jpeg: !!c[1], depth: rgbd && !!d[`${r.id}/${s.id}/depth`]?.[0] };
+  }
+  // A camera image from render.js (captureCamera): colour as rgb8 and / or JPEG, and for RGB-D also depth as 32FC1
+  // (metres). The camera info goes with the raw colour image, or with the JPEG when that is all there is.
   sendImage(r, s, img, t) {
     const base = { op: 'image', robot: r.id, sensor: s.id, t: r3(t), width: img.w, height: img.h };
     const stream = s.type === 'rgbd' ? 'color' : 'image', key = `${r.id}/${s.id}/`;
-    this.sendBinary({ ...base, stream, encoding: 'rgb8' }, img.rgb, key + stream);
+    if (img.rgb) this.sendBinary({ ...base, stream, encoding: 'rgb8' }, img.rgb, key + stream);
     if (img.depth) this.sendBinary({ ...base, stream: 'depth', encoding: '32FC1' }, img.depth, key + 'depth');
+    if (img.rgba) this.sendJpeg({ ...base, stream, encoding: 'jpeg', info: !img.rgb }, img, key + stream + '/jpeg', s.jpegQuality);
+  }
+  // Encode an image as JPEG and send it. Synchronous (canvas toDataURL, about 4 ms for 640 x 400): the asynchronous
+  // encoders took 20 ms a round trip, finished out of order, and fell behind in a hidden page. One canvas, resized as needed.
+  sendJpeg(header, img, key, quality) {
+    if (typeof document === 'undefined') return;
+    const c = this.jpegCanvas ??= document.createElement('canvas');
+    if (c.width !== img.w || c.height !== img.h) { c.width = img.w; c.height = img.h; }
+    c.getContext('2d').putImageData(new ImageData(img.rgba, img.w, img.h), 0, 0);
+    const url = c.toDataURL('image/jpeg', Math.min(100, Math.max(1, +quality || 80)) / 100);
+    if (!url.startsWith('data:image/jpeg')) return;   // no JPEG encoder
+    const b = atob(url.slice(url.indexOf(',') + 1)), jpg = new Uint8Array(b.length);
+    for (let k = 0; k < b.length; k++) jpg[k] = b.charCodeAt(k);
+    this.sendBinary(header, jpg, key);
   }
 
   // ---- outgoing ----
@@ -224,7 +248,7 @@ export class RosLink {
       const ids = sim.humans.map(h => h.id), key = ids.join(',') || '-';
       if (key !== this.humansKey) { this.humansKey = key; this.send({ op: 'humans', ids }); }
     }
-    if (this.tState < 0 || sim.t >= this.tState + 0.05 - 1e-9) {
+    if (this.tState < 0 || sim.t > this.tState + 1e-9) {   // every simulation step (30 Hz of sim time)
       this.tState = sim.t;
       const msg = { op: 'state', t: r3(sim.t), robots: sim.robots.map(r => this.robotState(r)),
         humans: sim.humans.filter(h => h.active).map(h => { const [x, y] = toRos(h.x, h.z); return [h.id, r3(x), r3(y), r3(wrap(h.yaw - Math.PI / 2)), r3(h.vx), r3(-h.vz), h.gid]; }) };
@@ -261,6 +285,7 @@ export class RosLink {
     const sim = this.sim, robot = id => sim && sim.robots.find(r => r.id === id);
     switch (m.op) {
       case 'hello_ack': this.info = m; this.emit(); break;
+      case 'demand': if (this.info) this.info.demand = m.streams; break;
       case 'pose_robot': if (this.info) { this.info.pose_robot = m.id; this.info.pose_choice = m.choice; this.emit(); } break;
       case 'cmd_vel': { const r = robot(m.robot); if (r) r.ext = { v: +m.v || 0, w: +m.w || 0, t: sim.t }; break; }
       case 'goal': { const [x, z] = fromRos(m.x, m.y); this.app.setGoal(m.robot, x, z); break; }

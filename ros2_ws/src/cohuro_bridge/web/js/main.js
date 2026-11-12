@@ -486,6 +486,13 @@ function customWorldEditor(env) {
 }
 
 // Make a loaded URDF model available as robot type 'urdf:<name>'.
+// Build a URDF body's 3D model and make it a body type (the Body list of a robot). A body that can't be built keeps
+// the reason in rec.error, shown on its card under Robot bodies.
+async function buildBody(rec) {
+  try { if (!rec.meta?.radius) await instantiate(rec.name); }
+  catch (e) { rec.error = e?.message || String(e); console.warn('URDF not built', rec.name, e); return false; }
+  rec.error = null; registerUrdfType(rec); return true;
+}
 function registerUrdfType(rec) {
   registerRobotType('urdf:' + rec.name, { label: rec.label || rec.name + ' (URDF)', r: rec.meta?.radius ?? 0.3, vmax: rec.maxSpeed ?? 0.8, urdf: rec.name,
     sensors: rec.sensors, tf: rec.tf, scanFrame: rec.scanFrame, lift: rec.meta?.lift ?? 0, h: rec.meta?.height });
@@ -503,10 +510,17 @@ function robotBodies() {
       h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, `type "${key}" · footprint r ${m.radius ?? '?'} m · height ${m.height ?? '?'} m · ${(m.wheels || []).length} drive wheels · root link ${rec.rootLink}`),
       h('div', { style: 'font:11.5px/1.6 var(--font-data);color:var(--muted)' }, rec.sensors?.length
         ? (bodySensorsSaved(rec.name) ? 'sensors (saved in the Robots window): ' : 'sensors: ') + rec.sensors.map(s => `${s.id} (${s.model || SENSOR_TYPES[s.type]})`).join(', ') : 'no sensors found in the URDF: robots of this body get a default 2D lidar'),
+      rec.error ? h('p', { class: 'note', style: 'border-color:var(--bad)' }, `Not available as a body: its 3D model could not be built (${rec.error}). Check that the files its URDF names (meshes) are where package:// paths point, then reload the page.`) : null,
+      rec.replaces ? h('p', { class: 'note' }, `Imported in this browser, so it replaces the bundled "${rec.replaces}". Forget it to use the bundled one.`) : null,
       rec.missing?.length ? h('p', { class: 'note', style: 'border-color:var(--warn)' }, 'Missing files: ' + rec.missing.join(', ')) : null,
       ...(rec.warnings || []).map(w => h('p', { class: 'note', style: 'border-color:var(--warn)' }, w)),
-      h('div', { class: 'btns' }, h('button', { class: 'btn sm accent', onclick: () => setTool({ kind: 'addRobot', type: key }, `Click the floor to place a ${rec.label || rec.name}`) }, 'Add to scenario'),
-        rec.source === 'import' ? h('button', { class: 'btn sm danger', onclick: async () => { await forgetImported(rec.name); delete ROBOT_TYPES[key]; paneRobots(); } }, 'Forget') : null)));
+      h('div', { class: 'btns' }, rec.error ? null : h('button', { class: 'btn sm accent', onclick: () => setTool({ kind: 'addRobot', type: key }, `Click the floor to place a ${rec.label || rec.name}`) }, 'Add to scenario'),
+        rec.source === 'import' ? h('button', { class: 'btn sm danger', onclick: async () => {
+          await forgetImported(rec.name); delete ROBOT_TYPES[key];
+          const b = bundledModels.get(rec.name);   // the bundled body of that name comes back
+          if (b) { MODELS.set(b.name, b); await buildBody(b); }
+          paneRobots();
+        } }, 'Forget') : null)));
   }
   out.push(h('div', { class: 'btns' },
     h('button', { class: 'btn', onclick: () => pickFiles(true, onUrdfFiles) }, 'Import URDF folder…'),
@@ -548,7 +562,7 @@ function sensorEditor(r) {
         const keep = { id: s.id, enabled: s.enabled, frame: s.frame, xyz: s.xyz, rpy: s.rpy, rate: s.rate, topicOverride: s.topicOverride,
           optical: s.type === 'camera' || s.type === 'rgbd' ? s.optical : undefined, model: 'Edited in the Robots window' };
         const n = normalizeSensor({ ...keep, type: type.value }); delete n.topic;
-        if ((s.type === 'camera' || s.type === 'rgbd') && (n.type === 'camera' || n.type === 'rgbd')) Object.assign(n, { hfov: s.hfov, width: s.width, height: s.height, near: s.near, far: s.far });
+        if ((s.type === 'camera' || s.type === 'rgbd') && (n.type === 'camera' || n.type === 'rgbd')) Object.assign(n, { hfov: s.hfov, width: s.width, height: s.height, near: s.near, far: s.far, jpegQuality: s.jpegQuality });
         r.sensors[i] = n; changed(true);
       };
       const rows = [
@@ -560,7 +574,8 @@ function sensorEditor(r) {
       if (s.type === 'lidar2d' || s.type === 'lidar3d') rows.push(fld('Range min, max (m)', n('rangeMin', { step: 0.05, min: 0 }), n('rangeMax', { step: 1, min: 0.1 })),
         fld(s.type === 'lidar3d' ? 'Rays per channel' : 'Rays', n('samples', { step: 10, min: 1 })));
       if (s.type === 'lidar3d') rows.push(fld('Channels, vertical (°)', n('channels', { step: 1, min: 1 }), n('vfov', { idx: 0, step: 1 }), n('vfov', { idx: 1, step: 1 })));
-      if (s.type === 'camera' || s.type === 'rgbd') rows.push(fld('Image (px)', n('width', { step: 16, min: 16 }), n('height', { step: 16, min: 16 })));
+      if (s.type === 'camera' || s.type === 'rgbd') rows.push(fld('Image (px)', n('width', { step: 16, min: 16 }), n('height', { step: 16, min: 16 })),
+        fld('JPEG quality (1–100, for image_raw/compressed)', n('jpegQuality', { step: 5, min: 1, max: 100 })));
       if (s.type === 'rgbd') rows.push(fld('Depth min, max (m)', n('depthMin', { step: 0.05, min: 0 }), n('depthMax', { step: 0.5, min: 0.1 })));
       rows.push(fld('Frame', h('input', { class: 'f', value: s.frame || '', placeholder: `${s.id}_link`, onchange: e => { s.frame = e.target.value.trim() || undefined; changed(false); } })));
       body.append(h('div', { class: 'card', style: 'padding:8px 10px;display:grid;gap:6px' },
@@ -1399,6 +1414,7 @@ async function onUrdfFiles(files) {
   toast(`Reading ${files.length} file${files.length > 1 ? 's' : ''}…`, 2500);
   try {
     const rec = await importFiles(files);
+    if (bundledModels.has(rec.name)) rec.replaces = bundledModels.get(rec.name).label || rec.name;
     registerUrdfType(rec);
     const m = rec.meta;
     toast(`Imported ${rec.name}: footprint radius ${m.radius} m, ${m.wheels.length} drive wheels. Robots → Add to scenario places it.`, 8000);
@@ -1431,12 +1447,14 @@ function paneDocs() {
 // ---------- libraries: robots, worlds and scenarios that ship next to the page ----------
 // Load what ships next to the page: URDF robots (robots/index.json) and robots imported in this browser, extra
 // scenarios (scenarios/index.json) and worlds (worlds/index.json). Missing or broken entries are skipped.
+// Robot bodies: the bundled ones (robots/index.json), then the ones imported in this browser. An imported robot with
+// a bundled one's name replaces it (its card says so; Forget brings the bundled one back). Loaded one after the other,
+// so which one wins does not depend on which finished loading first.
+const bundledModels = new Map();
 async function loadLibraries() {
-  const [bundled, imported] = await Promise.all([loadManifest('robots/index.json'), loadImported()]);
-  for (const rec of [...bundled, ...imported]) {
-    if (!rec.meta?.radius) { try { await instantiate(rec.name); } catch (e) { console.warn('URDF not built', rec.name, e); continue; } }
-    registerUrdfType(rec);
-  }
+  for (const rec of await loadManifest('robots/index.json')) bundledModels.set(rec.name, rec);
+  for (const rec of await loadImported()) if (bundledModels.has(rec.name)) rec.replaces = bundledModels.get(rec.name).label || rec.name;
+  for (const rec of [...MODELS.values()]) await buildBody(rec);
   await loadImportedWorlds();
   const json = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
   try {
@@ -1690,14 +1708,15 @@ function wire() {
 }
 
 let uiT = 0, last = performance.now(), fps = 60;
-// Wall-clock time since the last frame, capped at 0.1 s so a stalled tab does not make the simulation jump.
-function frameDt() { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; return dt; }
+// Wall-clock time since the last frame, capped at 0.25 s so a stalled tab does not make the simulation jump. (A slow
+// GPU drawing 5 frames a second still keeps the simulation in real time.)
+function frameDt() { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; return dt; }
 // Fixed time step: real time (times the speed setting) accumulates in acc and is spent in steps of DT, at most 40
 // per frame. Then scripted pauses and notes, the end of a trial (its metrics go to Results), speech, and ROS.
 function advance(dt) {
   if (running && !sim.ended) {
     acc += dt * speed; let n = 0;
-    while (acc >= DT && n < 40) { sim.step(DT); acc -= DT; n++; }
+    while (acc >= DT && n < 40) { sim.step(DT); acc -= DT; n++; stepSensors(); }
     if (n >= 40) acc = 0;
     if (sim.wantPause) { sim.wantPause = false; setRunning(false); }
     while (sim.notes.length) { const nt = sim.notes.shift(); toast(nt.text); ros.send({ op: 'note', t: nt.t, text: nt.text }); }
@@ -1709,37 +1728,75 @@ function advance(dt) {
     }
   }
   if (speech.flush(sim)) talkDirty = true;  // also while paused: lines typed or sent from ROS
-  // Lidars run when something uses them (ROS, or the sensor-ray overlay). Normally they are rendered on the GPU in
-  // loop(), after the people are posed; in a hidden tab nothing is drawn, so they use the CPU ray caster here.
-  ros.tick(sim, document.hidden && (ros.connected || R.show.sensors) ? sensorHub.tick(sim) : []);
+  ros.tick(sim);   // doors, goals, people (and a first state message) also while paused
 }
-// Browsers stop requestAnimationFrame in hidden or minimised windows and throttle page timers
-// to once a second or less. Worker timers are not throttled, so while the page is hidden a
-// worker drives the simulation and the ROS stream (rendering is skipped).
+const glLost = () => R.renderer.getContext().isContextLost();
+// People's animations follow simulation time: animAt is the time the scene was last posed at. The scene is posed for
+// each simulation step that has a sensor due (alpha 1) and for each frame drawn (between the last two steps).
+let animAt = 0, shadowAt = -1;
+function poseScene(alpha) {
+  const at = sim.t - (1 - alpha) * DT, d = at - animAt;
+  animAt = at;
+  R.update(sim, alpha, d > 0 && d < 1 ? d : 0);   // backwards (a new trial) or a jump: no animation step
+}
+// One simulation step's sensors, timed by simulation steps rather than by frames drawn, so a sensor gives its rate
+// however few frames the page draws (and while it draws none: a hidden window). The scene is posed at this step,
+// then lidars run (for ROS and the ray overlay) and the cameras ROS has subscribers for render and start their
+// read-back; lidar sweeps and images are taken when the GPU has written them (collectReads). Then the state message
+// for this step. Lidars use the CPU ray caster only when the page has lost its WebGL context.
+function stepSensors() {
+  const lidars = ros.connected || R.show.sensors, cams = ros.connected && !ros.congested;
+  if (glLost()) { ros.tick(sim, lidars ? sensorHub.tick(sim) : []); return; }
+  if ((lidars || cams) && sensorHub.anyDue(sim)) {
+    poseScene(1);
+    // Camera images use the view's shadow map. With no view drawn (a hidden window) it is redrawn twice a second of
+    // sim time: every image would cost a shadow render each.
+    if (document.hidden && cams && !(sim.t >= shadowAt && sim.t < shadowAt + 0.5)) { R.renderer.shadowMap.needsUpdate = true; shadowAt = sim.t; }
+    if (lidars) ros.queueLidars(sensorHub.tick(sim, (s0, r, s, done) => R.lidarScan(s0, r, s, done)));
+    if (cams) for (const [r, s] of sensorHub.dueCameras(sim)) {
+      const want = ros.wants(r, s);
+      if (!want.raw && !want.jpeg && !want.depth) continue;
+      const t = sim.t, sm = sim;
+      try { R.captureCameraAsync(r, s, want, img => { if (sm === sim && ros.connected) ros.sendImage(r, s, img, t); }); }
+      catch (e) { console.warn('Camera image failed:', s.id, e); }
+    }
+  }
+  ros.tick(sim);
+}
+// Browsers stop requestAnimationFrame in hidden or minimised windows and throttle page timers to once a second or
+// less. Worker timers are not throttled, so while the page is hidden a worker drives the simulation, the sensors
+// (WebGL still renders into textures; only the view itself is not drawn) and the ROS stream. A tick that waited
+// more than 50 ms behind slower ones is skipped, so they never pile up.
 let bgTicker = null;
 function onVisibility() {
   if (document.hidden && !bgTicker) {
     try {
-      bgTicker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 60)'], { type: 'text/javascript' })));
-      bgTicker.onmessage = () => { if (document.hidden) advance(frameDt()); };
+      bgTicker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(Date.now()), 1000 / 60)'], { type: 'text/javascript' })));
+      bgTicker.onmessage = e => { if (document.hidden && Date.now() - e.data < 50) hiddenFrame(); };
     } catch { bgTicker = null; }
   } else if (!document.hidden && bgTicker) { bgTicker.terminate(); bgTicker = null; }
 }
 document.addEventListener('visibilitychange', onVisibility);
+function hiddenFrame() {
+  collectReads();
+  advance(frameDt());
+}
+// Sensor results the GPU has finished since the last frame: camera images go out (their callbacks), lidar sweeps join
+// the next state message.
+function collectReads() {
+  if (glLost()) return;
+  R.pollReads();
+  ros.queueLidars(sensorHub.take());
+}
 // One animation frame. alpha = how far we are between the last step and the next, for smooth drawing.
 // The inspector, clock and windows are refreshed only four times a second.
 function loop() {
   requestAnimationFrame(loop);
   const dt = frameDt();
   if (dt > 0) fps += (1 / dt - fps) * 0.05;   // frame rate, smoothed (View -> Render quality)
+  collectReads();
   advance(dt);
-  const alpha = running ? Math.min(1, acc / DT) : 1;
-  R.update(sim, alpha, running ? dt * speed : 0);
-  if (ros.connected || R.show.sensors) ros.queueLidars(sensorHub.tick(sim, (s0, r, s) => R.lidarScan(s0, r, s)));
-  // Camera images are rendered between posing the scene and drawing it, only for ROS.
-  if (ros.connected && !ros.congested) for (const [r, s] of sensorHub.dueCameras(sim)) {
-    try { ros.sendImage(r, s, R.captureCamera(sim, r, s), sim.t); } catch (e) { console.warn('Camera image failed:', s.id, e); }
-  }
+  poseScene(running ? Math.min(1, acc / DT) : 1);
   if (isOpen('camera')) drawCameraView(dt);
   R.render();
   drawLabels();

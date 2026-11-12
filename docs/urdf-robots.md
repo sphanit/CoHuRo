@@ -61,6 +61,10 @@ For robots that should always be available, including to colleagues using your c
 | `max_speed` | Default max speed for new robots of this body (m/s) |
 | `radius` | Optional footprint override. If set, the model isn't loaded until a scenario uses it, which makes start-up faster. |
 
+3. With the ROS 2 bridge, build the package again (`colcon build --symlink-install` in `ros2_ws`), then reload the page. The bridge serves the page from the installed package, and a build links only the files that exist at that moment, so new files are not served until the next build. (`serve.py` serves `web/` directly and needs no build.)
+
+The robot then appears under **Robots → Robot bodies** as *Bundled*, and in the **Body** list of every robot. If its 3D model can't be built, its card says why and it is not offered as a body. A robot imported in this browser with the same name replaces the bundled one, and its card says so: **Forget** it to use the bundled one.
+
 The bundled examples are `turtlebot3_burger` (STL meshes, Apache-2.0, from ROBOTIS) and `cohuro_diffbot`, a robot made only of URDF primitives that is a good template to copy.
 
 > [!TIP]

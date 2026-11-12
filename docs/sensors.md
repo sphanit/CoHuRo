@@ -18,14 +18,14 @@ Every robot carries sensors: 2D lidars, 3D lidars, RGB cameras and RGB-D cameras
 |---|---|---|---|
 | `lidar2d` | A planar sweep of distances | `scan` when the robot has one 2D lidar. With several: `scan_front`, `scan_back`, `<id>/scan` for any others, and `scan` is all of them [merged](ros2.md#robots-with-several-2d-lidars) | `sensor_msgs/LaserScan` |
 | `lidar3d` | Distances on several rows (channels), as points | `<id>/points` | `sensor_msgs/PointCloud2` (x, y, z float32 in the sensor frame) |
-| `camera` | A colour image | `<id>/image_raw`, `<id>/camera_info` | `sensor_msgs/Image` (`rgb8`), `CameraInfo` |
-| `rgbd` | A colour image and a depth image | `<id>/color/image_raw`, `<id>/color/camera_info`, `<id>/depth/image_raw`, `<id>/depth/camera_info` | `Image` (`rgb8`, and `32FC1` depth in metres), `CameraInfo` |
+| `camera` | A colour image | `<id>/image_raw`, `<id>/image_raw/compressed`, `<id>/camera_info` | `sensor_msgs/Image` (`rgb8`), `CompressedImage` (JPEG), `CameraInfo` |
+| `rgbd` | A colour image and a depth image | `<id>/color/image_raw`, `<id>/color/image_raw/compressed`, `<id>/color/camera_info`, `<id>/depth/image_raw`, `<id>/depth/camera_info` | `Image` (`rgb8`, and `32FC1` depth in metres), `CompressedImage` (JPEG), `CameraInfo` |
 
 ## Where a robot's sensors come from
 
 1. **The scenario**: the robot's `sensors` list, if it has one (see [the fields](#sensors-in-a-scenario-file)).
 2. **Its body**: for a URDF robot, the sensors found in its URDF when it was imported (below).
-3. **Otherwise** one 2D lidar: `lidar`, 360°, 720 rays (0.5°), 12 m, 10 Hz, 0.3 m above the floor, frame `base_scan`, topic `scan`. All built-in bodies have this one.
+3. **Otherwise** one 2D lidar: `lidar`, 360°, 720 rays (0.5°), 12 m, 20 Hz, 0.3 m above the floor, frame `base_scan`, topic `scan`. All built-in bodies have this one.
 
 ## Sensors found in a URDF
 
@@ -43,17 +43,17 @@ When a URDF robot is imported (in the page, from the library or from `/robot_des
 | Velodyne VLP-16 | 3D lidar | 360° × ±15° | 16 rows × 1800 (0.2°) | 0.9–100 m |
 | Ouster OS1-32 | 3D lidar | 360° × ±22.5° | 32 rows × 1024 | 0.3–120 m |
 | Hesai XT32 | 3D lidar | 360° × −16…15° | 32 rows × 1000 | 0.05–120 m |
-| SICK TiM5xx (TiM571) | 2D lidar | 270° | 811 rays (0.33°), 15 Hz | 0.05–10 m (25 m) |
-| Hokuyo UTM-30LX | 2D lidar | 270° | 1081 rays (0.25°), 40 Hz | 0.1–30 m |
+| SICK TiM5xx (TiM571) | 2D lidar | 270° | 811 rays (0.33°) | 0.05–10 m (25 m) |
+| Hokuyo UTM-30LX | 2D lidar | 270° | 1081 rays (0.25°) | 0.1–30 m |
 | Hokuyo URG-04LX | 2D lidar | 240° | 683 rays (0.35°) | 0.02–5.6 m |
-| LDS-01 (TurtleBot3) | 2D lidar | 360° | 360 rays (1°), 5 Hz | 0.12–3.5 m |
+| LDS-01 (TurtleBot3) | 2D lidar | 360° | 360 rays (1°) | 0.12–3.5 m |
 | RPLIDAR | 2D lidar | 360° | 720 rays (0.5°) | 0.15–12 m |
 | Orbbec Gemini 335L | RGB-D | 90° × 64° | 640 × 400 | 0.17–10 m |
 | Intel RealSense D435 | RGB-D | 87° × 56° | 848 × 480 | 0.2–10 m |
 | Kinect-class (Kinect, Xtion, Astra) | RGB-D | 60° × 47° | 640 × 480 | 0.6–8 m |
 | Stereolabs ZED | RGB-D | 110° × 70° | 672 × 376 | 0.3–20 m |
 
-Anything else gets the generic parameters of its type: 2D lidar 360°, 720 rays, 12 m; 3D lidar 16 rows × 1024, ±15°, 30 m; camera 60°, 640 × 480; RGB-D 87°, 640 × 480, depth 0.2–10 m. Rates are 10 Hz unless the table says otherwise.
+Anything else gets the generic parameters of its type: 2D lidar 360°, 720 rays, 12 m; 3D lidar 16 rows × 1024, ±15°, 30 m; camera 60°, 640 × 480; RGB-D 87°, 640 × 480, depth 0.2–10 m. Every sensor measures at 20 Hz; change `rate` in the Sensors card.
 
 - **Mounts** come from the URDF's joints (all at zero), relative to its root link, so sensors sit exactly where the model has them, tilted and upside down included. The bundled TurtleBot3, for example, gets its LDS-01 at `base_scan`, 0.18 m up.
 
@@ -105,7 +105,7 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 
 **Resolutions are the real sensors'**: a VLP-16 gives 28,800 points per sweep, a Mid-360 20,000 (shifted a little every sweep, like its non-repetitive pattern), a TiM571 811 rays.
 
-**Where nothing is rendered** (the headless runner, or while the page's tab is hidden), lidars cast rays against a simpler model instead:
+**Where nothing is rendered** (the headless runner, or a page that has lost its WebGL context), lidars cast rays against a simpler model instead:
 
 - walls, as high as the ceiling indoors (outdoors the edge of the walkable area counts as 1 m);
 - furniture, each type with its height;
@@ -116,18 +116,21 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 
 **Cameras** render the same 3D scene from the sensor, with the screen's lighting, tone mapping and colours but without its ambient occlusion and bloom. The robot's own body and the overlays are hidden. Depth is the distance along the camera's viewing axis in metres, NaN outside the depth range.
 
-**Rates** are in simulation time, so a sensor at 10 Hz gives 10 measurements per simulated second at any speed setting. Each sensor starts at its own point of its period, so they don't all measure in the same frame (real sensors aren't synchronised either).
+**Rates** are in simulation time, so a sensor at 20 Hz gives 20 measurements per simulated second at any speed setting. Sensors are timed by simulation steps (30 a second), not by the frames the page draws, so they keep their rate however few frames the view gets, also while the window is minimised. 30 Hz is the most a sensor can give, and at 20 Hz the measurements are one or two steps apart. Each sensor starts at its own point of its period, so they don't all measure in the same step (real sensors aren't synchronised either).
 
-**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while it is connected, and for the Camera images window only while it is open. Times measured on a laptop RTX 2000 in the Sensors scenario (and, for the large building, the INRIA world):
+**When the GPU can't keep up**, the sensors keep their rates and the rest gives way: first the view draws fewer frames, and on a GPU too slow even for the sensors the simulation runs slower than real time (ROS time follows it, so the data stays consistent). Lower `rate`, `samples` or the image size in the Sensors card if that happens.
+
+**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while something subscribes to one of their images, and for the Camera images window only while it is open. Images and lidar sweeps are read back from the GPU without waiting for it: they reach ROS a frame later, stamped with the time they were measured. Times measured on a laptop RTX 2000, at 1920 × 1080, in the INRIA building with 54 people:
 
 | Measurement | Time |
 |---|---|
-| One 2D lidar sweep | about 2.5 ms (3.6 ms in the INRIA building) |
-| One 16-channel 3D lidar sweep | about 8 ms |
-| One RGB-D image for ROS (colour and depth, read back from the GPU) | about 8 ms |
-| One RGB-D image in the Camera images window (stays on the GPU) | about 5 ms |
+| One TiM sweep (270°, 811 rays) | about 2.8 ms |
+| One Mid-360 sweep (20,000 points) | about 9 ms |
+| One RGB-D image (colour, JPEG and depth) | about 9 ms, plus 4 ms for the JPEG |
+| Posing the scene for a step that measures something | about 3 ms |
+| One view frame | about 12 ms |
 
-With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every topic is published at its full rate in real time, and with Sensor rays on the page still runs at about 60 fps. The INRIA building is heavier: on a GTX 1070 at Low quality the page runs at about 15 fps, with every sensor still at its full rate. On a slower GPU, if it gets slow, lower `rate` or `samples` in the Sensors card. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera, all at 20 Hz) in the INRIA building and every topic subscribed (raw, compressed and depth images), every sensor is published at 20 Hz in real time, with the window open or minimised, and the view draws about 11 frames a second. The integrated Intel GPU of the same laptop can't keep up with that: the simulation ran at 75% of real time with the window open and 90% minimised. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
 
 ## Sensors on ROS 2
 
@@ -135,6 +138,10 @@ With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every 
 - **Frames**: a sensor publishes in its `frame` (for URDF robots, the link it was found on); cameras publish in their optical frame (z forward, x right, y down), the URDF's own (such as `camera_color_optical_frame`) or `<frame>_optical_frame`. For robots other than the first, every frame is prefixed with `<id>/`, like `odom` and `base_link`.
 - **Static TF**: the bridge publishes, on `/tf_static`, the fixed joints of a URDF robot (as `robot_state_publisher` would), each sensor frame the URDF doesn't have, from the sensor's mount, and each camera's optical frame. `robot_state_publisher` with the same URDF publishes the same transforms, so running it as well does no harm.
 - **`camera_info`** describes a pinhole camera without distortion: `fx = fy = (width / 2) / tan(hfov / 2)`, centred.
+- **Only what is subscribed to is made.** The page renders a camera only while something subscribes to one of its images, and reads back, converts and sends only those images: the raw colour image, the JPEG, and depth each on their own. An image costs the page about 8 ms and the link about 1 MB (raw) or 20 to 60 kB (JPEG), so a camera nobody watches costs nothing. Subscribing to `camera_info` alone starts nothing; it is published with the images.
+- **Compressed images** (`image_raw/compressed`) are JPEG, encoded in the page (about 4 ms for 640 × 400), at the sensor's `jpegQuality` (80 by default, set in the Sensors card). `format` is `rgb8; jpeg compressed bgr8`, as `image_transport`'s compressed plugin writes it, so `image_transport` republishers, `rqt_image_view` and RViz (with transport hint `compressed`) read them. Depth has no compressed form. Over a network, subscribe to the compressed image: it is about 1/30 of the raw one.
+- **Rates:** images come at the camera's `rate`, 20 Hz by default (see Rates under [How sensors are simulated](#how-sensors-are-simulated)).
+- **Measuring rates:** `ros2 topic hz` cannot keep up with raw images. It subscribes *best effort*, so an image that loses one of its many UDP fragments is lost whole, and it is a Python node. On a raw 640 × 400 image published at 19.9 Hz, a best-effort subscriber received 15.5 Hz and `ros2 topic hz` reported 4.8 Hz; on the same camera's compressed topic it reported 19.9 Hz. Measure raw images with `ros2 topic hz <topic>/compressed` (the same rate), or with a *reliable* subscriber. RViz's Image display has a Reliability setting: *Reliable* gets every image.
 
 > [!IMPORTANT]
 > The default 2D lidar publishes `scan` in its own frame, `base_scan`, 0.3 m above `base_link`, not in `base_link` itself. The bridge publishes the transform between them, so Nav2 and RViz pick it up without changes.
@@ -158,7 +165,7 @@ With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every 
 | `xyz`, `rpy` | all | 0 | Mount in the robot's base frame: forward, left, up (m); roll, pitch, yaw (°). A positive pitch tilts it down. |
 | `frame` | all | `<id>_link` | ROS frame of its data |
 | `optical` | cameras | `<frame>_optical_frame` | ROS frame of its images |
-| `rate` | all | 10 | Measurements per second of simulation time |
+| `rate` | all | 20 | Measurements per second of simulation time (at most 30, one per simulation step) |
 | `hfov` | all | 360 / 60 / 87 | Horizontal field of view (°) |
 | `samples` | lidars | 720 (3D: 1024) | Rays per sweep (per row in 3D) |
 | `rangeMin`, `rangeMax` | lidars | 0.05–12 (3D: 0.1–30) | Valid range (m) |
@@ -166,6 +173,7 @@ With Shelfy (two TiMs, a Mid-360 and an RGB-D camera) and a second robot, every 
 | `channels`, `vfov` | `lidar3d` | 16, [−15, 15] | Rows, and their elevation range (°) |
 | `pattern` | lidars | `grid` | `nonrepetitive`: the rays shift by a random fraction of a step every sweep and cover the field of view over time (Livox) |
 | `width`, `height` | cameras | 640, 480 | Image size (px); the vertical field of view follows from the aspect ratio |
+| `jpegQuality` | cameras | 80 | JPEG quality (1 to 100) of `image_raw/compressed` |
 | `near`, `far` | cameras | 0.05, 60 | Clip distances (m) |
 | `depthMin`, `depthMax` | `rgbd` | 0.2, 10 | Valid depth (m) |
 | `topicOverride` | all | | Use this topic instead of the default |

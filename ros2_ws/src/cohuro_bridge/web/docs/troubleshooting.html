@@ -413,6 +413,22 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td>Nav2's own start-up, before the simulator is involved. Seen about once in 15 launches on Humble. Stop the launch and start it again.</td>
 </tr>
 <tr>
+<td><code>ros2 topic hz</code> shows 3 to 12 Hz on a camera's <code>image_raw</code></td>
+<td><code>ros2 topic hz</code> loses raw images (it subscribes best effort) and can't keep up with them. Measure <code>image_raw/compressed</code> instead, which comes at the same rate, or use a reliable subscriber. See <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>.</td>
+</tr>
+<tr>
+<td>Sensors come at less than their rate, and <code>/clock</code> runs slower than real time</td>
+<td>The GPU can't keep up with all the sensors: sensors keep their rate in simulation time and the simulation slows down instead. Check that the browser uses the fast GPU (on a laptop with two, the discrete one), or lower <code>rate</code>, <code>samples</code> or image sizes in the Sensors card.</td>
+</tr>
+<tr>
+<td>RViz or the image topics stop while the browser window is minimised, and RViz stays stuck after it is restored</td>
+<td>Update and rebuild the package, then reload the page: sensors now keep rendering on the GPU while the page is hidden.</td>
+</tr>
+<tr>
+<td><code>colcon build</code> fails with <code>[Errno 17] File exists: '.../build/cohuro_bridge/...' -&gt; '.../install/cohuro_bridge/...'</code></td>
+<td>The package was once built without <code>--symlink-install</code>, which copies the files, and a symlink build can't replace those copies. Remove the package's build and install folders, then build again: <code>rm -rf build/cohuro_bridge install/cohuro_bridge &amp;&amp; colcon build --symlink-install</code>. Until then the bridge serves the old copies of the page.</td>
+</tr>
+<tr>
 <td><code>rviz2: symbol lookup error ... /snap/core20/...libpthread</code></td>
 <td>The terminal inside VS Code installed as a snap passes on its environment. Launch from a normal terminal.</td>
 </tr>

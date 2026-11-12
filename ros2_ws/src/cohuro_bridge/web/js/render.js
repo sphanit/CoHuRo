@@ -152,7 +152,7 @@ void main() {
 }
 
 // Depth at a fractional pixel position (pixel centres at integer + 0.5 -> here at integers) in one image of a float
-// depth atlas (RGBA, depth in red, 0 = nothing; the image is w x h pixels starting at column x0 of rows `stride`
+// depth atlas (one float per pixel, 0 = nothing; the image is w x h pixels starting at column x0 of rows `stride`
 // pixels long). On a flat surface 1/depth changes linearly across the image, so the depth of the nearest pixel is
 // carried to the exact position with the gradient of 1/depth of that pixel's own surface: per axis, the step towards
 // the position when the nearest pixel and that neighbour lie on one plane (three pixels in a line), else the step from
@@ -163,7 +163,7 @@ void main() {
 let _buf, _stride, _x0, _w, _h, _tol;
 function _inv(i, j) {
   if (i < 0 || j < 0 || i >= _w || j >= _h) return 0;
-  const v = _buf[(j * _stride + _x0 + i) * 4];
+  const v = _buf[j * _stride + _x0 + i];
   return v > 0 ? 1 / v : 0;
 }
 const _line = (p, q, r) => p > 0 && q > 0 && r > 0 && Math.abs(p - 2 * q + r) <= _tol;
@@ -192,6 +192,46 @@ function rangeMaterial() {
   m.side = THREE.DoubleSide;
   return m;
 }
+
+// Read-back of sensor images. Reading a render target makes the page wait until the GPU has finished everything queued
+// before it, and float images are read as RGBA (16 bytes a pixel) though only red is used: on an integrated GPU a
+// 640 x 400 colour and depth image took 41 ms. So a small pass first packs what is needed into an RGBA8 target:
+//   float  red only, as the 4 bytes of the float (exact; little-endian, so the bytes are a Float32Array), optionally
+//          flipped to image row order (top first) and with values outside [lo, hi] as NaN (depth range)
+//   rgb    colour as rgb8 bytes in image row order: 3 bytes a pixel, 4 to a texel (images whose width * 3 is a
+//          multiple of 4; others use rgba)
+//   rgba   colour flipped to image row order, alpha 255 (for the JPEG encoder)
+// Cameras then read asynchronously (_readAsync: a pixel buffer and a fence), so nothing waits for the GPU at all.
+// three.js compiles ShaderMaterial as GLSL ES 3.00 on WebGL2, hence texelFetch and floatBitsToUint.
+const PACK_VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const PACK_FRAG = {
+  float: `uniform sampler2D tSrc; uniform int flip, range; uniform float lo, hi;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (flip == 1) p.y = textureSize(tSrc, 0).y - 1 - p.y;
+  float v = texelFetch(tSrc, p, 0).r;
+  uint b = floatBitsToUint(v);
+  if (range == 1 && !(v >= lo && v <= hi)) b = 0x7fc00000u;
+  gl_FragColor = vec4(float(b & 255u), float((b >> 8u) & 255u), float((b >> 16u) & 255u), float(b >> 24u)) / 255.0;
+}`,
+  rgb: `uniform sampler2D tSrc;
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy);
+  int y = textureSize(tSrc, 0).y - 1 - o.y;
+  vec4 c;
+  for (int i = 0; i < 4; i++) {
+    int k = o.x * 4 + i, x = k / 3, ch = k - x * 3;
+    vec4 px = texelFetch(tSrc, ivec2(x, y), 0);
+    c[i] = ch == 0 ? px.r : (ch == 1 ? px.g : px.b);
+  }
+  gl_FragColor = c;
+}`,
+  rgba: `uniform sampler2D tSrc;
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy);
+  gl_FragColor = vec4(texelFetch(tSrc, ivec2(o.x, textureSize(tSrc, 0).y - 1 - o.y), 0).rgb, 1.0);
+}`,
+};
 
 function skinShader(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',
@@ -1807,30 +1847,90 @@ export class Renderer {
   // The colour image goes through the same tone mapping and sRGB output as the screen (OutputPass), without the
   // screen's ambient occlusion and bloom. Overlays and the robot's own body are hidden while it renders, and the sun's
   // shadow map from the last frame is reused.
-  captureCamera(sim, r, s) {
-    const T = this._renderCamera(r, s), { w, h } = T, R3 = this.renderer;
-    R3.readRenderTargetPixels(T.ldr, 0, 0, w, h, T.px);
-    const rgb = new Uint8Array(w * h * 3);
-    for (let y = 0; y < h; y++) {   // GL rows run bottom to top; image rows top to bottom
-      const src = (h - 1 - y) * w * 4, dst = y * w * 3;
-      for (let x = 0; x < w; x++) { rgb[dst + x * 3] = T.px[src + x * 4]; rgb[dst + x * 3 + 1] = T.px[src + x * 4 + 1]; rgb[dst + x * 3 + 2] = T.px[src + x * 4 + 2]; }
+  // Camera s of robot r for ROS, read back without waiting for the GPU. want: the forms wanted, so nothing is read
+  // back or converted for a stream nobody takes. raw: rgb (rgb8, image row order), jpeg: rgba (opaque, image row
+  // order, for a canvas to encode), depth: depth (32FC1 metres, NaN outside the depth range; RGB-D only).
+  // done({ w, h, rgb, rgba, depth }) is called from pollReads() once all of them are back.
+  captureCameraAsync(r, s, want, done) {
+    const depth = s.type === 'rgbd' && !!want.depth, T = this._renderCamera(r, s, { depth }), { w, h } = T;
+    const img = { w, h, rgb: null, rgba: null, depth: null }, tight = (w * 3) % 4 === 0;
+    let left = 0;
+    const read = (rt, set) => { left++; this._readAsync(rt, b => { set(b); if (--left === 0) done(img); }); };
+    if (want.raw && tight) read(this._pack('rgb', T.ldr.texture, w, h), b => { img.rgb = b; });
+    if (want.jpeg || (want.raw && !tight)) read(this._pack('rgba', T.ldr.texture, w, h), b => {
+      if (want.jpeg) img.rgba = new Uint8ClampedArray(b.buffer);
+      if (want.raw && !tight) { const rgb = img.rgb = new Uint8Array(w * h * 3); for (let k = 0, n = w * h; k < n; k++) { rgb[k * 3] = b[k * 4]; rgb[k * 3 + 1] = b[k * 4 + 1]; rgb[k * 3 + 2] = b[k * 4 + 2]; } }
+    });
+    if (depth) read(this._pack('float', T.depth.texture, w, h, { flip: 1, range: 1, lo: s.depthMin, hi: s.depthMax }), b => { img.depth = new Float32Array(b.buffer); });
+    if (!left) done(img);
+  }
+  // The same, waiting for the result (scripts and tests).
+  captureCamera(sim, r, s, want = { raw: true, depth: true }) {
+    let out = null;
+    this.captureCameraAsync(r, s, want, img => { out = img; });
+    this.pollReads(true);
+    return out;
+  }
+
+  // Pack texture src (w x h) for read-back (see PACK_FRAG) into a target of this mode and size, and return it.
+  _pack(mode, src, w, h, u = {}) {
+    const R3 = this.renderer, ow = mode === 'rgb' ? w * 3 / 4 : w, key = `${mode} ${w}x${h}`;
+    this._packRT ??= new Map();
+    let rt = this._packRT.get(key);
+    if (!rt) {
+      if (this._packRT.size >= 16) { const [k0, r0] = this._packRT.entries().next().value; r0.dispose(); this._packRT.delete(k0); }
+      rt = new THREE.WebGLRenderTarget(ow, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+      this._packRT.set(key, rt);
     }
-    let depth = null;
-    if (s.type === 'rgbd') {
-      R3.readRenderTargetPixels(T.depth, 0, 0, w, h, T.fpx);
-      depth = new Float32Array(w * h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const z = T.fpx[((h - 1 - y) * w + x) * 4];
-        depth[y * w + x] = z >= s.depthMin && z <= s.depthMax ? z : NaN;
-      }
+    this._packQuad ??= {};
+    const q = this._packQuad[mode] ??= new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: PACK_VERT, fragmentShader: PACK_FRAG[mode],
+      uniforms: { tSrc: { value: null }, flip: { value: 0 }, range: { value: 0 }, lo: { value: 0 }, hi: { value: 0 } }, depthTest: false, depthWrite: false }));
+    const U = q.material.uniforms;
+    U.tSrc.value = src; U.flip.value = u.flip ? 1 : 0; U.range.value = u.range ? 1 : 0; U.lo.value = u.lo ?? 0; U.hi.value = u.hi ?? 0;
+    const prev = R3.getRenderTarget();
+    R3.setRenderTarget(rt); q.render(R3); R3.setRenderTarget(prev);
+    return rt;
+  }
+  // Read render target rt (RGBA8) into a pixel buffer; done(Uint8Array) once the GPU has written it (pollReads).
+  // The read is queued after everything drawn so far, so rt can be drawn into again at once.
+  _readAsync(rt, done) {
+    const R3 = this.renderer, gl = R3.getContext(), w = rt.width, h = rt.height, bytes = w * h * 4;
+    if (!this._pbo) { this._pbo = new Map(); this._reads = []; }
+    const pool = this._pbo.get(bytes) || [], buf = pool.pop() || gl.createBuffer();
+    const prev = R3.getRenderTarget();
+    R3.setRenderTarget(rt);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    R3.setRenderTarget(prev);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this._reads.push({ buf, bytes, sync, done });
+  }
+  // Hand over the reads the GPU has finished, in the order they were made. wait: all of them, waiting if need be.
+  // A browser only signals fences between tasks, so a read made in this task is ready in a later one.
+  pollReads(wait = false) {
+    const reads = this._reads; if (!reads?.length) return;
+    const gl = this.renderer.getContext();
+    while (reads.length) {
+      const r = reads[0];
+      if (!wait && gl.clientWaitSync(r.sync, 0, 0) === gl.TIMEOUT_EXPIRED) break;
+      reads.shift();
+      gl.deleteSync(r.sync);
+      const out = new Uint8Array(r.bytes);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const pool = this._pbo.get(r.bytes) || []; if (pool.length < 8) pool.push(r.buf); else gl.deleteBuffer(r.buf); this._pbo.set(r.bytes, pool);
+      try { r.done(out); } catch (e) { console.warn('Sensor read-back failed:', e); }
     }
-    return { w, h, rgb, depth };
   }
 
   // Render camera s of robot r into the sensor targets, on the GPU: the tone-mapped colour image in T.ldr and, for
   // RGB-D, the depth image in T.depth. The targets remember whose image they hold and in which frame, so the
   // preview can reuse an image just rendered for ROS.
-  _renderCamera(r, s) {
+  _renderCamera(r, s, { depth = true } = {}) {
     const R3 = this.renderer, w = s.width, h = s.height, pose = sensorWorld(r, s);
     const cam = this._sensorCam ??= new THREE.PerspectiveCamera(); cam.layers.enable(DETAIL);
     cam.fov = cameraIntrinsics(s).vfov; cam.aspect = w / h; cam.near = s.near || 0.05; cam.far = Math.max(s.far || 60, s.depthMax || 0);
@@ -1841,13 +1941,13 @@ export class Renderer {
     if (!T || T.w !== w || T.h !== h) {
       if (T) for (const k of ['hdr', 'ldr', 'depth']) T[k].dispose();
       T = this._sensorRT = { w, h, hdr: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), ldr: new THREE.WebGLRenderTarget(w, h),
-        depth: new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px: new Uint8Array(w * h * 4), fpx: new Float32Array(w * h * 4) };
+        depth: new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
     }
     this._sensorOut ??= new OutputPass();
     const st = this._sensorBegin(r);
     R3.setRenderTarget(T.hdr); R3.clear(); R3.render(this.scene, cam);
     this._sensorOut.render(R3, T.ldr, T.hdr);
-    if (s.type === 'rgbd') {
+    if (s.type === 'rgbd' && depth) {
       const sc = this.scene, bg = sc.background, fog = sc.fog, cc = R3.getClearColor(new THREE.Color()), ca = R3.getClearAlpha();
       sc.background = null; sc.fog = null; sc.overrideMaterial = this._depthMat ??= depthMaterial(); R3.setClearColor(0x000000, 0);
       cam.layers.disable(DETAIL);
@@ -1855,7 +1955,7 @@ export class Renderer {
       sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
     }
     this._sensorEnd(st);
-    T.owner = r.id + '/' + s.id + '/' + s.type; T.frame = this._frameNo || 0;
+    T.owner = depth ? r.id + '/' + s.id + '/' + s.type : ''; T.frame = this._frameNo || 0;   // without depth: not for the preview to reuse
     return T;
   }
 
@@ -1940,7 +2040,9 @@ export class Renderer {
   // distance where it passes through the image (see sampleDepth: exact on flat surfaces, nothing blended across edges).
   // So lidars see the actual shapes: people's legs and arms in their current pose, furniture, trees, the floor, the
   // ceiling and imported world meshes.
-  lidarScan(sim, r, s) {
+  // done: read back without waiting for the GPU, and hand the result to done() from pollReads(); lidarScan then
+  // returns true. Without it the result is returned at once (scripts and tests).
+  lidarScan(sim, r, s, done = null) {
     const R3 = this.renderer, pose = sensorWorld(r, s), g = lidarGrid(s), plan = this._lidarPlan(s, g);
     const mat = this._rangeMat ??= rangeMaterial();
     const cam = this._lidarCam ??= new THREE.PerspectiveCamera();
@@ -1962,12 +2064,18 @@ export class Renderer {
         rt.viewport.set(q.x0, 0, q.w, q.h); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
         R3.setRenderTarget(rt); R3.render(sc, cam);
       }
-      R3.readRenderTargetPixels(rt, 0, 0, plan.W, plan.h, plan.buf);   // one read (a GPU sync) for the whole sweep
+      const packed = this._pack('float', rt.texture, plan.W, plan.h);   // one read for the whole sweep, 4 bytes a pixel
+      if (done) this._readAsync(packed, b => done(this._lidarRays(s, pose, g, plan, new Float32Array(b.buffer))));
+      else R3.readRenderTargetPixels(packed, 0, 0, plan.W, plan.h, plan.bytes);
     } finally {
       rt.scissorTest = false;
       sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
       this._sensorEnd(st);
     }
+    return done ? true : this._lidarRays(s, pose, g, plan, plan.buf);
+  }
+  // The rays of a lidar sweep from its depth atlas buf (one float a pixel), measured from pose with the grid g.
+  _lidarRays(s, pose, g, plan, buf) {
     // Rays: azimuth a and elevation e in the sensor frame. In a sector camera looking at azimuth c, the ray crosses the
     // image plane at x = -tan(a - c) (azimuth grows to the left, image x to the right), y = tan(e) / cos(a - c).
     // The depth there comes from sampleDepth (exact on flat surfaces, no points floating between a person and the
@@ -1981,7 +2089,7 @@ export class Renderer {
         const a = a0 + i * inc, qi = Math.min(plan.sectors.length - 1, Math.max(0, Math.floor((a - plan.a0) / plan.width)));
         const q = plan.sectors[qi], l = a - q.center, x = -Math.tan(l), y = te / Math.cos(l);
         const fx = (x - q.left) / (q.right - q.left) * q.w - 0.5, fy = (y - q.bottom) / (q.top - q.bottom) * q.h - 0.5;
-        const z = sampleDepth(plan.buf, plan.W, q.x0, q.w, q.h, fx, fy), d = z * Math.sqrt(1 + x * x + y * y);
+        const z = sampleDepth(buf, plan.W, q.x0, q.w, q.h, fx, fy), d = z * Math.sqrt(1 + x * x + y * y);
         const ok = d > s.rangeMin && d <= s.rangeMax;
         const v = ok ? d + (noise ? noise * (Math.random() + Math.random() + Math.random() - 1.5) : 0) : 0;
         if (two) ranges[i] = ok ? Math.max(s.rangeMin, v) : Infinity;
@@ -2015,7 +2123,7 @@ export class Renderer {
     p = { a0: g.full ? -Math.PI : -s.hfov * D / 2, width, sectors: [], W: k * w, h };
     for (let q = 0; q < k; q++) p.sectors.push({ center: p.a0 + (q + 0.5) * width, left: -tH - mx, right: tH + mx, top: top + my, bottom: bottom - my, w, h, x0: q * w });
     p.rt = new THREE.WebGLRenderTarget(p.W, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    p.buf = new Float32Array(p.W * h * 4);
+    p.bytes = new Uint8Array(p.W * h * 4); p.buf = new Float32Array(p.bytes.buffer);   // packed: one float a pixel
     if (this._lidarPlans.size >= 16) {   // sensors edited many times: drop the oldest plan
       const [old, op] = this._lidarPlans.entries().next().value; op.rt.dispose(); this._lidarPlans.delete(old);
     }

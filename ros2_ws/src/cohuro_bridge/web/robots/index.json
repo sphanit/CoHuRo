@@ -11,5 +11,13 @@
     "label": "Diffbot (URDF primitives)",
     "urdf": "robots/cohuro_diffbot/cohuro_diffbot.urdf",
     "max_speed": 0.9
+  },
+  {
+    "name": "shelfy",
+    "label": "Shelfy",
+    "urdf": "robots/shelfy/shelfy.urdf",
+    "packages": { "shelfy_description": "robots/shelfy" },
+    "max_speed": 1.0
   }
+
 ]

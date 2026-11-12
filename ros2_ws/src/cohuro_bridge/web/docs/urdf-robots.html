@@ -318,6 +318,10 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 </tbody>
 </table></div>
+<ol start="3">
+<li>With the ROS 2 bridge, build the package again (<code>colcon build --symlink-install</code> in <code>ros2_ws</code>), then reload the page. The bridge serves the page from the installed package, and a build links only the files that exist at that moment, so new files are not served until the next build. (<code>serve.py</code> serves <code>web/</code> directly and needs no build.)</li>
+</ol>
+<p>The robot then appears under <strong>Robots → Robot bodies</strong> as <em>Bundled</em>, and in the <strong>Body</strong> list of every robot. If its 3D model can't be built, its card says why and it is not offered as a body. A robot imported in this browser with the same name replaces the bundled one, and its card says so: <strong>Forget</strong> it to use the bundled one.</p>
 <p>The bundled examples are <code>turtlebot3_burger</code> (STL meshes, Apache-2.0, from ROBOTIS) and <code>cohuro_diffbot</code>, a robot made only of URDF primitives that is a good template to copy.</p>
 <div class="callout tip">
 <p class="callout-title">Tip</p>

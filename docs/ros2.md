@@ -58,15 +58,16 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 
 | Topic | Type | Direction | Notes |
 |---|---|---|---|
-| `/clock` | rosgraph_msgs/Clock | sim → ROS | Simulation time. Run your nodes with `use_sim_time:=true`. |
-| `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot; static: URDF fixed joints, sensor frames and camera optical frames |
+| `/clock` | rosgraph_msgs/Clock | sim → ROS | Simulation time, every simulation step (30 Hz). Run your nodes with `use_sim_time:=true`. |
+| `/tf`, `/tf_static` | tf2_msgs/TFMessage | sim → ROS | `map → odom → base_link` for each robot, every simulation step (30 Hz), so every sensor message has a transform at exactly its stamp; static: URDF fixed joints, sensor frames and camera optical frames |
 | `/map` | nav_msgs/OccupancyGrid | sim → ROS | Static obstacles, 0.1 m, transient local |
 | `[/id]/odom` | nav_msgs/Odometry | sim → ROS | |
-| `/robot_pose` | geometry_msgs/PoseStamped | sim → ROS | The pose of one robot in the `map` frame, at 20 Hz. You choose the robot, and only one has the topic at a time (see [The pose of one robot](#the-pose-of-one-robot)) |
-| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar. With several, all of them merged into one full circle (see [Robots with several 2D lidars](#robots-with-several-2d-lidars)). Default: 360°, 0.5° steps, 12 m, 10 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
+| `/robot_pose` | geometry_msgs/PoseStamped | sim → ROS | The pose of one robot in the `map` frame, with every odometry message. You choose the robot, and only one has the topic at a time (see [The pose of one robot](#the-pose-of-one-robot)) |
+| `[/id]/scan` | sensor_msgs/LaserScan | sim → ROS | The robot's 2D lidar. With several, all of them merged into one full circle (see [Robots with several 2D lidars](#robots-with-several-2d-lidars)). Default: 360°, 0.5° steps, 12 m, 20 Hz, frame `base_scan`. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots |
 | `[/id]/scan_front`, `[/id]/scan_back` | sensor_msgs/LaserScan | sim → ROS | A robot with several 2D lidars: the one furthest forward and the one furthest back, each in its own frame. Any others are on `[/id]/<sensor>/scan` |
 | `[/id]/<sensor>/points` | sensor_msgs/PointCloud2 | sim → ROS | 3D lidars: x, y, z in the sensor frame |
 | `[/id]/<sensor>/image_raw`, `camera_info` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB cameras (`rgb8`) |
+| `[/id]/<sensor>/image_raw/compressed`, `[/id]/<sensor>/color/image_raw/compressed` | sensor_msgs/CompressedImage | sim → ROS | The colour image as JPEG, for networks and recording (see [Sensors on ROS 2](sensors.md#sensors-on-ros-2)) |
 | `[/id]/<sensor>/color/...`, `depth/...` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB-D cameras: `image_raw` (`rgb8`, and `32FC1` depth in metres) and `camera_info`, in the camera's optical frame |
 | `[/id]/sim_goal` | geometry_msgs/PoseStamped | sim → ROS | Scenario goal, transient local. Only for robots with the `external` planner |
 | `[/id]/joint_states` | sensor_msgs/JointState | sim → ROS | Wheel joints of URDF robots, so `robot_state_publisher` can build the TF tree |
@@ -95,13 +96,13 @@ Sensors and their topics are described in [Sensors on ROS 2](sensors.md#sensors-
 
 ## The pose of one robot
 
-`/robot_pose` is a single topic, never namespaced, with the true pose of one robot in the `map` frame (`geometry_msgs/PoseStamped`, 20 Hz of simulation time). It is for nodes that want a pose without reading TF: a logger, a planner of your own, a people-aware controller.
+`/robot_pose` is a single topic, never namespaced, with the true pose of one robot in the `map` frame (`geometry_msgs/PoseStamped`), published with each odometry message and stamped like it. It is for nodes that want a pose without reading TF: a logger, a planner of your own, a people-aware controller.
 
 Any robot can have it, on a built-in planner or driven by ROS, and only one does at a time: choosing a robot takes the topic from the one that had it. By default it is the robot on the root topics. Choose another in any of these ways, also while the simulation runs:
 
 | Where | How |
 |---|---|
-| The page | **ROS 2** window, in the robot's card: **Publish /robot_pose for this robot**. The card that has the topic lists it and shows **Stop publishing /robot_pose** |
+| The page | **Publish /robot_pose for this robot** in the robot's card, in the **Robots** window (row **ROS pose topic**) or the **ROS 2** window. The robot that has the topic shows **Stop publishing /robot_pose**, and its card in the ROS 2 window lists the topic. Without a connection to the bridge the button is greyed out and says why |
 | `/sim/control` | `ros2 topic pub --once /sim/control std_msgs/msg/String "{data: 'pose_robot r2'}"` |
 | Parameter | `ros2 param set /cohuro_bridge pose_robot r2`, or at start: `ros2 launch cohuro_bridge sim.launch.py pose_robot:=r2` |
 
@@ -142,7 +143,7 @@ You can change the world, load another scenario or restart at any time; ROS foll
 - Each restart begins a new **trial**. The simulator clock restarts at 0, but ROS time (`/clock`, all stamps) carries on from where it was, so TF buffers, Nav2 and `ros2 bag` never see time go backwards. `/sim/status` reports the current `time_offset` (ROS time = simulator time + offset).
 - The scenario goal is published again on `sim_goal`, even if it is the same point. `goal_sender` cancels Nav2's goal from the previous trial, clears both costmaps (so obstacles from the previous world don't linger), waits 1 s of sim time for the costmaps to catch up with the robot's new start pose (`settle_time`) and sends the new goal. A goal given during a trial preempts the running one.
 - `sim_goal` is only published for robots ROS drives (`external` planner). In a scenario where the built-in planner drives the robot, Nav2 stays idle instead of chasing a robot that ignores its `/cmd_vel`.
-- Laser scans are published one state update (50 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as `Failed to make progress`, `Controller patience exceeded` or `extrapolation into the past` errors.
+- Laser scans are published one state update (one simulation step, 33 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as `Failed to make progress`, `Controller patience exceeded` or `extrapolation into the past` errors.
 - Robots keep their settings when only the world changes. A robot standing inside a wall in the new world is moved to the nearest free spot. Robots that ROS should drive must use the `external` planner in the new scenario too.
 - A page that connects while a trial is running (a reconnect, or **Connect** in the ROS 2 window) continues ROS time 1 s later, so `/clock` does not jump ahead by the simulator's time.
 
@@ -166,7 +167,7 @@ With two or more 2D lidars, a robot publishes:
 | `<sensor>/scan` | Any other lidar | Its own |
 | `scan` | All of them merged | The URDF's merged-scan frame, else `scan_merged` |
 
-The merged `scan` is a full circle, as fine as the finest lidar, at the rate of the fastest. Shelfy's two 270° TiMs give 1080 rays at 15 Hz, covering all directions.
+The merged `scan` is a full circle, as fine as the finest lidar, at the rate of the fastest. Shelfy's two 270° TiMs give 1080 rays at 20 Hz, covering all directions.
 
 - **Frame:** a link with `virtual` or `merged` and `laser`, `lidar` or `scan` in its name, like `virtual_base_laser_link`, if the URDF has one. Otherwise the bridge adds `scan_merged`, above the base frame at the lidars' mean height.
 - **Mounts and movement:** every ray is placed in the world with the pose its lidar had when it measured, so tilted or upside-down lidars and the robot's movement between sweeps are taken into account.
@@ -185,4 +186,4 @@ The ROS 2 window shows **sensor frames dropped** when this happens. Lower `rate`
 ## Running on past the end, and in the background
 
 - While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted `end`) adds its metrics to Results and then **keeps running** instead of pausing. Without ROS it pauses.
-- The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised. Rendering stops until you come back. If your browser still slows it down, start it with `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` (Chrome/Chromium).
+- The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised, sensors included: lidars and cameras still render on the GPU at their rates, so scans, point clouds and images look the same as with the window open. Only the view on screen stops until you come back. If your browser still slows it down, start it with `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` (Chrome/Chromium).

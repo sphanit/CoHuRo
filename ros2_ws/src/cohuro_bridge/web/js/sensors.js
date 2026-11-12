@@ -30,10 +30,10 @@ export const SENSOR_TYPES = {
 //   shift by a random fraction of a step every sweep, so they cover the field of view over time).
 // Resolutions are the real sensors' (points per sweep), not reduced for speed: in the page lidars are rendered on the GPU.
 export const SENSOR_DEFAULTS = {
-  lidar2d: { hfov: 360, samples: 720, rangeMin: 0.05, rangeMax: 12, noise: 0.01, rate: 10 },
-  lidar3d: { hfov: 360, samples: 1024, channels: 16, vfov: [-15, 15], rangeMin: 0.1, rangeMax: 30, noise: 0.01, rate: 10 },
-  camera: { hfov: 60, width: 640, height: 480, near: 0.05, far: 60, rate: 10 },
-  rgbd: { hfov: 87, width: 640, height: 480, near: 0.05, far: 60, depthMin: 0.2, depthMax: 10, rate: 10 },
+  lidar2d: { hfov: 360, samples: 720, rangeMin: 0.05, rangeMax: 12, noise: 0.01, rate: 20 },
+  lidar3d: { hfov: 360, samples: 1024, channels: 16, vfov: [-15, 15], rangeMin: 0.1, rangeMax: 30, noise: 0.01, rate: 20 },
+  camera: { hfov: 60, width: 640, height: 480, near: 0.05, far: 60, rate: 20, jpegQuality: 80 },
+  rgbd: { hfov: 87, width: 640, height: 480, near: 0.05, far: 60, depthMin: 0.2, depthMax: 10, rate: 20, jpegQuality: 80 },
 };
 
 // Known sensor models, matched against a sensor link's name, its parents' names and its mesh file names (and, for a
@@ -45,11 +45,11 @@ export const SENSOR_MODELS = [
   { match: /vlp.?16|puck|velodyne/, model: 'Velodyne VLP-16', type: 'lidar3d', p: { hfov: 360, samples: 1800, channels: 16, vfov: [-15, 15], rangeMin: 0.9, rangeMax: 100 } },
   { match: /ouster|\bos[0-2]\b|os[0-2]_/, model: 'Ouster OS1-32', type: 'lidar3d', p: { hfov: 360, samples: 1024, channels: 32, vfov: [-22.5, 22.5], rangeMin: 0.3, rangeMax: 120 } },
   { match: /hesai|pandar|xt32/, model: 'Hesai XT32', type: 'lidar3d', p: { hfov: 360, samples: 1000, channels: 32, vfov: [-16, 15], rangeMin: 0.05, rangeMax: 120 } },
-  { match: /tim.?571/, model: 'SICK TiM571', type: 'lidar2d', p: { hfov: 270, samples: 811, rangeMin: 0.05, rangeMax: 25, rate: 15 } },
-  { match: /tim.?5\d\d|sick/, model: 'SICK TiM5xx', type: 'lidar2d', p: { hfov: 270, samples: 811, rangeMin: 0.05, rangeMax: 10, rate: 15 } },
-  { match: /utm.?30|hokuyo_utm/, model: 'Hokuyo UTM-30LX', type: 'lidar2d', p: { hfov: 270, samples: 1081, rangeMin: 0.1, rangeMax: 30, rate: 40 } },
+  { match: /tim.?571/, model: 'SICK TiM571', type: 'lidar2d', p: { hfov: 270, samples: 811, rangeMin: 0.05, rangeMax: 25 } },
+  { match: /tim.?5\d\d|sick/, model: 'SICK TiM5xx', type: 'lidar2d', p: { hfov: 270, samples: 811, rangeMin: 0.05, rangeMax: 10 } },
+  { match: /utm.?30|hokuyo_utm/, model: 'Hokuyo UTM-30LX', type: 'lidar2d', p: { hfov: 270, samples: 1081, rangeMin: 0.1, rangeMax: 30 } },
   { match: /(?:^|[^a-z])urg(?![a-z])|hokuyo/, model: 'Hokuyo URG-04LX', type: 'lidar2d', p: { hfov: 240, samples: 683, rangeMin: 0.02, rangeMax: 5.6 } },
-  { match: /(?:^|[^a-z])lds(?![a-z])|turtlebot3/, model: 'LDS-01 (TurtleBot3)', type: 'lidar2d', p: { hfov: 360, samples: 360, rangeMin: 0.12, rangeMax: 3.5, rate: 5 } },
+  { match: /(?:^|[^a-z])lds(?![a-z])|turtlebot3/, model: 'LDS-01 (TurtleBot3)', type: 'lidar2d', p: { hfov: 360, samples: 360, rangeMin: 0.12, rangeMax: 3.5 } },
   { match: /rplidar|ydlidar/, model: 'RPLIDAR', type: 'lidar2d', p: { hfov: 360, samples: 720, rangeMin: 0.15, rangeMax: 12 } },
   { match: /gemini.?33[05]|orbbec/, model: 'Orbbec Gemini 335L', type: 'rgbd', p: { hfov: 90, width: 640, height: 400, depthMin: 0.17, depthMax: 10 } },
   { match: /realsense|d4[0-9]{2}\b|d4[0-9]{2}_/, model: 'Intel RealSense D435', type: 'rgbd', p: { hfov: 87, width: 848, height: 480, depthMin: 0.2, depthMax: 10 } },
@@ -69,11 +69,12 @@ export function normalizeSensor(s = {}, i = 0) {
   out.rpy = [0, 1, 2].map(k => +(s.rpy?.[k] ?? 0) || 0);
   if (type === 'lidar3d') out.vfov = [+(out.vfov?.[0] ?? -15), +(out.vfov?.[1] ?? 15)];
   if (type === 'camera' || type === 'rgbd') out.optical ||= `${out.frame}_optical_frame`;
-  for (const k of ['hfov', 'samples', 'channels', 'rangeMin', 'rangeMax', 'noise', 'rate', 'width', 'height', 'near', 'far', 'depthMin', 'depthMax'])
+  for (const k of ['hfov', 'samples', 'channels', 'rangeMin', 'rangeMax', 'noise', 'rate', 'width', 'height', 'near', 'far', 'depthMin', 'depthMax', 'jpegQuality'])
     if (out[k] != null) out[k] = +out[k];
   out.hfov = Math.min(360, Math.max(1, out.hfov));
   out.rate = Math.max(0.1, out.rate);
   for (const k of ['samples', 'channels', 'width', 'height']) if (out[k] != null) out[k] = Math.max(1, Math.round(out[k]));
+  if (out.jpegQuality != null) out.jpegQuality = Math.min(100, Math.max(1, Math.round(out.jpegQuality) || 80));
   return out;
 }
 
@@ -112,8 +113,8 @@ export function sensorTopic(s, n2d = 1, end = null) {
 
 // Every topic a sensor publishes on (relative to the robot's namespace), for the ROS 2 window and the docs.
 export function sensorTopics(s) {
-  if (s.type === 'camera') return [`${s.topic}/image_raw`, `${s.topic}/camera_info`];
-  if (s.type === 'rgbd') return [`${s.topic}/color/image_raw`, `${s.topic}/color/camera_info`, `${s.topic}/depth/image_raw`, `${s.topic}/depth/camera_info`];
+  if (s.type === 'camera') return [`${s.topic}/image_raw`, `${s.topic}/image_raw/compressed`, `${s.topic}/camera_info`];
+  if (s.type === 'rgbd') return [`${s.topic}/color/image_raw`, `${s.topic}/color/image_raw/compressed`, `${s.topic}/color/camera_info`, `${s.topic}/depth/image_raw`, `${s.topic}/depth/camera_info`];
   return [s.topic];
 }
 
@@ -137,8 +138,8 @@ export function mergedSpec(r) {
 // and the robot's movement between their sweeps are taken care of. Per direction the nearest return wins. A direction
 // rays went through without a return is Infinity; one no ray reached is NaN (REP-117: unknown), because Infinity would
 // tell Nav2 that a blind spot is free and clear real obstacles from its costmap.
-export function mergeScans(r, spec, results) {
-  const pose = sensorWorld(r, spec), Rt = tr(pose.R), n = spec.samples, inc = 2 * Math.PI / n, ranges = new Array(n).fill(NaN);
+export function mergeScans(r, spec, results, pose = sensorWorld(r, spec)) {
+  const Rt = tr(pose.R), n = spec.samples, inc = 2 * Math.PI / n, ranges = new Array(n).fill(NaN);
   for (const res of results) for (let i = 0; i < res.ranges.length; i++) {
     const a = res.angleMin + i * res.angleInc, hit = Number.isFinite(res.ranges[i]), t = hit ? res.ranges[i] : res.rangeMax;
     const d = mv(res.pose.R, [Math.cos(a), Math.sin(a), 0]);
@@ -323,7 +324,7 @@ export function scan3d(sim, r, s) {
 export class SensorHub {
   constructor() { this.reset(); }
   // Forget timers and results (a new Sim: its clock starts again at 0).
-  reset() { this.next = new Map(); this.last = new Map(); this.version = 0; }
+  reset() { this.next = new Map(); this.last = new Map(); this.version = 0; this.ready = []; this.epoch = (this.epoch || 0) + 1; }
   key(r, s) { return r.id + '\u0000' + s.id; }
   // Whether sensor s of robot r is due now (and if so, when it is due next). Each sensor starts at its own phase of
   // its period (the first one at once), so they don't all fire in the same frame; real sensors aren't synchronised
@@ -336,28 +337,47 @@ export class SensorHub {
     this.next.set(k, sim.t > due + period ? sim.t + period : due + period);
     return true;
   }
-  // Compute the lidars that are due. Returns the new results ({ robot, sensor, t, kind, pose, ... }).
-  // gpu(sim, r, s): the page's renderer (render.js lidarScan), which casts the rays against the rendered 3D scene;
-  // without it (Node, a hidden tab) the CPU ray caster below is used.
+  // Start the lidars that are due, and return the results that are ready ({ robot, sensor, t, kind, pose, ... }).
+  // gpu(sim, r, s, done): the page's renderer (render.js lidarScan), which casts the rays against the rendered 3D
+  // scene. It returns the result, or true when it hands it to done() later (once the GPU has written it; the page
+  // collects those with take()). Without it (Node, a page that lost WebGL) the CPU ray caster below is used.
+  // A robot's merged scan goes out with each sweep of its fastest lidar, with the latest sweep of the others, built
+  // once all of that robot's lidars measured in the same step are back, from the robot's pose at that step.
   tick(sim, gpu = null) {
-    const out = [];
-    for (const r of sim.robots) for (const s of r.sensors || []) {
-      if (!s.enabled || (s.type !== 'lidar2d' && s.type !== 'lidar3d') || !this._due(sim, r, s)) continue;
-      let res = null;
-      if (gpu) try { res = gpu(sim, r, s); } catch (e) { console.warn('GPU lidar failed, using the CPU version:', e); }
-      res ??= s.type === 'lidar2d' ? scan2d(sim, r, s) : scan3d(sim, r, s);
-      Object.assign(res, { robot: r, sensor: s, t: sim.t });
-      this.last.set(this.key(r, s), res); out.push(res);
-    }
-    // A robot's merged scan goes out with each sweep of its fastest lidar, with the latest sweep of the others.
+    const epoch = this.epoch;
     for (const r of sim.robots) {
-      const m = mergedSpec(r), first = m && m.lidars.reduce((a, s) => s.rate > a.rate ? s : a);
-      if (!m || !out.some(x => x.robot === r && x.sensor === first)) continue;
-      const parts = m.lidars.map(s => this.last.get(this.key(r, s))).filter(p => p && sim.t - p.t < 2 / p.sensor.rate);
-      out.push(Object.assign(mergeScans(r, m, parts), { robot: r, sensor: m, t: sim.t }));
+      const due = (r.sensors || []).filter(s => s.enabled && (s.type === 'lidar2d' || s.type === 'lidar3d') && this._due(sim, r, s));
+      if (!due.length) continue;
+      const t = sim.t, m = mergedSpec(r), first = m && m.lidars.reduce((a, s) => s.rate > a.rate ? s : a);
+      const group = { left: due.length, merge: m && due.includes(first) ? sensorWorld(r, m) : null };
+      const finish = (s, res) => {
+        if (epoch !== this.epoch) return;   // from before a reset: a trial that is over
+        Object.assign(res, { robot: r, sensor: s, t });
+        this.last.set(this.key(r, s), res); this.ready.push(res); this.version++;
+        if (--group.left || !group.merge) return;
+        const parts = m.lidars.map(x => this.last.get(this.key(r, x))).filter(p => p && t - p.t < 2 / p.sensor.rate);
+        this.ready.push(Object.assign(mergeScans(r, m, parts, group.merge), { robot: r, sensor: m, t }));
+      };
+      for (const s of due) {
+        let res = null;
+        if (gpu) try { res = gpu(sim, r, s, x => finish(s, x)); } catch (e) { console.warn('GPU lidar failed, using the CPU version:', e); res = null; }
+        if (res === true) continue;
+        finish(s, res ?? (s.type === 'lidar2d' ? scan2d(sim, r, s) : scan3d(sim, r, s)));
+      }
     }
-    if (out.length) this.version++;
-    return out;
+    return this.take();
+  }
+  // The results that became ready since the last call.
+  take() { const out = this.ready; this.ready = []; return out; }
+  // Whether any sensor (lidar or camera) is due at this time, without starting it: the page poses its 3D scene only
+  // for steps that measure something.
+  anyDue(sim) {
+    for (const r of sim.robots) for (const s of r.sensors || []) {
+      if (!s.enabled) continue;
+      const due = this.next.get(this.key(r, s));
+      if (due == null || sim.t + 1e-9 >= due) return true;
+    }
+    return false;
   }
   // Cameras whose next image is due, as [robot, sensor] pairs.
   dueCameras(sim) {

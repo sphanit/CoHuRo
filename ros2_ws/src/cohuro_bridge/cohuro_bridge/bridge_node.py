@@ -22,6 +22,9 @@ Published (first robot in the scenario = root namespace, others under /<id>/):
   [/<id>]/<sensor>/points   sensor_msgs/PointCloud2      3D lidars (x, y, z float32 in the sensor frame)
   [/<id>]/<sensor>/image_raw, camera_info                RGB cameras (rgb8), in the optical frame
   [/<id>]/<sensor>/color/image_raw, color/camera_info, depth/image_raw (32FC1, metres), depth/camera_info   RGB-D cameras
+  [/<id>]/<sensor>/image_raw/compressed, color/image_raw/compressed   sensor_msgs/CompressedImage   the colour images
+                                                         as JPEG, encoded in the page. The page only captures the
+                                                         streams (raw, compressed, depth) that have subscribers
   [/<id>]/sim_goal          geometry_msgs/PoseStamped    scenario goal, transient local (for Nav2; robots with the external planner only)
   /humans/markers           visualization_msgs/MarkerArray
   /humans/poses             geometry_msgs/PoseArray
@@ -75,6 +78,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
 import rclpy
+from rclpy.clock import Clock as Clock_, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -86,7 +90,7 @@ from geometry_msgs.msg import Pose, PoseArray, PoseStamped, TransformStamped, Tw
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rcl_interfaces.msg import SetParametersResult
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan, PointCloud2, PointField
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image, JointState, LaserScan, PointCloud2, PointField
 from std_msgs.msg import MultiArrayDimension, String, UInt8MultiArray
 from tf2_msgs.msg import TFMessage
 from visualization_msgs.msg import Marker, MarkerArray
@@ -95,6 +99,24 @@ try:
     from cohuro_bridge import tts
 except ImportError:  # run as a plain script from this folder
     import tts
+
+# Client frames are masked: XOR with a 4-byte key. numpy does it about 4 times faster than Python integers (0.6 ms
+# against 2.3 ms for a 1.2 MB camera image), which counts at the tens of MB a second a robot with cameras sends.
+try:
+    import numpy as _np
+except ImportError:
+    _np = None
+
+
+def unmask(data, mask):
+    n = len(data)
+    if _np is None or n < 256:
+        m = int.from_bytes((mask * (n // 4 + 1))[:n], 'big')
+        return (int.from_bytes(data, 'big') ^ m).to_bytes(n, 'big')
+    k = n & ~3
+    head = (_np.frombuffer(data, dtype=_np.uint32, count=k // 4) ^ _np.frombuffer(mask, dtype=_np.uint32)[0]).tobytes()
+    return head + bytes(b ^ mask[i] for i, b in enumerate(data[k:]))
+
 
 # Fixed GUID from RFC 6455: the handshake answer is base64(sha1(client key + WS_GUID)).
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
@@ -188,8 +210,7 @@ class WSConnection:
                 self.closed = True
                 return None
             if mask and n:
-                m = int.from_bytes((mask * (n // 4 + 1))[:n], 'big')
-                data = (int.from_bytes(data, 'big') ^ m).to_bytes(n, 'big')
+                data = unmask(data, mask)
             op = b0 & 0x0F
             if op == 0x8:  # close: echo and stop
                 try:
@@ -400,10 +421,13 @@ class RobotIO:
                 self.pubs[s['id']] = {'scan': pub(LaserScan, topic)}
             elif s['type'] == 'lidar3d':
                 self.pubs[s['id']] = {'points': pub(PointCloud2, topic)}
+            # Cameras: per stream (image, camera info, the image as JPEG). Depth has no compressed form.
             elif s['type'] == 'camera':
-                self.pubs[s['id']] = {'image': (pub(Image, f'{topic}/image_raw'), pub(CameraInfo, f'{topic}/camera_info'))}
+                self.pubs[s['id']] = {'image': (pub(Image, f'{topic}/image_raw'), pub(CameraInfo, f'{topic}/camera_info'),
+                                                pub(CompressedImage, f'{topic}/image_raw/compressed'))}
             elif s['type'] == 'rgbd':
-                self.pubs[s['id']] = {k: (pub(Image, f'{topic}/{k}/image_raw'), pub(CameraInfo, f'{topic}/{k}/camera_info'))
+                self.pubs[s['id']] = {k: (pub(Image, f'{topic}/{k}/image_raw'), pub(CameraInfo, f'{topic}/{k}/camera_info'),
+                                          pub(CompressedImage, f'{topic}/{k}/image_raw/compressed') if k == 'color' else None)
                                       for k in ('color', 'depth')}
         for (kind, _), p in old.items():
             self.node.owner(kind).destroy_publisher(p)
@@ -555,6 +579,10 @@ class CohuroBridge(Node):
         self.pending_scans = None  # (stamp, scans) waiting for the next state message, see _state
         self.pending_bin = []      # point clouds and images (header, payload) waiting for the next state message
 
+        # Twice a second (of real time, whatever the node's clock): which camera streams have subscribers, see _demand.
+        self.demand = None
+        self.create_timer(0.5, self._demand_tick, clock=Clock_(clock_type=ClockType.STEADY_TIME))
+
         # The WebSocket server and the web server run in their own threads; rclpy.spin runs the ROS callbacks.
         threading.Thread(target=self._ws_thread, daemon=True).start()
         if self.http_port > 0:
@@ -562,7 +590,7 @@ class CohuroBridge(Node):
 
     def owner(self, kind):
         """The node that publishes messages of this type."""
-        return self.bulk if kind in (Image, CameraInfo, PointCloud2) else self
+        return self.bulk if kind in (Image, CompressedImage, CameraInfo, PointCloud2) else self
 
     def destroy_node(self):
         self.bulk.destroy_node()
@@ -921,9 +949,24 @@ class CohuroBridge(Node):
     # What the page needs to know about the bridge: its text-to-speech engine and each robot's topics and frames.
     def _ack(self):
         return {'op': 'hello_ack', 'tts': self.tts_name, 'human_topics': self.human_topics,
-                'pose_robot': self.pose_id, 'pose_choice': self.pose_choice,
+                'pose_robot': self.pose_id, 'pose_choice': self.pose_choice, 'demand': self._demand(),
                 'robots': {rid: {'ns': io.ns, 'frames': {'odom': io.odom_frame, 'base': io.base_frame}}
                            for rid, io in self.robots.items()}}
+
+    # Camera streams that someone subscribes to: {"<robot>/<sensor>/<stream>": [raw image, JPEG]}. The page gets it with
+    # hello_ack and on every change, and renders and sends only those: an image nobody reads costs the page a render
+    # and a megabyte on the link. camera_info goes out with the images, so subscribing to it alone starts nothing.
+    def _demand(self):
+        with self.lock:
+            return {f'{rid}/{sid}/{k}': [p[0].get_subscription_count() > 0, p[2] is not None and p[2].get_subscription_count() > 0]
+                    for rid, io in self.robots.items() for sid, streams in io.pubs.items()
+                    for k, p in streams.items() if isinstance(p, tuple)}
+
+    def _demand_tick(self):
+        d = self._demand()
+        if d != self.demand:
+            self.demand = d
+            self.to_browser({'op': 'demand', 'streams': d})
 
     def _map(self, m):
         # The page sends the grid with its rows already in ROS order and its origin in map coordinates (see ros.js mapMsg).
@@ -940,7 +983,7 @@ class CohuroBridge(Node):
         self.pub_map.publish(g)
 
     def _state(self, m):
-        # Simulation state (20 Hz of sim time): /clock, then per robot odometry, odom -> base TF and joint states, then the
+        # Simulation state (every simulation step, 30 Hz of sim time): /clock, then per robot odometry, odom -> base TF and joint states, then the
         # previous message's scans, then the people.
         t = float(m['t']) + self.t_offset
         st = stamp(t)
@@ -1076,14 +1119,25 @@ class CohuroBridge(Node):
             cfg = io.sensors.get(h.get('sensor')) if io else None
             if cfg is None or cfg['type'] not in ('camera', 'rgbd'):
                 return
-            pub_img, pub_info = io.pubs[cfg['id']][h.get('stream', 'image')]
+            pub_img, pub_info, pub_jpeg = io.pubs[cfg['id']][h.get('stream', 'image')]
             frame = io.frame(cfg.get('optical') or cfg['frame'])
             w, ht, enc = int(h['width']), int(h['height']), h.get('encoding', 'rgb8')
-            img = Image()
+            if enc == 'jpeg':
+                if pub_jpeg is None:
+                    return
+                # "format" as image_transport's compressed plugin writes it: the encoding of the image it stands for,
+                # then what the JPEG holds.
+                img, pub_img = CompressedImage(), pub_jpeg
+                img.format = 'rgb8; jpeg compressed bgr8'
+            else:
+                img = Image()
+                img.height, img.width, img.encoding, img.is_bigendian = ht, w, enc, 0
+                img.step = w * (4 if enc == '32FC1' else 3)
             img.header.stamp, img.header.frame_id = st, frame
-            img.height, img.width, img.encoding, img.is_bigendian = ht, w, enc, 0
-            img.step = w * (4 if enc == '32FC1' else 3)
             img.data = u8(payload)
+            pub_img.publish(img)
+            if not h.get('info', True):   # this frame's camera info went out with its raw image
+                return
             info = CameraInfo()
             info.header = img.header
             info.height, info.width, info.distortion_model = ht, w, 'plumb_bob'
@@ -1092,7 +1146,6 @@ class CohuroBridge(Node):
             info.k = [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]
             info.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
             info.p = [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
-            pub_img.publish(img)
             pub_info.publish(info)
 
     # People for ROS: RViz markers (a cylinder, the id, and a velocity arrow when walking), a PoseArray, and a JSON list.
