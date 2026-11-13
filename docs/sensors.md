@@ -120,17 +120,18 @@ Distances are exact on flat surfaces, right up to their edges. In an empty room 
 
 **When the computer can't keep up**, the sensors keep their rates and the rest gives way: first the view draws fewer frames, down to about 10 a second, then the simulation runs slower than real time (ROS time follows it, so the data stays consistent) and the clock shows by how much, e.g. `42.0 s · 0.8×`. On most computers the CPU, which hands every draw call to the browser, is the limit rather than the GPU. Lower `rate`, `samples` or the image size in the Sensors card if that happens (see [With ROS 2 and many sensors](rendering.md#with-ros-2-and-many-sensors)).
 
-**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while something subscribes to one of their images, and for the Camera images window only while it is open. Images and lidar sweeps are read back from the GPU without waiting for it: they reach ROS a frame later, stamped with the time they were measured. Times measured on a desktop GTX 1070 with an i7-7700K, at 1600 × 900, in the INRIA building with 54 people (CPU time, read-back included):
+**Cost**: lidars run only while ROS is connected or Sensor rays is on. Cameras render for ROS only while something subscribes to one of their images, and for the Camera images window only while it is open. Images and lidar sweeps are read back from the GPU without waiting for it: they reach ROS a frame later, stamped with the time they were measured. A lidar's rays are resolved on the GPU, so a sweep comes back as one range per ray, and everything measured in one frame comes back together in one copy. Times measured on a laptop with an RTX 2000 Ada and a Core Ultra 7 165H, at 1600 × 900, in the INRIA building with 54 people (the page's CPU time, each sensor measured on its own):
 
 | Measurement | Time |
 |---|---|
-| One TiM sweep (270°, 811 rays) | about 3–4 ms |
-| One Mid-360 sweep (20,000 points) | about 13 ms: 7 to render, 2.5 to read back, 3.5 for the rays |
-| One RGB-D image (raw colour and depth) | about 5 ms to render, plus the read-back; a JPEG adds a few ms to encode |
-| Posing the scene for a step that measures something | about 5 ms |
-| One view frame | about 13–19 ms |
+| One TiM sweep (270°, 811 rays) | about 2.5 ms: 1.5 to render, under 1 to read back |
+| One Mid-360 sweep (20,000 points) | about 4 ms: 3 to render and resolve the rays, 1 to read back and build the points |
+| One RGB-D image, 640 × 400 (raw colour and depth) | about 7.5 ms: 4.5 to render, 3 to read back; a JPEG adds a few ms to encode |
+| Shelfy's two TiMs, Mid-360 and RGB-D image in the same step | about 16 ms: 8.5 to render, 7.5 to read back |
+| Posing the scene for a step that measures something | about 1.5 ms |
+| One view frame | about 10.5 ms |
 
-With Shelfy (two TiMs, a Mid-360 and an RGB-D camera, all at 20 Hz) in the INRIA building, on that computer, every sensor is published at 20 Hz in real time: the view draws about 25 frames a second with the lidars, and about 15 with the colour and depth images subscribed as well. If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
+With Shelfy (two TiMs, a Mid-360 and an RGB-D camera, all at 20 Hz) in the INRIA building, every sensor is published at 20 Hz in real time on that laptop, with the view at 60 frames a second, and on a desktop with a GTX 1070 and an i7-7700K, with the view at 15 to 25 (see [With ROS 2 and many sensors](rendering.md#with-ros-2-and-many-sensors)). If ROS can't take everything, point clouds and images are the ones left out, see [When there is more sensor data than the link can carry](ros2.md#when-there-is-more-sensor-data-than-the-link-can-carry).
 
 ## Sensors on ROS 2
 

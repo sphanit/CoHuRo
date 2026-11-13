@@ -177,7 +177,7 @@ The merged `scan` is a full circle, as fine as the finest lidar, at the rate of 
 
 ## When there is more sensor data than the link can carry
 
-`/clock`, `/tf`, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over: for each sensor stream, one frame waits to be sent, and a newer frame replaces it. So on a slow link ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.
+`/clock`, `/tf`, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over: they go out at once while less than 4 MB is waiting in the connection, and beyond that one frame per sensor stream waits to be sent, and a newer frame replaces it. So on a slow link ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.
 
 On the ROS side, images and point clouds are published by a node of their own, `cohuro_bridge_sensors`, which has its own DDS participant, so subscribing to them does not disturb `/tf`.
 

@@ -1738,6 +1738,7 @@ function advance(dt, t0 = performance.now()) {
       else { setRunning(false); toast('Trial finished. Metrics added to Results.'); }
     }
   }
+  if (!glLost()) R.flushReads();   // this frame's sensor reads go to the GPU as one batch, ahead of the view
   if (speech.flush(sim)) talkDirty = true;  // also while paused: lines typed or sent from ROS
   ros.tick(sim);   // doors, goals, people (and a first state message) also while paused
 }
@@ -1753,8 +1754,8 @@ function poseScene(alpha) {
 // One simulation step's sensors, timed by simulation steps rather than by frames drawn, so a sensor gives its rate
 // however few frames the page draws (and while it draws none: a hidden window). The scene is posed at this step,
 // then lidars run (for ROS and the ray overlay) and the cameras ROS has subscribers for render and start their
-// read-back; lidar sweeps and images are taken when the GPU has written them (collectReads). Then the state message
-// for this step. Lidars use the CPU ray caster only when the page has lost its WebGL context.
+// read-back; lidar sweeps and images are taken when the GPU has written them (collectReads), everything read in one
+// frame in one batch (advance closes it). Then the state message for this step. Lidars use the CPU ray caster only when the page has lost its WebGL context.
 function stepSensors() {
   const lidars = ros.connected || R.show.sensors, cams = ros.connected && !ros.congested;
   if (glLost()) { ros.tick(sim, lidars ? sensorHub.tick(sim) : []); return; }

@@ -30,8 +30,9 @@ export const fromRos = (X, Y) => [X, -Y];
 const BULK_LIMIT = 4 << 20;
 
 // The worker that owns the WebSocket. Text messages (state, hello, goals...) go out at once. Binary ones (point clouds,
-// images) wait in `bulk`, one per sensor stream: while the socket is backed up a newer frame replaces the waiting one,
-// so ROS gets fewer frames rather than older and older ones, and text never waits behind more than BULK_LIMIT.
+// images) go out at once unless the socket is backed up (more than BULK_LIMIT waiting in it); then they wait in
+// `bulk`, one per sensor stream, and a newer frame replaces the waiting one, so ROS gets fewer frames rather than
+// older and older ones, and text never waits behind more than BULK_LIMIT.
 //   from the page:   open (url), close, send (text), bulk (key, data), flush (forget waiting frames: a new trial)
 //   to the page:     open, error, close, fail (message), msg (data), load (bytes waiting, frames dropped)
 const SOCKET_WORKER = `
@@ -40,7 +41,7 @@ let ws = null, timer = 0, reported = 0, dropped = 0;
 const bulk = new Map();
 const waiting = () => { let n = ws ? ws.bufferedAmount : 0; for (const b of bulk.values()) n += b.byteLength; return n; };
 function pump() {
-  timer = 0;
+  if (timer) { clearTimeout(timer); timer = 0; }
   if (!ws || ws.readyState !== 1) return;
   for (const [key, data] of bulk) {
     if (ws.bufferedAmount > LIMIT) break;
@@ -61,7 +62,12 @@ onmessage = ({ data: m }) => {
   else if (m.c === 'flush') bulk.clear();
   else if (ws && ws.readyState === 1) {
     if (m.c === 'send') ws.send(m.data);
-    else if (m.c === 'bulk') { if (bulk.has(m.key)) dropped++; bulk.set(m.key, m.data); if (!timer) pump(); }
+    else if (m.c === 'bulk') {
+      // Two frames of a stream can arrive together (the page hands over a frame's sensor results at once): the one
+      // waiting goes out first, and is only replaced if the socket would not take it.
+      if (bulk.has(m.key)) { pump(); if (bulk.has(m.key)) dropped++; }
+      bulk.set(m.key, m.data); pump();
+    }
   }
 };`;
 

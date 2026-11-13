@@ -22,6 +22,8 @@ Every program that comes with the simulator: what it is for, how to run it and i
 | [`tools/check_sim.mjs`](extending.md#checking-scenarios) | Checks every scenario headless for jumps, people in walls, stuck robots and unreached goals |
 | [`tools/check_animation.mjs`](extending.md#checking-animations) | Checks people's heads, bones and animation clips in every scenario, also after a restart |
 | [`tools/bench_render.mjs`](#toolsbench_rendermjs) | Measures frame times, draw calls and the GPU used |
+| [`tools/bench_sensors.mjs`](#toolsbench_sensorsmjs) | Measures whether the computer keeps up with a robot's sensors over ROS 2 |
+| [`tools/ros/count_topics.py`](#toolsroscount_topicspy) | Counts the sensor messages arriving on ROS 2 topics |
 | [`tools/build_docs.py`](#toolsbuild_docspy) | Builds the in-app documentation from the pages in `docs/` |
 | [`tools/docs_screenshots.mjs`](#toolsdocs_screenshotsmjs) | Retakes the screenshots used in this guide and the README |
 
@@ -278,6 +280,37 @@ QUALITY=high W=1920 H=1080 node tools/bench_render.mjs
 ```
 
 Loads each scenario in headless Chrome on the GPU, lets it run for a few seconds, then times 120 frames (`FRAMES`): posing everyone (`update`), and drawing with the GPU's work finished (`draw`). It prints the medians, the frame rate they allow, the page's own frame rate (60 at most where the display syncs), and the draw calls and triangles of one frame. The first line names the GPU the browser used. `GPU=swiftshader` measures software WebGL instead. Use it before and after changes to the renderer or to large worlds. It needs Node 22 or newer and Google Chrome or Chromium (`CHROME=/path/to/chrome`).
+
+### `tools/bench_sensors.mjs`
+
+```bash
+node tools/bench_sensors.mjs                     # INRIA with Shelfy, lidars subscribed
+IMAGES=raw node tools/bench_sensors.mjs          # and the raw colour and depth images (or jpeg, all)
+RATE=60 node tools/bench_sensors.mjs             # every sensor at 60 Hz, to overload it
+GPU=nvidia SECS=30 node tools/bench_sensors.mjs ros_nav2
+THROTTLE=3 node tools/bench_sensors.mjs          # as on a computer with a CPU three times slower
+PROFILE=1 node tools/bench_sensors.mjs           # and where the page's main thread spends its time
+```
+
+Measures the simulator as ROS 2 uses it. It starts the bridge on free ports, a node that subscribes to the sensor topics as RViz would ([`count_topics.py`](#toolsroscount_topicspy)) and the page in headless Chrome on the GPU, runs the scenario for 15 seconds (`SECS`) and prints:
+
+- the real-time factor and the view's frame rate;
+- the rate each topic arrived at, per second of wall-clock time and of simulation time;
+- the point clouds and images the link left out, and with images subscribed, how many the page sent (a Python subscriber receives fewer large images than are published);
+- how busy the GPU was (NVIDIA only, the whole GPU).
+
+`PROFILE=1` adds the functions the page's main thread spent most time in, in ms per second. `WEB=/path/to/web` measures another copy of the page, for instance one from an earlier commit. `THROTTLE=3` slows the page's CPU three times (Chrome's CPU throttling), a rough stand-in for a slower computer. `GPU_RAYS=0` resolves lidar rays on the page instead of on the GPU, and `LAZY_BONES=0` recomputes people's bones at every question, both for comparison. `W`, `H`, `QUALITY` and `GPU` are as for `bench_render.mjs`.
+
+Build the workspace and source ROS 2 first (it runs `ros2 run cohuro_bridge bridge`). It uses `ROS_DOMAIN_ID` 77 on this computer only, unless you set one, so it does not disturb a running ROS system. It needs Node 22 or newer and Google Chrome or Chromium.
+
+### `tools/ros/count_topics.py`
+
+```bash
+python3 tools/ros/count_topics.py                # LaserScan and PointCloud2 topics
+python3 tools/ros/count_topics.py --images raw   # and raw images (jpeg: compressed, all: both)
+```
+
+Subscribes, best effort, to every lidar topic and to the camera topics asked for, and prints the number of messages received so far per topic as one line of JSON a second. Subscribing to a camera's images is also what makes the simulator render them. A Python subscriber takes large raw images at about 15 a second, so use the lidar topics, or the count of images sent that `bench_sensors.mjs` prints, to judge whether the simulator keeps its rates.
 
 ## Documentation
 

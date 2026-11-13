@@ -13,30 +13,38 @@ What usually limits the frame rate is not the GPU's speed but the number of sepa
 - **Thin see-through parts are drawn in one pass.** Eyelashes, brows and the soft edges of hair are transparent and two-sided, which three.js would otherwise draw twice and set up again each time, for every person in every render.
 - **Ambient occlusion is computed from the depth of the view just drawn**, so the scene is not drawn a second time for it.
 - **A sensor measuring at the same moment as another reuses its scene setup**: the scene's positions are worked out once per simulation step, not once per lidar.
+- **Bones work out where they are only when asked.** The poses laid over the animation clips (a head turning to look, hands on a keyboard, a desk or a stair rail, feet on steps) ask for bones' positions several hundred times a person, turning bones in between. While people are posed, a bone's position is computed once per change instead of at every question, and bones nobody asks about (fingers, mostly) wait for the pass the renderer makes anyway.
+- **A lidar's rays are resolved on the GPU.** A sweep is drawn as a depth image, and a second small pass finds each ray's range in it, so what comes back to the page is one number per ray: 80 kB for a Mid-360 sweep of 20,000 rays. The page only applies the range limits and the noise and builds the points.
+- **Everything the sensors measured in one frame comes back in one copy.** Fetching a result from the GPU is a round trip to the browser's GPU process that costs about the same for a 3 kB scan as for a megabyte of image, so the scans, point clouds and colour and depth images of a frame share one buffer and one round trip.
 
 ## Frame times
 
-Frame times on a desktop GTX 1070 with an i7-7700K, 1600 × 900, medium quality, measured with [`tools/bench_render.mjs`](tools.md#toolsbench_rendermjs) (CPU and GPU work, the GPU waited for):
+Frame times at 1600 × 900, medium quality, measured with [`tools/bench_render.mjs`](tools.md#toolsbench_rendermjs) (CPU and GPU work, the GPU waited for) on two computers: a desktop with a GTX 1070 and an i7-7700K, and a laptop with an RTX 2000 Ada and a Core Ultra 7 165H.
 
-| Scenario | Frame time | Draw calls |
-|---|---|---|
-| INRIA, two floors, 54 people | 19 ms (53 fps possible) | 1,360 |
-| Plaza, 22 people | 8.3 ms | 549 |
-| Office, 21 people | 8.4 ms | 351 |
-| Station, 26 people | 10.6 ms | 525 |
+| Scenario | Desktop, GTX 1070 | Laptop, RTX 2000 Ada | Draw calls |
+|---|---|---|---|
+| INRIA, two floors, 54 people | 19 ms (53 fps possible) | 10.5 ms (95 fps possible) | 1,360 |
+| Plaza, 22 people | 8.3 ms | 5.2 ms | 549 |
+| Office, 21 people | 8.4 ms | 5.0 ms | 351 |
+| Station, 26 people | 10.6 ms | 5.6 ms | 525 |
 
-Most of a frame's time is spent by the CPU, handing each draw call to the browser, not by the GPU: on this computer the GPU is busy a third of the time or less. So a faster CPU helps more than a faster GPU.
+Most of a frame's time is spent by the CPU, handing each draw call to the browser, not by the GPU: on both computers the GPU is busy about half the time or less. So a faster CPU helps more than a faster GPU.
 
-Lidars and cameras render the same scene, so the same measures apply to them. On the same computer, in the INRIA building: a 270° 2D lidar sweep takes about 2–3 ms, a Livox Mid-360 sweep about 7 ms and a 640 × 400 RGB-D image about 5 ms, read-back included (see [Cost](sensors.md#seeing-what-they-measure) for the others).
+Lidars and cameras render the same scene, so the same measures apply to them. On the laptop, in the INRIA building: a 270° 2D lidar sweep takes about 2 ms, a Livox Mid-360 sweep about 4 ms and a 640 × 400 RGB-D image about 4 ms to render and 3 to read back (see [Cost](sensors.md#seeing-what-they-measure) for the others).
 
 ## With ROS 2 and many sensors
 
-Sensors are rendered for every simulation step they are due in, so what they cost per simulated second is set by their rates, not by the view's frame rate. Shelfy in the INRIA building (two SICK TiM 2D lidars, a Mid-360 and an RGB-D camera, all at 20 Hz) with ROS connected, on the GTX 1070 computer above:
+Sensors are rendered for every simulation step they are due in, so what they cost per simulated second is set by their rates, not by the view's frame rate. Shelfy in the INRIA building (two SICK TiM 2D lidars, a Mid-360 and an RGB-D camera, all at 20 Hz) with ROS connected, on the two computers above (real-time factor, and the view's frame rate):
 
-| | Real-time factor | View |
+| | Desktop, GTX 1070 | Laptop, RTX 2000 Ada |
 |---|---|---|
-| Lidars | 1.0 | 25 fps |
-| Lidars and the RGB-D camera, subscribed to | 1.0 | 15 fps |
+| Lidars | 1.0, 25 fps | 1.0, 60 fps |
+| Lidars and the RGB-D camera, raw colour and depth subscribed to | 1.0, 15 fps | 1.0, 60 fps |
+| The same with every sensor at its fastest, 30 Hz | | 1.0, 45–60 fps |
+| The laptop with the page's CPU slowed three times: lidars | | 1.0, 15 fps |
+| ... and the RGB-D camera | | 0.8–0.97, 9 fps |
+
+[`tools/bench_sensors.mjs`](tools.md#toolsbench_sensorsmjs) measures this on your computer.
 
 When a computer cannot render all the sensors in real time, the simulation runs slower than real time rather than the view stalling: each frame spends at most what keeps the view at about 10 frames a second on the simulation, and the clock then shows the real-time factor, e.g. `42.0 s · 0.8×`. Sensors keep their rates in simulation time and ROS follows `/clock`, so Nav2 (with `use_sim_time`) sees the same data, only later. To get back to real time, lower `rate`, `samples` or the image size in the Sensors card, or switch off the sensors you don't need.
 

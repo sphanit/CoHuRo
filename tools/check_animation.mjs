@@ -7,6 +7,8 @@
 //
 //   node tools/check_animation.mjs                 # all scenarios
 //   node tools/check_animation.mjs plaza frontal   # only these
+//   GPU=default node tools/check_animation.mjs     # on the GPU instead of software WebGL (GPU=nvidia: the NVIDIA GPU
+//                                                  # of a laptop with two), several times faster
 //   CHROME=/path/to/chrome node tools/check_animation.mjs
 //
 // Needs Node 22+ and Google Chrome or Chromium. Exits with status 1 if any check fails.
@@ -36,8 +38,12 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 // ---- headless Chrome with the DevTools protocol
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
 const prof = await mkdtemp(join(tmpdir(), 'cohuro-anim-'));
-const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-  '--no-first-run', '--window-size=640,400', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+// Software WebGL unless GPU is set: it needs no GPU, so it runs anywhere (the same choices as tools/bench_render.mjs).
+const GPU = process.env.GPU || 'swiftshader', env = { ...process.env };
+if (GPU === 'nvidia') Object.assign(env, { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __VK_LAYER_NV_optimus: 'NVIDIA_only' });
+const gpuFlags = GPU === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'];
+const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, ...gpuFlags,
+  '--no-first-run', '--window-size=640,400', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env });
 const wsUrl = await new Promise((ok, bad) => {
   let buf = ''; const t = setTimeout(() => bad(new Error('Chrome did not start')), 20000);
   proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on (ws:\S+)/); if (m) { clearTimeout(t); ok(m[1]); } });
@@ -63,7 +69,7 @@ try {
   await cmd('Page.navigate', { url });
   for (let i = 0; i < 240; i++) { if (await js(`!!window.__cohuro && !document.getElementById('loading')`).catch(() => false)) break; await sleep(500); }
   if (!(await js(`!!window.__cohuro`))) throw new Error('page did not finish loading');
-  await js(`window.__cohuro.R.setQuality('low'); true`);  // software WebGL in headless Chrome is slow
+  if (GPU === 'swiftshader') await js(`window.__cohuro.R.setQuality('low'); true`);  // software WebGL in headless Chrome is slow
 
   // In-page probe: per active person, head yaw relative to the body, and the head/neck local rotations.
   await js(`window.__animProbe = () => {

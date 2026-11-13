@@ -104,8 +104,11 @@ It needs only Node (18 or newer) and exits with status 1 when it reports anythin
 `tools/check_animation.mjs` loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. It then restarts each scenario while paused, as the play button does after a trial ends, and checks that every animation clip's time is a number. Run it after changing `render.js`, characters or animations:
 
 ```bash
-node tools/check_animation.mjs            # all scenarios, about 5 minutes
-node tools/check_animation.mjs doorway    # one scenario
+node tools/check_animation.mjs               # all scenarios, about 6 minutes
+node tools/check_animation.mjs doorway       # one scenario
+GPU=default node tools/check_animation.mjs   # on the GPU: all scenarios in about 3 minutes
 ```
+
+It renders with software WebGL unless `GPU` is set, so it runs on computers without a GPU. `GPU=default` uses the browser's GPU and `GPU=nvidia` the NVIDIA GPU of a Linux laptop with two.
 
 It needs Node 22 or newer and Google Chrome or Chromium (set `CHROME=/path/to/chrome` if it isn't found), and exits with status 1 when a check fails.

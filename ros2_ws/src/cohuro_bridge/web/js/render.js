@@ -28,6 +28,32 @@ const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vect
 const _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3(), _r5 = new THREE.Vector3(), _r6 = new THREE.Vector3();
 const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3();
+
+// People's bones work out their world matrices on demand while people are posed (Renderer.update). The poses laid over
+// the clips (head, arms, hands, feet on stairs) ask for bones' world positions and rotations several hundred times a
+// person, and turn bones in between. three.js answers each question by recomputing the bone's whole chain of parents
+// up to the scene, and each turn (updateMatrixWorld) by recomputing every bone below it, fingers included: together
+// more than half of all the matrix work of a frame in a building full of seated people. So while posing:
+//   - a turn only notes when the bone changed (_ch),
+//   - a question brings the bone's chain up to date from the top, skipping every bone that was computed (_mw) after
+//     it and its parent last changed.
+// The numbers that come out are the same; nothing is computed twice or for nothing. Everything else (the renderer's
+// own pass over the scene before it draws, sensors, code outside update) gets three.js's own behaviour, which
+// recomputes all bones whatever these notes say. What the top bone hangs from (the person's holder and root) is not
+// lazy: update brings it up to date before a person is posed, which also marks the top bone as changed.
+let _posing = false, _tick = 1;
+const _updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld, _updateWorldMatrix = THREE.Object3D.prototype.updateWorldMatrix;
+function boneFresh(b) {
+  const p = b.parent; let ps = 0;
+  if (p._lazy) { boneFresh(p); ps = p._mw; }
+  if (b._mw > b._ch && b._mw > ps) return;
+  if (b.matrixAutoUpdate) b.updateMatrix();
+  b.matrixWorld.multiplyMatrices(p.matrixWorld, b.matrix);
+  b._mw = ++_tick;
+}
+function lazyUpdateMatrixWorld(force) { if (_posing) this._ch = ++_tick; else _updateMatrixWorld.call(this, force); }
+function lazyUpdateWorldMatrix(parents, children) { if (_posing && !children) boneFresh(this); else _updateWorldMatrix.call(this, parents, children); }
+function lazyBone(b) { b._lazy = true; b._mw = 0; b._ch = 1; b.updateMatrixWorld = lazyUpdateMatrixWorld; b.updateWorldMatrix = lazyUpdateWorldMatrix; }
 const _feet = { l: new THREE.Vector3(), r: new THREE.Vector3() }, _pitch = { l: 0, r: 0 };   // foot targets on stairs (_stairPose)
 // Pedestrian skeleton (the animation library's): joints the renderer turns on top of the animation, by canonical name
 const UAL_NAMES = { Head: 'Head', Neck: 'neck_01', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r' };
@@ -201,7 +227,8 @@ function rangeMaterial() {
 //   rgb    colour as rgb8 bytes in image row order: 3 bytes a pixel, 4 to a texel (images whose width * 3 is a
 //          multiple of 4; others use rgba)
 //   rgba   colour flipped to image row order, alpha 255 (for the JPEG encoder)
-// Cameras then read asynchronously (_readAsync: a pixel buffer and a fence), so nothing waits for the GPU at all.
+// Sensors then read asynchronously (_readAsync: a pixel buffer and a fence), so nothing waits for the GPU at all, and
+// everything read in one frame comes back in one copy (see _readAsync).
 // three.js compiles ShaderMaterial as GLSL ES 3.00 on WebGL2, hence texelFetch and floatBitsToUint.
 const PACK_VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const PACK_FRAG = {
@@ -231,7 +258,49 @@ void main() {
   ivec2 o = ivec2(gl_FragCoord.xy);
   gl_FragColor = vec4(texelFetch(tSrc, ivec2(o.x, textureSize(tSrc, 0).y - 1 - o.y), 0).rgb, 1.0);
 }`,
+  // A lidar's rays, resolved on the GPU: sampleDepth above in GLSL, one output pixel per ray (x: its column of
+  // azimuths, y: its row of elevations) holding the ray's range as the 4 bytes of a float (0: nothing there). So a
+  // sweep reads back 4 bytes a ray instead of its whole depth atlas, and the page is left with the range check,
+  // the noise and the points. tSrc: the atlas. tRay (see _resolveRays): row 0 has, per column, where the ray
+  // crosses its sector's image (pixels across, x on the image plane, 1 / cos of the angle from the sector's axis)
+  // and the sector's first atlas column; row 1 has tan(elevation) per row. size, bottom, top: a sector's size in
+  // pixels and its vertical extent on the image plane. Single precision, where the page computes in double: ranges
+  // agree to a few micrometres (the atlas itself is single precision).
+  rays: `uniform sampler2D tSrc, tRay; uniform ivec2 size; uniform float bottom, top;
+int X0; float TOL;
+float inv(int i, int j) {
+  if (i < 0 || j < 0 || i >= size.x || j >= size.y) return 0.0;
+  float v = texelFetch(tSrc, ivec2(X0 + i, j), 0).r;
+  return v > 0.0 ? 1.0 / v : 0.0;
+}
+bool line(float p, float q, float r) { return p > 0.0 && q > 0.0 && r > 0.0 && abs(p - 2.0 * q + r) <= TOL; }
+float grad(int ni, int nj, float v, int di, int dj) {
+  float f1 = inv(ni + di, nj + dj), b1 = inv(ni - di, nj - dj);
+  if (line(v, f1, inv(ni + 2 * di, nj + 2 * dj)) || line(b1, v, f1)) return f1 - v;
+  if (line(inv(ni - 2 * di, nj - 2 * dj), b1, v)) return v - b1;
+  float gf = f1 - v, gb = v - b1;
+  return f1 > 0.0 && b1 > 0.0 && gf * gb > 0.0 && max(gf / gb, gb / gf) < 1.5 ? (gf + gb) * 0.5 : 0.0;
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(tRay, ivec2(p.x, 0), 0);
+  float fx = c.r, x = c.g, y = texelFetch(tRay, ivec2(p.y, 1), 0).r * c.b;
+  float fy = (y - bottom) / (top - bottom) * float(size.y) - 0.5;
+  int ni = clamp(int(floor(fx + 0.5)), 0, size.x - 1), nj = clamp(int(floor(fy + 0.5)), 0, size.y - 1);
+  X0 = int(c.a + 0.5);
+  float v = inv(ni, nj), d = 0.0;
+  if (v > 0.0) {
+    TOL = 3e-4 * v;
+    float dx = fx - float(ni), dy = fy - float(nj);
+    float r = v + grad(ni, nj, v, dx < 0.0 ? -1 : 1, 0) * abs(dx) + grad(ni, nj, v, 0, dy < 0.0 ? -1 : 1) * abs(dy);
+    d = (1.0 / (r > 0.0 ? r : v)) * sqrt(1.0 + x * x + y * y);
+  }
+  uint b = floatBitsToUint(d);
+  gl_FragColor = vec4(float(b & 255u), float((b >> 8u) & 255u), float((b >> 16u) & 255u), float(b >> 24u)) / 255.0;
+}`,
 };
+// Read-backs of one frame share a pixel buffer of this many bytes (a read that is larger gets its own).
+const READ_BATCH = 4 << 20;
 
 function skinShader(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',
@@ -1081,6 +1150,7 @@ export class Renderer {
     // crowded scene. Hidden, the walk skips them. Their world matrices, which the skinned meshes use, are still
     // updated (updateMatrixWorld ignores visibility). Nothing that is drawn hangs off a bone.
     root.traverse(o => { if (o.isBone && !o.parent?.isBone) o.visible = false; });
+    root.traverse(o => { if (o.isBone) lazyBone(o); });   // (see boneFresh)
     const holder = new THREE.Group(); holder.add(root);
     // stature: men about 1.76 m and women 1.64 m (older people 5 cm less), children their own height, the mannequin
     // 1.72 m; all varied by h.height
@@ -1207,7 +1277,7 @@ export class Renderer {
       const a = gesture(g, av.gestT);
       pitch += av.gest[g] * a.pitch; yaw += av.gest[g] * a.yaw;
     }
-    if (av.still && !engaged) { for (const [b, q] of av.still) b.quaternion.copy(q); yaw = 0; }
+    if (av.still && !engaged) { for (const [b, q] of av.still) { b.quaternion.copy(q); b.updateMatrixWorld(true); } yaw = 0; }
     else if (av.head && av.headRest) {  // the clip may already have the head turned: keep the total within 75° of the body
       av.head.getWorldQuaternion(_qa).premultiply(_qb.copy(av.holder.quaternion).invert()).multiply(_qe.copy(av.headRest).invert());
       _ve.set(0, 0, 1).applyQuaternion(_qa);
@@ -1731,8 +1801,13 @@ export class Renderer {
       for (const [b, q] of av.pose) b.quaternion.copy(q);
       av.mixer.update(dt);
       for (const [b, q] of av.pose) q.copy(b.quaternion);
-      if (stair) this._stairPose(h, av, stair, dt); else { av.stairLook = 0; av.railW = 0; av.stairDrop = 0; }
-      this._overlay(h, av, dt);
+      // Bones are lazy from here (see boneFresh): the holder and what else is not a bone is brought up to date now.
+      _posing = this.lazyBones !== false;
+      try {
+        av.holder.updateMatrixWorld(true);
+        if (stair) this._stairPose(h, av, stair, dt); else { av.stairLook = 0; av.railW = 0; av.stairDrop = 0; }
+        this._overlay(h, av, dt);
+      } finally { _posing = false; }
       // personal space: ellipse elongated in walking direction, red when a robot intrudes
       let near = 9; for (const r of sim.robots) if (Math.abs((r.y || 0) - (h.y || 0)) < 1.6) near = Math.min(near, Math.hypot(r.x - h.x, r.z - h.z) - r.r - h.r);
       const front = 1.0 + 0.6 * s;
@@ -1918,24 +1993,27 @@ export class Renderer {
   // Camera s of robot r for ROS, read back without waiting for the GPU. want: the forms wanted, so nothing is read
   // back or converted for a stream nobody takes. raw: rgb (rgb8, image row order), jpeg: rgba (opaque, image row
   // order, for a canvas to encode), depth: depth (32FC1 metres, NaN outside the depth range; RGB-D only).
-  // done({ w, h, rgb, rgba, depth }) is called from pollReads() once all of them are back.
+  // done({ w, h, rgb, rgba, depth }) is called from pollReads() once all of them are back. The arrays are only good
+  // during that call (see _readAsync): ros.js copies them into its messages.
   captureCameraAsync(r, s, want, done) {
     const depth = s.type === 'rgbd' && !!want.depth, T = this._renderCamera(r, s, { depth }), { w, h } = T;
     const img = { w, h, rgb: null, rgba: null, depth: null }, tight = (w * 3) % 4 === 0;
     let left = 0;
+    // its reads in one batch: they are handed over together
+    this._readRoom(w * h * ((want.raw && tight ? 3 : 0) + (want.jpeg || (want.raw && !tight) ? 4 : 0) + (depth ? 4 : 0)));
     const read = (rt, set) => { left++; this._readAsync(rt, b => { set(b); if (--left === 0) done(img); }); };
     if (want.raw && tight) read(this._pack('rgb', T.ldr.texture, w, h), b => { img.rgb = b; });
     if (want.jpeg || (want.raw && !tight)) read(this._pack('rgba', T.ldr.texture, w, h), b => {
-      if (want.jpeg) img.rgba = new Uint8ClampedArray(b.buffer);
+      if (want.jpeg) img.rgba = new Uint8ClampedArray(b.buffer, b.byteOffset, b.length);
       if (want.raw && !tight) { const rgb = img.rgb = new Uint8Array(w * h * 3); for (let k = 0, n = w * h; k < n; k++) { rgb[k * 3] = b[k * 4]; rgb[k * 3 + 1] = b[k * 4 + 1]; rgb[k * 3 + 2] = b[k * 4 + 2]; } }
     });
-    if (depth) read(this._pack('float', T.depth.texture, w, h, { flip: 1, range: 1, lo: s.depthMin, hi: s.depthMax }), b => { img.depth = new Float32Array(b.buffer); });
+    if (depth) read(this._pack('float', T.depth.texture, w, h, { flip: 1, range: 1, lo: s.depthMin, hi: s.depthMax }), b => { img.depth = new Float32Array(b.buffer, b.byteOffset, b.length >> 2); });
     if (!left) done(img);
   }
   // The same, waiting for the result (scripts and tests).
   captureCamera(sim, r, s, want = { raw: true, depth: true }) {
     let out = null;
-    this.captureCameraAsync(r, s, want, img => { out = img; });
+    this.captureCameraAsync(r, s, want, img => { out = { ...img, rgb: img.rgb?.slice() ?? null, rgba: img.rgba?.slice() ?? null, depth: img.depth?.slice() ?? null }; });
     this.pollReads(true);
     return out;
   }
@@ -1961,37 +2039,62 @@ export class Renderer {
   }
   // Read render target rt (RGBA8) into a pixel buffer; done(Uint8Array) once the GPU has written it (pollReads).
   // The read is queued after everything drawn so far, so rt can be drawn into again at once.
+  // Reads are batched: every read until flushReads() goes into one pixel buffer, one after the other, under one
+  // fence, and pollReads() copies the whole batch back at once. Each copy out of a pixel buffer is a round trip to
+  // the browser's GPU process whatever its size, so a step with two lidars and a colour and depth image makes one
+  // instead of four. done() gets a view into memory that the next batch is copied into as well (allocating and
+  // clearing megabytes for every image costs as much again): mind byteOffset, and copy what is to be kept.
   _readAsync(rt, done) {
     const R3 = this.renderer, gl = R3.getContext(), w = rt.width, h = rt.height, bytes = w * h * 4;
     if (!this._pbo) { this._pbo = new Map(); this._reads = []; }
-    const pool = this._pbo.get(bytes) || [], buf = pool.pop() || gl.createBuffer();
+    this._readRoom(bytes);
+    let b = this._batch;
     const prev = R3.getRenderTarget();
     R3.setRenderTarget(rt);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    if (!b) {
+      const cap = Math.max(READ_BATCH, this._readNeed), buf = this._pbo.get(cap)?.pop() || gl.createBuffer();
+      b = this._batch = { buf, cap, used: 0, items: [], sync: null }; this._readNeed = 0;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, cap, gl.STREAM_READ);
+    } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b.buf);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b.used);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     R3.setRenderTarget(prev);
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    b.items.push({ at: b.used, bytes, done }); b.used += bytes;
+  }
+  // Make sure the reads that follow, `bytes` in all, go into one batch: close the open one if they don't fit.
+  _readRoom(bytes) {
+    if (this._batch && this._batch.used + bytes > this._batch.cap) this.flushReads();
+    if (!this._batch) this._readNeed = Math.max(this._readNeed || 0, bytes);   // (the new batch will hold them)
+  }
+  // Close the batch of reads made so far and send it to the GPU. Call it when a frame's sensors are done (and before
+  // the view is drawn, so the fence does not wait for that): pollReads() hands the batch over once the GPU is through.
+  flushReads() {
+    const b = this._batch; if (!b) return;
+    const gl = this.renderer.getContext();
+    this._batch = null;
+    b.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
-    this._reads.push({ buf, bytes, sync, done });
+    this._reads.push(b);
   }
   // Hand over the reads the GPU has finished, in the order they were made. wait: all of them, waiting if need be.
   // A browser only signals fences between tasks, so a read made in this task is ready in a later one.
   pollReads(wait = false) {
+    if (wait) this.flushReads();
     const reads = this._reads; if (!reads?.length) return;
     const gl = this.renderer.getContext();
     while (reads.length) {
-      const r = reads[0];
-      if (!wait && gl.clientWaitSync(r.sync, 0, 0) === gl.TIMEOUT_EXPIRED) break;
+      const b = reads[0];
+      if (!wait && gl.clientWaitSync(b.sync, 0, 0) === gl.TIMEOUT_EXPIRED) break;
       reads.shift();
-      gl.deleteSync(r.sync);
-      const out = new Uint8Array(r.bytes);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.buf);
-      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
+      gl.deleteSync(b.sync);
+      if (!this._readOut || this._readOut.length < b.used) this._readOut = new Uint8Array(Math.max(b.used, READ_BATCH));
+      const out = this._readOut;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b.buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out, 0, b.used);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      const pool = this._pbo.get(r.bytes) || []; if (pool.length < 8) pool.push(r.buf); else gl.deleteBuffer(r.buf); this._pbo.set(r.bytes, pool);
-      try { r.done(out); } catch (e) { console.warn('Sensor read-back failed:', e); }
+      const pool = this._pbo.get(b.cap) || []; if (pool.length < 4) pool.push(b.buf); else gl.deleteBuffer(b.buf); this._pbo.set(b.cap, pool);
+      for (const it of b.items) try { it.done(out.subarray(it.at, it.at + it.bytes)); } catch (e) { console.warn('Sensor read-back failed:', e); }
     }
   }
 
@@ -2120,6 +2223,9 @@ export class Renderer {
   // distance where it passes through the image (see sampleDepth: exact on flat surfaces, nothing blended across edges).
   // So lidars see the actual shapes: people's legs and arms in their current pose, furniture, trees, the floor, the
   // ceiling and imported world meshes.
+  // The rays are resolved on the GPU too (_resolveRays), so what is read back is one range per ray. gpuRays = false
+  // reads the atlas back and resolves them on the page instead (_rayRanges): the reference the shader is checked
+  // against, and what a lidar with more rays across than a texture is wide uses.
   // done: read back without waiting for the GPU, and hand the result to done() from pollReads(); lidarScan then
   // returns true. Without it the result is returned at once (scripts and tests).
   lidarScan(sim, r, s, done = null) {
@@ -2134,6 +2240,7 @@ export class Renderer {
     sc.background = null; sc.fog = null; sc.overrideMaterial = mat; R3.setClearColor(0x000000, 0);
     this._rangeSwap(true);
     const rt = plan.rt;
+    let res = null;
     try {
       rt.scissorTest = false; rt.viewport.set(0, 0, plan.W, plan.h); R3.setRenderTarget(rt); R3.clear();
       for (const q of plan.sectors) {   // each sector into its own columns of the atlas
@@ -2145,53 +2252,106 @@ export class Renderer {
         rt.viewport.set(q.x0, 0, q.w, q.h); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
         R3.setRenderTarget(rt); R3.render(sc, cam);
       }
-      const packed = this._pack('float', rt.texture, plan.W, plan.h);   // one read for the whole sweep, 4 bytes a pixel
-      if (done) this._readAsync(packed, b => done(this._lidarRays(s, pose, g, plan, new Float32Array(b.buffer))));
-      else R3.readRenderTargetPixels(packed, 0, 0, plan.W, plan.h, plan.bytes);
+      const cap = R3.capabilities.maxTextureSize;
+      if (this.gpuRays !== false && g.n <= cap && g.m <= cap) {
+        const out = this._resolveRays(g, plan);   // one read for the whole sweep, 4 bytes a ray
+        if (done) this._readAsync(out, b => done(this._lidarResult(s, pose, g, new Float32Array(b.buffer, b.byteOffset, b.length >> 2))));
+        else { const y = plan.rays; R3.readRenderTargetPixels(out, 0, 0, g.n, g.m, y.bytes); res = this._lidarResult(s, pose, g, y.buf); }
+      } else {
+        const packed = this._pack('float', rt.texture, plan.W, plan.h);   // the whole atlas, 4 bytes a pixel
+        if (done) this._readAsync(packed, b => done(this._lidarResult(s, pose, g, this._rayRanges(g, plan, new Float32Array(b.buffer, b.byteOffset, b.length >> 2)))));
+        else { R3.readRenderTargetPixels(packed, 0, 0, plan.W, plan.h, plan.bytes); res = this._lidarResult(s, pose, g, this._rayRanges(g, plan, plan.buf)); }
+      }
     } finally {
       rt.scissorTest = false;
       sc.background = bg; sc.fog = fog; sc.overrideMaterial = null; R3.setClearColor(cc, ca);
       this._rangeSwap(false);
       this._sensorEnd(st);
     }
-    return done ? true : this._lidarRays(s, pose, g, plan, plan.buf);
+    return done ? true : res;
   }
-  // The rays of a lidar sweep from its depth atlas buf (one float a pixel), measured from pose with the grid g.
-  _lidarRays(s, pose, g, plan, buf) {
-    // Rays: azimuth a and elevation e in the sensor frame. In a sector camera looking at azimuth c, the ray crosses the
-    // image plane at x = -tan(a - c) (azimuth grows to the left, image x to the right), y = tan(e) / cos(a - c).
-    // The depth there comes from sampleDepth (exact on flat surfaces, no points floating between a person and the
-    // wall behind). Range = depth · |(x, y, 1)|.
-    // What depends on the azimuth only (sector, x, 1 / cos(a - c), image column, direction) is worked out once per
-    // column and what depends on the elevation once per row: a 3D lidar has thousands of rays per row.
-    const { n, m, inc, a0, e0, einc } = g, two = s.type === 'lidar2d', noise = s.noise || 0;
-    const ranges = two ? new Array(n) : null, pts = two ? null : new Float32Array(n * m * 3);
-    const cq = new Int32Array(n), cx = new Float64Array(n), cic = new Float64Array(n), cfx = new Float64Array(n), cca = new Float64Array(n), csa = new Float64Array(n);
+  // Where the rays of a sweep cross the sector images. Rays: azimuth a and elevation e in the sensor frame. In a sector
+  // camera looking at azimuth c, the ray crosses the image plane at x = -tan(a - c) (azimuth grows to the left, image
+  // x to the right), y = tan(e) / cos(a - c). The depth there comes from sampleDepth (exact on flat surfaces, no points
+  // floating between a person and the wall behind). Range = depth · |(x, y, 1)|.
+  // What depends on the azimuth only is worked out once per column, here: its sector (q), x, 1 / cos(a - c) (ic) and
+  // the image column (fx, in pixels). A 3D lidar has thousands of rays per row.
+  _rayColumns(g, plan) {
+    const { n, inc, a0 } = g, q = new Int32Array(n), x = new Float64Array(n), ic = new Float64Array(n), fx = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const a = a0 + i * inc, qi = Math.min(plan.sectors.length - 1, Math.max(0, Math.floor((a - plan.a0) / plan.width)));
-      const q = plan.sectors[qi], l = a - q.center, x = -Math.tan(l);
-      cq[i] = qi; cx[i] = x; cic[i] = 1 / Math.cos(l); cfx[i] = (x - q.left) / (q.right - q.left) * q.w - 0.5; cca[i] = Math.cos(a); csa[i] = Math.sin(a);
+      const sq = plan.sectors[qi], l = a - sq.center;
+      q[i] = qi; x[i] = -Math.tan(l); ic[i] = 1 / Math.cos(l); fx[i] = (x[i] - sq.left) / (sq.right - sq.left) * sq.w - 0.5;
     }
-    let k = 0;
-    for (let j = 0; j < m; j++) {
-      const e = e0 + j * einc, te = Math.tan(e), ce = Math.cos(e), se = Math.sin(e);
-      for (let i = 0; i < n; i++) {
-        const q = plan.sectors[cq[i]], x = cx[i], y = te * cic[i];
+    return { q, x, ic, fx };
+  }
+  // Resolve the rays of the sweep just drawn into plan.rt on the GPU (PACK_FRAG.rays), and return the target that
+  // holds them: g.n x g.m pixels, a ray's range as a float in each, rows of elevations from the lowest. The table of
+  // ray positions (tRay) is uploaded again only when the grid moved (each sweep of a 'nonrepetitive' lidar).
+  _resolveRays(g, plan) {
+    const R3 = this.renderer, { n, m } = g;
+    let y = plan.rays;
+    if (!y) {
+      const W = Math.max(n, m), opt = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false };
+      y = plan.rays = { data: new Float32Array(W * 2 * 4), W, a0: NaN, e0: NaN, rt: new THREE.WebGLRenderTarget(n, m, opt), bytes: new Uint8Array(n * m * 4) };
+      y.tex = new THREE.DataTexture(y.data, W, 2, THREE.RGBAFormat, THREE.FloatType);
+      y.buf = new Float32Array(y.bytes.buffer);
+    }
+    if (y.a0 !== g.a0 || y.e0 !== g.e0) {
+      const c = this._rayColumns(g, plan), d = y.data, r1 = y.W * 4;
+      for (let i = 0; i < n; i++) { d[i * 4] = c.fx[i]; d[i * 4 + 1] = c.x[i]; d[i * 4 + 2] = c.ic[i]; d[i * 4 + 3] = plan.sectors[c.q[i]].x0; }
+      for (let j = 0; j < m; j++) d[r1 + j * 4] = Math.tan(g.e0 + j * g.einc);
+      y.a0 = g.a0; y.e0 = g.e0; y.tex.needsUpdate = true;
+    }
+    const quad = this._rayQuad ??= new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: PACK_VERT, fragmentShader: PACK_FRAG.rays,
+      uniforms: { tSrc: { value: null }, tRay: { value: null }, size: { value: new THREE.Vector2() }, bottom: { value: 0 }, top: { value: 0 } }, depthTest: false, depthWrite: false }));
+    const U = quad.material.uniforms, q0 = plan.sectors[0];
+    U.tSrc.value = plan.rt.texture; U.tRay.value = y.tex; U.size.value.set(q0.w, q0.h); U.bottom.value = q0.bottom; U.top.value = q0.top;
+    const prev = R3.getRenderTarget();
+    R3.setRenderTarget(y.rt); quad.render(R3); R3.setRenderTarget(prev);
+    return y.rt;
+  }
+  // The same on the page: the range of every ray (0: nothing there) from the sweep's depth atlas buf, one float a pixel.
+  _rayRanges(g, plan, buf) {
+    const { n, m, e0, einc } = g, c = this._rayColumns(g, plan), out = new Float64Array(n * m);
+    for (let j = 0, k = 0; j < m; j++) {
+      const te = Math.tan(e0 + j * einc);
+      for (let i = 0; i < n; i++, k++) {
+        const q = plan.sectors[c.q[i]], x = c.x[i], y = te * c.ic[i];
         const fy = (y - q.bottom) / (q.top - q.bottom) * q.h - 0.5;
-        const z = sampleDepth(buf, plan.W, q.x0, q.w, q.h, cfx[i], fy), d = z * Math.sqrt(1 + x * x + y * y);
-        const ok = d > s.rangeMin && d <= s.rangeMax;
-        const v = ok ? d + (noise ? noise * (Math.random() + Math.random() + Math.random() - 1.5) : 0) : 0;
-        if (two) ranges[i] = ok ? Math.max(s.rangeMin, v) : Infinity;
-        else if (ok) { pts[k++] = ce * cca[i] * v; pts[k++] = ce * csa[i] * v; pts[k++] = se * v; }
+        out[k] = sampleDepth(buf, plan.W, q.x0, q.w, q.h, c.fx[i], fy) * Math.sqrt(1 + x * x + y * y);
       }
     }
-    return two ? { kind: 'scan', pose, ranges, angleMin: a0, angleInc: inc, rangeMin: s.rangeMin, rangeMax: s.rangeMax }
-      : { kind: 'points', pose, points: pts.subarray(0, k) };
+    return out;
+  }
+  // A sweep's result from the ranges d of its rays (row after row of elevations), measured from pose with the grid g:
+  // those within the lidar's range, with its noise, as a scan (2D) or as points in the sensor frame (3D).
+  _lidarResult(s, pose, g, d) {
+    const { n, m, inc, a0, e0, einc } = g, two = s.type === 'lidar2d', noise = s.noise || 0, lo = s.rangeMin, hi = s.rangeMax;
+    const jit = () => noise * (Math.random() + Math.random() + Math.random() - 1.5);
+    if (two) {
+      const ranges = new Array(n);
+      for (let i = 0; i < n; i++) { const v = d[i]; ranges[i] = v > lo && v <= hi ? Math.max(lo, noise ? v + jit() : v) : Infinity; }
+      return { kind: 'scan', pose, ranges, angleMin: a0, angleInc: inc, rangeMin: lo, rangeMax: hi };
+    }
+    const pts = new Float32Array(n * m * 3), ca = new Float64Array(n), sa = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const a = a0 + i * inc; ca[i] = Math.cos(a); sa[i] = Math.sin(a); }
+    let k = 0;
+    for (let j = 0, r = 0; j < m; j++) {
+      const e = e0 + j * einc, ce = Math.cos(e), se = Math.sin(e);
+      for (let i = 0; i < n; i++, r++) {
+        let v = d[r];
+        if (!(v > lo && v <= hi)) continue;
+        if (noise) v += jit();
+        pts[k++] = ce * ca[i] * v; pts[k++] = ce * sa[i] * v; pts[k++] = se * v;
+      }
+    }
+    return { kind: 'points', pose, points: pts.subarray(0, k) };
   }
   // The sectors of a lidar (cached per configuration): k sectors of hfov / k each, widened by one ray on either side
   // (for the 'nonrepetitive' shift), vertical extent covering the elevation range at the sector's edges (2D lidars get
   // a thin band around the horizon), elevations clamped to ±80°. The sectors are drawn side by side into one float
-  // render target (the atlas), read back at once.
+  // render target (the atlas).
   _lidarPlan(s, g) {
     const key = [s.type, s.hfov, s.samples, s.channels, s.vfov?.join(','), s.pattern].join('|');
     this._lidarPlans ??= new Map();
@@ -2214,7 +2374,7 @@ export class Renderer {
     p.rt = new THREE.WebGLRenderTarget(p.W, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     p.bytes = new Uint8Array(p.W * h * 4); p.buf = new Float32Array(p.bytes.buffer);   // packed: one float a pixel
     if (this._lidarPlans.size >= 16) {   // sensors edited many times: drop the oldest plan
-      const [old, op] = this._lidarPlans.entries().next().value; op.rt.dispose(); this._lidarPlans.delete(old);
+      const [old, op] = this._lidarPlans.entries().next().value; op.rt.dispose(); op.rays?.rt.dispose(); op.rays?.tex.dispose(); this._lidarPlans.delete(old);
     }
     this._lidarPlans.set(key, p);
     return p;

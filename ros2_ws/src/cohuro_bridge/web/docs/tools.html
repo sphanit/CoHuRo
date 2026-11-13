@@ -317,6 +317,14 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td>Measures frame times, draw calls and the GPU used</td>
 </tr>
 <tr>
+<td><a href="#toolsbench_sensorsmjs"><code>tools/bench_sensors.mjs</code></a></td>
+<td>Measures whether the computer keeps up with a robot's sensors over ROS 2</td>
+</tr>
+<tr>
+<td><a href="#toolsroscount_topicspy"><code>tools/ros/count_topics.py</code></a></td>
+<td>Counts the sensor messages arriving on ROS 2 topics</td>
+</tr>
+<tr>
 <td><a href="#toolsbuild_docspy"><code>tools/build_docs.py</code></a></td>
 <td>Builds the in-app documentation from the pages in <code>docs/</code></td>
 </tr>
@@ -790,6 +798,30 @@ node<span class="w"> </span>tools/bench_render.mjs<span class="w"> </span>inria_
 </code></pre></div>
 
 <p>Loads each scenario in headless Chrome on the GPU, lets it run for a few seconds, then times 120 frames (<code>FRAMES</code>): posing everyone (<code>update</code>), and drawing with the GPU's work finished (<code>draw</code>). It prints the medians, the frame rate they allow, the page's own frame rate (60 at most where the display syncs), and the draw calls and triangles of one frame. The first line names the GPU the browser used. <code>GPU=swiftshader</code> measures software WebGL instead. Use it before and after changes to the renderer or to large worlds. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>).</p>
+<h3 id="toolsbench_sensorsmjs"><code>tools/bench_sensors.mjs</code></h3>
+<div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">                     </span><span class="c1"># INRIA with Shelfy, lidars subscribed</span>
+<span class="nv">IMAGES</span><span class="o">=</span>raw<span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">          </span><span class="c1"># and the raw colour and depth images (or jpeg, all)</span>
+<span class="nv">RATE</span><span class="o">=</span><span class="m">60</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">             </span><span class="c1"># every sensor at 60 Hz, to overload it</span>
+<span class="nv">GPU</span><span class="o">=</span>nvidia<span class="w"> </span><span class="nv">SECS</span><span class="o">=</span><span class="m">30</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w"> </span>ros_nav2
+<span class="nv">THROTTLE</span><span class="o">=</span><span class="m">3</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">          </span><span class="c1"># as on a computer with a CPU three times slower</span>
+<span class="nv">PROFILE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">           </span><span class="c1"># and where the page&#39;s main thread spends its time</span>
+</code></pre></div>
+
+<p>Measures the simulator as ROS 2 uses it. It starts the bridge on free ports, a node that subscribes to the sensor topics as RViz would (<a href="#toolsroscount_topicspy"><code>count_topics.py</code></a>) and the page in headless Chrome on the GPU, runs the scenario for 15 seconds (<code>SECS</code>) and prints:</p>
+<ul>
+<li>the real-time factor and the view's frame rate;</li>
+<li>the rate each topic arrived at, per second of wall-clock time and of simulation time;</li>
+<li>the point clouds and images the link left out, and with images subscribed, how many the page sent (a Python subscriber receives fewer large images than are published);</li>
+<li>how busy the GPU was (NVIDIA only, the whole GPU).</li>
+</ul>
+<p><code>PROFILE=1</code> adds the functions the page's main thread spent most time in, in ms per second. <code>WEB=/path/to/web</code> measures another copy of the page, for instance one from an earlier commit. <code>THROTTLE=3</code> slows the page's CPU three times (Chrome's CPU throttling), a rough stand-in for a slower computer. <code>GPU_RAYS=0</code> resolves lidar rays on the page instead of on the GPU, and <code>LAZY_BONES=0</code> recomputes people's bones at every question, both for comparison. <code>W</code>, <code>H</code>, <code>QUALITY</code> and <code>GPU</code> are as for <code>bench_render.mjs</code>.</p>
+<p>Build the workspace and source ROS 2 first (it runs <code>ros2 run cohuro_bridge bridge</code>). It uses <code>ROS_DOMAIN_ID</code> 77 on this computer only, unless you set one, so it does not disturb a running ROS system. It needs Node 22 or newer and Google Chrome or Chromium.</p>
+<h3 id="toolsroscount_topicspy"><code>tools/ros/count_topics.py</code></h3>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/ros/count_topics.py<span class="w">                </span><span class="c1"># LaserScan and PointCloud2 topics</span>
+python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>--images<span class="w"> </span>raw<span class="w">   </span><span class="c1"># and raw images (jpeg: compressed, all: both)</span>
+</code></pre></div>
+
+<p>Subscribes, best effort, to every lidar topic and to the camera topics asked for, and prints the number of messages received so far per topic as one line of JSON a second. Subscribing to a camera's images is also what makes the simulator render them. A Python subscriber takes large raw images at about 15 a second, so use the lidar topics, or the count of images sent that <code>bench_sensors.mjs</code> prints, to judge whether the simulator keeps its rates.</p>
 <h2 id="documentation">Documentation</h2>
 <h3 id="toolsbuild_docspy"><code>tools/build_docs.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/build_docs.py
