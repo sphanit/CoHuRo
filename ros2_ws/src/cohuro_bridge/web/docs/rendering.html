@@ -225,7 +225,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <p class="part" data-part="5">Going further</p>
 <a href="characters.html">Characters and animation</a>
 <a href="rendering.html" class="on">Rendering speed</a>
-<div class="subs"><a href="#how-the-renderer-keeps-it-fast">How the renderer keeps it fast</a><a href="#frame-times">Frame times</a><a href="#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a><a href="#which-gpu-the-browser-uses">Which GPU the browser uses</a><a href="#still-slow">Still slow</a></div>
+<div class="subs"><a href="#how-the-renderer-keeps-it-fast">How the renderer keeps it fast</a><a href="#frame-times">Frame times</a><a href="#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a><a href="#when-the-browser-loses-the-gpu">When the browser loses the GPU</a><a href="#which-gpu-the-browser-uses">Which GPU the browser uses</a><a href="#still-slow">Still slow</a></div>
 <a href="extending.html">Extending the code</a>
 <a href="tools.html">Tools reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
@@ -330,6 +330,8 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </table></div>
 <p><a href="tools.html#toolsbench_sensorsmjs"><code>tools/bench_sensors.mjs</code></a> measures this on your computer.</p>
 <p>When a computer cannot render all the sensors in real time, the simulation runs slower than real time rather than the view stalling: each frame spends at most what keeps the view at about 10 frames a second on the simulation, and the clock then shows the real-time factor, e.g. <code>42.0 s · 0.8×</code>. Sensors keep their rates in simulation time and ROS follows <code>/clock</code>, so Nav2 (with <code>use_sim_time</code>) sees the same data, only later. To get back to real time, lower <code>rate</code>, <code>samples</code> or the image size in the Sensors card, or switch off the sensors you don't need.</p>
+<h2 id="when-the-browser-loses-the-gpu">When the browser loses the GPU</h2>
+<p>A driver reset, or sometimes the computer waking from sleep, takes the page's WebGL context away for a moment. While it is gone the view stands still and lidars measure against a simpler model on the CPU (see <a href="sensors.html#seeing-what-they-measure">Seeing what they measure</a>). When it comes back the page carries on by itself: the scene's lighting is made again, sensor measurements under way at that moment are given up, and the next ones are published as usual.</p>
 <h2 id="which-gpu-the-browser-uses">Which GPU the browser uses</h2>
 <p>View → Render quality shows the frame rate and the GPU. If it says <em>no GPU (software)</em>, the browser has hardware acceleration off or blocked: turn on <em>Use graphics acceleration when available</em> in its settings, then check <code>chrome://gpu</code>. Laptops with two GPUs (Intel or AMD, plus NVIDIA):</p>
 <ul>

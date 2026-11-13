@@ -296,10 +296,10 @@ Measures the simulator as ROS 2 uses it. It starts the bridge on free ports, a n
 
 - the real-time factor and the view's frame rate;
 - the rate each topic arrived at, per second of wall-clock time and of simulation time;
-- the point clouds and images the link left out, and with images subscribed, how many the page sent (a Python subscriber receives fewer large images than are published);
+- the point clouds and images the link left out, and with images subscribed, how many the page sent;
 - how busy the GPU was (NVIDIA only, the whole GPU).
 
-`PROFILE=1` adds the functions the page's main thread spent most time in, in ms per second. `WEB=/path/to/web` measures another copy of the page, for instance one from an earlier commit. `THROTTLE=3` slows the page's CPU three times (Chrome's CPU throttling), a rough stand-in for a slower computer. `GPU_RAYS=0` resolves lidar rays on the page instead of on the GPU, and `LAZY_BONES=0` recomputes people's bones at every question, both for comparison. `W`, `H`, `QUALITY` and `GPU` are as for `bench_render.mjs`.
+`PROFILE=1` adds the functions the page's main thread spent most time in, in ms per second. `WEB=/path/to/web` measures another copy of the page, for instance one from an earlier commit. The subscriber is reliable, as RViz's image displays are, so every message published is counted. `BEST_EFFORT=1` subscribes best effort instead, as `ros2 topic hz` does: megabyte images are then lost between the bridge and the subscriber (about a quarter of them on one computer), whatever the simulator does. `THROTTLE=3` slows the page's CPU three times (Chrome's CPU throttling), a rough stand-in for a slower computer. `GPU_RAYS=0` resolves lidar rays on the page instead of on the GPU, and `LAZY_BONES=0` recomputes people's bones at every question, both for comparison. `W`, `H`, `QUALITY` and `GPU` are as for `bench_render.mjs`.
 
 Build the workspace and source ROS 2 first (it runs `ros2 run cohuro_bridge bridge`). It uses `ROS_DOMAIN_ID` 77 on this computer only, unless you set one, so it does not disturb a running ROS system. It needs Node 22 or newer and Google Chrome or Chromium.
 
@@ -308,9 +308,10 @@ Build the workspace and source ROS 2 first (it runs `ros2 run cohuro_bridge brid
 ```bash
 python3 tools/ros/count_topics.py                # LaserScan and PointCloud2 topics
 python3 tools/ros/count_topics.py --images raw   # and raw images (jpeg: compressed, all: both)
+python3 tools/ros/count_topics.py --images raw --reliable
 ```
 
-Subscribes, best effort, to every lidar topic and to the camera topics asked for, and prints the number of messages received so far per topic as one line of JSON a second. Subscribing to a camera's images is also what makes the simulator render them. A Python subscriber takes large raw images at about 15 a second, so use the lidar topics, or the count of images sent that `bench_sensors.mjs` prints, to judge whether the simulator keeps its rates.
+Subscribes, best effort, to every lidar topic and to the camera topics asked for, and prints the number of messages received so far per topic as one line of JSON a second. Subscribing to a camera's images is also what makes the simulator render them. Best effort loses large raw images on the way (20 a second published arrive as about 15), so add `--reliable` to count what is published.
 
 ## Documentation
 

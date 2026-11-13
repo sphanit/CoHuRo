@@ -11,6 +11,8 @@
 //   WEB=/path/to/another/web node tools/bench_sensors.mjs # another copy of the page (an earlier commit, to compare)
 //   GPU_RAYS=0 node tools/bench_sensors.mjs               # lidar rays resolved on the page instead of the GPU
 //   LAZY_BONES=0 node tools/bench_sensors.mjs             # people's bone matrices recomputed at every question
+//   BEST_EFFORT=1 IMAGES=raw node tools/bench_sensors.mjs # subscribe best effort, as ros2 topic hz does: megabyte
+//                                                         # images are then lost on the way (reliable is the default)
 //   THROTTLE=3 node tools/bench_sensors.mjs               # the page's CPU slowed 3 times (Chrome's CPU throttling): a
 //                                                         # rough stand-in for a slower computer
 //   PROFILE=1 node tools/bench_sensors.mjs
@@ -44,7 +46,7 @@ process.on('SIGINT', () => { stopAll(); process.exit(1); });
 const bridge = start('ros2', ['run', 'cohuro_bridge', 'bridge', '--ros-args', '-p', `web_root:=${WEB}`, '-p', `http_port:=${httpPort}`, '-p', `ws_port:=${wsPort}`],
   { env: rosEnv, stdio: ['ignore', 'ignore', 'pipe'] });
 let bridgeLog = ''; bridge.stderr.on('data', d => { bridgeLog += d; });
-const counter = start('python3', [join(HERE, 'ros', 'count_topics.py'), '--images', IMAGES, ...(process.env.RELIABLE ? ['--reliable'] : [])], { env: rosEnv, stdio: ['ignore', 'pipe', 'inherit'] });
+const counter = start('python3', [join(HERE, 'ros', 'count_topics.py'), '--images', IMAGES, ...(process.env.BEST_EFFORT ? [] : ['--reliable'])], { env: rosEnv, stdio: ['ignore', 'pipe', 'inherit'] });
 let counts = {}, cbuf = '';
 counter.stdout.on('data', d => { cbuf += d; const lines = cbuf.split('\n'); cbuf = lines.pop(); for (const l of lines) try { counts = JSON.parse(l); } catch {} });
 const url = `http://127.0.0.1:${httpPort}/#${key}`;

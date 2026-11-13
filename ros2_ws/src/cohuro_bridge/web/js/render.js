@@ -336,6 +336,19 @@ export class Renderer {
   constructor(canvas, assets = 'assets/') {
     this.assets = assets;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    // A lost WebGL context (a driver reset, the computer waking up) takes the pixel buffers and fences of the sensor
+    // read-backs with it: three.js rebuilds what it made, these are ours. Reads under way are given up (their sensors
+    // measure again at their next turn) rather than handed over empty, and the buffers are not used again.
+    canvas.addEventListener('webglcontextlost', () => { this._reads = []; this._batch = null; this._pbo = new Map(); this._readNeed = 0; });
+    // What the GPU itself made is gone as well when the context comes back, and three.js cannot upload it again: the
+    // environment maps that light the scene (filtered from the room or the sky on the GPU). Without them the view and
+    // the camera images stay dark. Make them again and apply the lighting; the shadow map is drawn again too.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.roomEnv = null;
+      for (const H of Object.values(this.hdrCache || {})) { H.tex.needsPMREMUpdate = true; H.env = this.pmrem.fromEquirectangular(H.tex).texture; }
+      r.shadowMap.needsUpdate = true;
+      if (this.env) this._lighting(this.env).catch(e => console.warn('Lighting after a restored WebGL context:', e));
+    });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;

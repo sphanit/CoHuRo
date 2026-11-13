@@ -48,6 +48,10 @@ Sensors are rendered for every simulation step they are due in, so what they cos
 
 When a computer cannot render all the sensors in real time, the simulation runs slower than real time rather than the view stalling: each frame spends at most what keeps the view at about 10 frames a second on the simulation, and the clock then shows the real-time factor, e.g. `42.0 s · 0.8×`. Sensors keep their rates in simulation time and ROS follows `/clock`, so Nav2 (with `use_sim_time`) sees the same data, only later. To get back to real time, lower `rate`, `samples` or the image size in the Sensors card, or switch off the sensors you don't need.
 
+## When the browser loses the GPU
+
+A driver reset, or sometimes the computer waking from sleep, takes the page's WebGL context away for a moment. While it is gone the view stands still and lidars measure against a simpler model on the CPU (see [Seeing what they measure](sensors.md#seeing-what-they-measure)). When it comes back the page carries on by itself: the scene's lighting is made again, sensor measurements under way at that moment are given up, and the next ones are published as usual.
+
 ## Which GPU the browser uses
 
 View → Render quality shows the frame rate and the GPU. If it says *no GPU (software)*, the browser has hardware acceleration off or blocked: turn on *Use graphics acceleration when available* in its settings, then check `chrome://gpu`. Laptops with two GPUs (Intel or AMD, plus NVIDIA):
