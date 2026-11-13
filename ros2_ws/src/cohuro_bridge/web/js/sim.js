@@ -571,9 +571,9 @@ export class Sim {
   // 'open', holder and robot (while someone holds it for a robot) }.
   doorStates() {
     return this.doors.map(d => {
-      const H = this.humans.find(h => h.holdDoor?.d === d)?.holdDoor;
-      return { id: d.id, label: d.label || d.id, level: d.level || 0, open: d.open, state: !d.open ? 'closed' : d.open < 1 ? 'partial' : 'open',
-        ...(H ? { holder: H.h.id, robot: H.r.id, phase: H.phase } : {}) };
+      const H = this.humans.find(h => h.holdDoor?.d === d)?.holdDoor, waiting = this.robots.filter(r => r.doorWait === d.id).map(r => r.id);
+      return { id: d.id, label: d.label || d.id, level: d.level || 0, x: d.x, z: d.z, open: d.open, state: !d.open ? 'closed' : d.open < 1 ? 'partial' : 'open',
+        ...(H ? { holder: H.h.id, robot: H.r.id, phase: H.phase } : {}), ...(waiting.length ? { waiting } : {}) };
     });
   }
   // Elevators. callLift(id, level): send the car (doors close first, then it travels, then they open); calling it to
@@ -920,6 +920,7 @@ export class Sim {
       if (h.talk && this.talk.controlHuman(h, dt)) continue;  // in a conversation with a robot
       if (h.helpLift && this._helpLift(h, dt)) continue;      // operating an elevator for a robot
       if (h.holdDoor && this._holdDoorStep(h, dt)) continue;  // holding a door for a robot
+      if (h.follow && this._followStep(h, dt)) continue;      // following a robot it was asked to follow
       // 'hold': stay at (or walk back to) a fixed slot, e.g. in a circle or standing still; face the circle centre.
       if (h.state === 'hold') {
         const d = hyp(h.slot[0] - h.x, h.slot[1] - h.z);
@@ -1272,7 +1273,7 @@ export class Sim {
   // Free to help a robot: walking about (not seated, standing in a circle or queue, talking, on their phone, a child,
   // in a walking group, on the stairs, in an elevator, or already helping).
   _canHelp(h) {
-    return h.active && !h.seat && !h.talk && !h.helpLift && !h.holdDoor && !h.lift && h.state === 'move' && !h.queue && !h.chat && !h.phone
+    return h.active && !h.seat && !h.talk && !h.helpLift && !h.holdDoor && !h.follow && !h.lift && h.state === 'move' && !h.queue && !h.chat && !h.phone
       && h.model !== 'child' && this.t >= h.start && (h.sg?.members.length || 1) <= 1 && !this._onStairs(h.x, h.z, 0.2);
   }
   // Where someone stands to press an elevator's buttons: on the landing, beside the doors, on the side with more room.
@@ -1289,11 +1290,12 @@ export class Sim {
   _helpLift(h, dt) {
     const H = h.helpLift, r = H.r, L = H.L;
     H.t += dt; H.wait -= dt;
-    if (!this.robots.includes(r) || r.liftHelper !== h || !r.waitLift || H.t > 60 || (h.lv ?? 0) !== H.lv) { this._endHelp(h); return false; }
+    const asked = !H.manual && (r.liftHelper !== h || !r.waitLift);   // (asked by the robot: it no longer needs it)
+    if (!this.robots.includes(r) || asked || H.t > (H.timeout ?? 60) || (h.lv ?? 0) !== H.lv) { this._endHelp(h); return false; }
     h.faceYaw = Math.atan2(r.x - h.x, r.z - h.z);
     if (H.phase === 'reply') {             // stop, turn to the robot and answer
       h.desired = 0;
-      if (H.wait <= 0) { this.say(h, H.reply); H.phase = 'go'; H.btn = this._liftButton(L, H.lv); this._setGoal(h, H.btn[0], H.btn[1], H.lv); }
+      if (H.wait <= 0) { if (H.reply) this.say(h, H.reply); H.phase = 'go'; H.btn = this._liftButton(L, H.lv); this._setGoal(h, H.btn[0], H.btn[1], H.lv); }
       return true;
     }
     if (H.phase === 'go') {                // to the buttons
@@ -1305,6 +1307,13 @@ export class Sim {
     }
     h.desired = 0;
     if (H.wait > 0) return true;
+    if (H.phase === 'press' && H.manual) { // asked from ROS (humanTask): call the car here, send it on once the robot is in
+      if (!H.called) { this.callLift(L.id, H.lv); H.called = true; return true; }
+      const here = L.phase === 'idle' && L.at === H.lv && L.open, [x0, z0, x1, z1] = L.cab;
+      const inside = r.x > x0 + r.r && r.x < x1 - r.r && r.z > z0 + r.r && r.z < z1 - r.r && (r.lv ?? 0) === L.at && Math.abs(r.v || 0) < 0.1;
+      if (here && (H.to == null || inside)) { if (H.to != null) this.callLift(L.id, H.to); H.phase = 'leave'; H.wait = 1.5; }
+      return true;
+    }
     if (H.phase === 'press') {             // call the car (opens its doors if it is already here), then wait for the robot
       if (r.liftState === 'car' && L.phase === 'idle') { this.callLift(L.id, H.to); this.say(r, H.thanks); H.phase = 'leave'; H.wait = 1.5; }
       else if (!H.called && L.phase === 'idle' && !(L.at === r.lv && L.open)) { this.callLift(L.id, r.lv); H.called = true; }
@@ -1316,7 +1325,71 @@ export class Sim {
   _endHelp(h) {
     const H = h.helpLift; h.helpLift = null;
     if (H.r.liftHelper === h) H.r.liftHelper = null;
+    if (H.back?.state === 'hold' && H.back.slot) { h.state = 'hold'; h.slot = H.back.slot; }
     if (H.saved) this._setGoal(h, H.saved[0], H.saved[1], H.saved[2]); else { h.goal = null; h.path = null; }
+  }
+
+  // ----- a person doing something for a robot, on request (/humans/task) -----
+  // humanTask({ human, task, robot, ... }): one person (an id) does something for a robot, as if the robot had asked
+  // them and they said yes. robot: the robot it is for (default: the robot nearest the person on their floor).
+  //   follow  walks behind the robot, `dist` (1.4 m) back, across floors too, until `stop` or `timeout` (600 s; 0: no
+  //           limit), or until the robot is removed
+  //   lift    walks to the buttons of the elevator nearest the robot (or `lift`), calls the car to the floor, and once
+  //           the robot is in the car, sends it to `to` (default: the floor of the robot's goal when that is another
+  //           floor; none: they leave once the car is there with its doors open). Gives up after `timeout` (90 s).
+  //   stop    stops following, helping with an elevator, or holding a door (lets go of it)
+  // Following ends when the person is given another of these, or holds a door. Returns { human } or { error }.
+  humanTask(spec = {}) {
+    const hid = spec.human ?? spec.person ?? '', h = hid === '' ? null : this.findHuman(String(hid));
+    if (!h) return { error: hid === '' ? 'no person given' : `no person "${hid}"` };
+    const task = String(spec.task || '').toLowerCase();
+    if (task === 'stop') {
+      if (!h.follow && !h.helpLift && !h.holdDoor) return { error: `${h.id} is not doing anything for a robot` };
+      if (h.follow) this._endFollow(h);
+      if (h.helpLift) this._endHelp(h);
+      if (h.holdDoor) this.holdDoor({ door: h.holdDoor.d.id, open: 'release' });
+      return { human: h };
+    }
+    if (task !== 'follow' && task !== 'lift') return { error: `unknown task "${spec.task ?? ''}" (follow, lift or stop)` };
+    if (!h.active || this.t < h.start) return { error: `${h.id} is not in the scene` };
+    if (h.seat || h.talk || h.lift || h.helpLift || h.holdDoor || h.queue) return { error: `${h.id} is busy` };
+    const lv = h.lv ?? 0, dist = (a, x, z) => hyp(a.x - x, a.z - z);
+    const r = spec.robot ? this.findRobot(String(spec.robot)) : this.robots.filter(q => (q.lv ?? 0) === lv).sort((a, b) => dist(a, h.x, h.z) - dist(b, h.x, h.z))[0];
+    if (!r) return { error: spec.robot ? `no robot "${spec.robot}"` : `no robot on ${h.id}'s floor` };
+    let L = null, to = null;
+    if (task === 'lift') {
+      if ((r.lv ?? 0) !== lv) return { error: `${r.id} is on another floor than ${h.id}` };
+      const want = spec.lift == null || spec.lift === '' ? null : String(spec.lift);
+      L = this.lifts.filter(q => q.levels.includes(lv) && (!want || q.id === want || rosId(q.id) === rosId(want)))
+        .sort((a, b) => dist(r, a.doorAt[0], a.doorAt[1]) - dist(r, b.doorAt[0], b.doorAt[1]))[0];
+      if (!L) return { error: want ? `no elevator "${want}" stops at ${h.id}'s floor` : `no elevator stops at ${h.id}'s floor` };
+      const t0 = spec.to ?? spec.level;
+      to = t0 == null || t0 === '' ? (r.goal && (r.goal[2] ?? lv) !== lv ? r.goal[2] : null) : +t0;
+      if (to != null && !L.levels.includes(to)) return { error: `${L.id} does not stop at level ${to}` };
+    }
+    if (h.follow) this._endFollow(h);
+    const back = { state: h.state, slot: h.slot }, saved = h.goal ? [...h.goal] : null;
+    if (task === 'follow') h.follow = { r, dist: +spec.dist > 0 ? +spec.dist : 1.4, t: 0, timeout: spec.timeout ?? 600, replan: 0, back, saved };
+    else h.helpLift = { r, L, to, lv, phase: 'reply', t: 0, wait: 0.6, saved, back, manual: true, timeout: spec.timeout ?? 90, reply: spec.say ?? '', thanks: '' };
+    if (h.state === 'hold') h.state = 'move';
+    return { human: h };
+  }
+  // Following a robot (humanTask follow): aim followDist behind it, slow down when close, catch up when far.
+  _followStep(h, dt) {
+    const F = h.follow, R = F.r;
+    F.t += dt;
+    if (!this.robots.includes(R) || (F.timeout > 0 && F.t > F.timeout)) { this._endFollow(h); return false; }
+    if (h.lift) { h.desired = 0; return true; }   // riding an elevator
+    const d = hyp(R.x - h.x, R.z - h.z), fd = F.dist, other = (R.lv ?? 0) !== (h.lv ?? 0);
+    F.replan -= dt;
+    if (F.replan <= 0 || !h.goal) { F.replan = 0.8; this._setGoal(h, R.x - Math.sin(R.yaw) * fd, R.z - Math.cos(R.yaw) * fd, R.lv ?? 0); }
+    h.desired = other ? h.v0 : d < fd + 0.15 ? 0 : clamp((d - fd) * 1.2, 0, h.v0 * 1.15);
+    return true;
+  }
+  _endFollow(h) {
+    const F = h.follow; h.follow = null;
+    if (F.back.state === 'hold' && F.back.slot) { h.state = 'hold'; h.slot = F.back.slot; }
+    if (F.saved) this._setGoal(h, F.saved[0], F.saved[1], F.saved[2]); else { h.goal = null; h.path = null; }
   }
 
   // ----- holding a door for a robot -----
@@ -1346,6 +1419,7 @@ export class Sim {
     if (spec.human) {
       h = this.findHuman(spec.human); if (!h) return { error: `no person "${spec.human}"` };
       if (!h.active || h.seat || h.talk || h.lift || h.helpLift || h.holdDoor) return { error: `${h.id} is busy` };
+      if (h.follow && (h.lv ?? 0) === lv) this._endFollow(h);   // a follower asked to hold a door stops following
     } else {
       const G = spec.group && this.groups.find(g => g.spec.id === spec.group); if (spec.group && !G) return { error: `no group "${spec.group}"` };
       const ok = G ? x => x.active && !x.seat && !x.talk && !x.lift && !x.helpLift && !x.holdDoor : x => this._canHelp(x) && dist(x) < (spec.range ?? 15);

@@ -11,7 +11,7 @@
 //                   door's state, on every change)
 //   bridge -> page: hello_ack (bridge info, e.g. its TTS engine), pose_robot (the robot on /robot_pose), demand (the
 //                   camera streams that have subscribers), cmd_vel, goal, plan, control (play / pause /
-//                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, door_hold, tts_audio / tts_error
+//                   restart / speed ...), urdf, scenario, speech, speech_audio, interaction, door_hold, human_task, tts_audio / tts_error
 //
 // The socket lives in a worker (SOCKET_WORKER). A page's WebSocket sends from its main thread, so with a heavy frame
 // loop it gets only a little out per frame: a robot with cameras then queued hundreds of MB in the browser, with the
@@ -89,7 +89,7 @@ function rosSensor(s) {
 // waiting to go out; listeners are told about every state change.
 export class RosLink {
   constructor(app) {
-    this.app = app;               // { setGoal(id, x, z, yaw), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m), doorHold(data) }
+    this.app = app;               // { setGoal(id, x, z, yaw), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m), doorHold(data), humanTask(data) }
     this.worker = null; this.state = 'off'; this.error = ''; this.url = ''; this.backlog = 0; this.dropped = 0;
     this.sim = null; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.wMetrics = 0;
     this.info = null; this.rx = 0; this.tx = 0; this.listeners = new Set();
@@ -243,7 +243,9 @@ export class RosLink {
     if (sim !== this.sim) { this.sim = sim; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.humansKey = ''; this.doorsKey = ''; this.sendWorld(sim); }
     // doors: their state (closed / partial / open, how far, who holds it for which robot) whenever it changes
     if (sim.doors.length) {
-      const doors = sim.doorStates().map(d => ({ ...d, open: r3(d.open) })), key = JSON.stringify(doors);
+      // (position in ROS coordinates: x, y of the doorway's centre)
+      const doors = sim.doorStates().map(({ x, z, ...d }) => { const [X, Y] = toRos(x, z); return { ...d, x: r3(X), y: r3(Y), open: r3(d.open) }; });
+      const key = JSON.stringify(doors);
       if (key !== this.doorsKey) { this.doorsKey = key; this.send({ op: 'doors', t: r3(sim.t), doors }); }
     }
     this.queueLidars(lidars);
@@ -313,6 +315,7 @@ export class RosLink {
       case 'speech_audio': this.app.speechAudio?.(m); break;  // { kind, agent, mime, data (base64) } from an audio topic
       case 'interaction': this.app.interaction?.(m); break;   // { cmd: start | response | end, data }
       case 'door_hold': this.app.doorHold?.(m.data); break;   // from /door/hold
+      case 'human_task': this.app.humanTask?.(m.data); break; // from /humans/task
       case 'tts_audio': case 'tts_error': {
         const w = this.ttsWait.get(m.id); if (!w) break;
         this.ttsWait.delete(m.id); clearTimeout(w.timer);

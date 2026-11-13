@@ -398,7 +398,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/door/state</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>Every door: <code>id</code>, <code>label</code>, <code>level</code>, <code>open</code> (0 closed to 1 wide open), <code>state</code> (<code>closed</code>, <code>partial</code>, <code>open</code>), and while someone holds it <code>holder</code>, <code>robot</code>, <code>phase</code>. Latched; published on every change</td>
+<td>Every door: <code>id</code>, <code>label</code>, <code>level</code>, <code>x</code>, <code>y</code> (the doorway's centre, map frame), <code>open</code> (0 closed to 1 wide open), <code>state</code> (<code>closed</code>, <code>partial</code>, <code>open</code>), while someone holds it <code>holder</code>, <code>robot</code>, <code>phase</code>, and <code>waiting</code>: the robots stopped in front of it. Latched; published on every change</td>
 </tr>
 <tr>
 <td><code>[/id]/cmd_vel</code></td>
@@ -429,6 +429,12 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
 <td>A person opens a door and holds it for a robot: <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door being held, it changes how far it is held open; <code>release</code> lets go</td>
+</tr>
+<tr>
+<td><code>/humans/task</code></td>
+<td>std_msgs/String</td>
+<td>ROS → sim</td>
+<td>One person does something for a robot, as if they had agreed to help: <code>&lt;person&gt; follow [&lt;robot&gt;] [&lt;dist&gt;]</code> (walks behind it, 1.4 m back), <code>&lt;person&gt; lift [&lt;robot&gt;] [&lt;level&gt;]</code> (calls the elevator nearest the robot to its floor and, once the robot is in, sends it to <code>&lt;level&gt;</code>, by default the floor of the robot's goal), <code>&lt;person&gt; stop</code> (stops, and lets go of a door they hold). JSON: <code>{human, task, robot, dist, lift, to, timeout, say}</code>. The robot defaults to the one nearest the person. See <a href="people.html#people-helping-a-robot">People helping a robot</a></td>
 </tr>
 <tr>
 <td><code>/sim/scenario</code></td>

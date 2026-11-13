@@ -11,7 +11,7 @@ Robots and people can stop and talk to each other: standing, or with the person 
 | Phase (event) | What happens |
 |---|---|
 | Robot approaching (`approach`) | A robot that asks from further away than `callDist` (4 m between bodies) first drives towards the person. The person carries on and has not noticed it yet. |
-| Asking (`asking`) | The robot stops and turns to the person, and says its opening line if its dialogue starts with the robot. The person stops, looks at the robot and decides (see [Answering](#answering)). |
+| Asking (`asking`) | The robot stops and turns to the person, and says its opening line if its dialogue starts with the robot. The person stops, looks at the robot and decides (see [Answering](#answering)). A line the robot says now from ROS or the Talk window is its question too: the person hears it out before deciding. |
 | Declining (after `declined`) | The person shakes their head, says their `decline` line if they have one, and carries on. |
 | Coming together (`joining`) | One of them walks up to the other, to `talkGap` (0.8 m between bodies). |
 | Talking (`talking`) | They face each other. Whoever is speaking uses the talking animation, standing or seated, and people listening to the robot nod now and then. The dialogue runs one line at a time. |

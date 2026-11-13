@@ -31,8 +31,9 @@ Published (first robot in the scenario = root namespace, others under /<id>/):
   /humans/state             std_msgs/String (JSON: id, x, y, yaw, vx, vy, group)
   [/<id>]/joint_states      sensor_msgs/JointState       wheel joints of URDF robots
   /sim/metrics, /sim/status, /sim/notes   std_msgs/String (JSON)
-  /door/state               std_msgs/String (JSON)       every door: id, label, level, open (0 shut to 1 wide open),
-                                                         state (closed | partial | open), holder, robot; latched, on change
+  /door/state               std_msgs/String (JSON)       every door: id, label, level, x, y (map), open (0 shut to 1 wide
+                                                         open), state (closed | partial | open), holder, robot, waiting
+                                                         (robots stopped at it); latched, on change
 
 Subscribed:
   [/<id>]/cmd_vel           geometry_msgs/Twist (or TwistStamped with cmd_vel_stamped:=true)
@@ -44,6 +45,9 @@ Subscribed:
   /door/hold                std_msgs/String  "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>]"
                                              or JSON: someone opens the door and holds it for the robot (sent again:
                                              changes how far it is held open; "release": lets go)
+  /humans/task              std_msgs/String  "<person> follow [<robot>] [<dist>]" | "<person> lift [<robot>] [<level>]"
+                                             | "<person> stop", or JSON: that person follows the robot, or calls the
+                                             elevator for it and sends it on; "stop" also lets go of a door
   /sim/scenario             std_msgs/String  full scenario JSON
   /robot_description        std_msgs/String  URDF (transient local, e.g. from robot_state_publisher): sent to the page
                                              as an importable robot body; package:// meshes are served from /pkg/<package>/
@@ -558,6 +562,7 @@ class CohuroBridge(Node):
         self.description = None
         self.pub_doors = self.create_publisher(String, '/door/state', LATCHED)
         self.create_subscription(String, '/door/hold', lambda msg: self.to_browser({'op': 'door_hold', 'data': msg.data}), 10)
+        self.create_subscription(String, '/humans/task', lambda msg: self.to_browser({'op': 'human_task', 'data': msg.data}), 10)
         self.pub_talk = self.create_publisher(String, '/interaction/state', LATCHED)
         self.pub_speech = self.create_publisher(String, '/sim/speech', 10)
         for cmd in ('start', 'response', 'end'):

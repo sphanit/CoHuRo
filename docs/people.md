@@ -53,6 +53,24 @@ People follow the social force model (Helbing and Molnár):
 
 Bodies never overlap. Heads turn toward robots within about 4.5 m, and people in conversations nod and shake their heads. How the bodies are animated is in [Characters and animation](characters.md).
 
+## People helping a robot
+
+Besides holding doors ([People holding doors](worlds.md#people-holding-doors), `/door/hold`), a person can be asked from ROS, on `/humans/task`, to do something for a robot, as if they had agreed to help:
+
+| Task | What the person does | Ends |
+|---|---|---|
+| `follow` | Walks behind the robot, `dist` (1.4 m) back, across floors too | `stop`, `timeout` (600 s; 0: never), the robot leaving the scene, or another task for them, including holding a door |
+| `lift` | Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to `to` (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open) | Done, or after `timeout` (90 s) |
+| `stop` | Stops following or helping with the elevator, and lets go of a door they hold | |
+
+```bash
+ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 follow r1'}"
+ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 lift r1 -1'}"
+ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 stop'}"
+```
+
+Someone seated, queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (`/interaction/end`) before asking its person. When they are done they go back to what they were doing.
+
 ## Other floors, stairs and elevators
 
 In a world with [several floors](worlds.md#several-floors-stairs-and-elevators), a region with a `level` puts people on that floor, and a goal on another floor sends them over the stairs (they don't take elevators). A person on one floor ignores everyone on the others.

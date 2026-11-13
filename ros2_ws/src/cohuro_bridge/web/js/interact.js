@@ -211,6 +211,8 @@ export class Interactions {
     for (const I of this.list) {
       if (u.speaker !== I.robot && u.speaker !== I.human) continue;
       I.lastSpeech = this.sim.t;
+      // the robot asking in its own words (from ROS or the page): the person hears it out, then thinks and answers
+      if (I.phase === 'asking' && u.speaker === I.robot && u !== I.cur) { I.cur = u; I.askT = null; I.decideAt = null; }
       if (I.phase === 'talking') I.spoke++;
       if (I.waitFor && u.speaker === (I.waitFor === 'robot' ? I.robot : I.human)) { I.heard = true; I.cur = u; }
     }

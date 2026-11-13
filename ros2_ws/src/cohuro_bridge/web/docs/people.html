@@ -214,7 +214,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <a href="results.html">Results and metrics</a>
 <p class="part" data-part="3">Building scenarios</p>
 <a href="people.html" class="on">People</a>
-<div class="subs"><a href="#tasks">Tasks</a><a href="#settings-for-every-group">Settings for every group</a><a href="#regions">Regions</a><a href="#human-behaviour-model">Human behaviour model</a><a href="#other-floors-stairs-and-elevators">Other floors, stairs and elevators</a></div>
+<div class="subs"><a href="#tasks">Tasks</a><a href="#settings-for-every-group">Settings for every group</a><a href="#regions">Regions</a><a href="#human-behaviour-model">Human behaviour model</a><a href="#people-helping-a-robot">People helping a robot</a><a href="#other-floors-stairs-and-elevators">Other floors, stairs and elevators</a></div>
 <a href="robots.html">Robots</a>
 <a href="sensors.html">Sensors</a>
 <a href="conversations.html">Conversations and speech</a>
@@ -324,6 +324,40 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <li>Group members stay together.</li>
 </ul>
 <p>Bodies never overlap. Heads turn toward robots within about 4.5 m, and people in conversations nod and shake their heads. How the bodies are animated is in <a href="characters.html">Characters and animation</a>.</p>
+<h2 id="people-helping-a-robot">People helping a robot</h2>
+<p>Besides holding doors (<a href="worlds.html#people-holding-doors">People holding doors</a>, <code>/door/hold</code>), a person can be asked from ROS, on <code>/humans/task</code>, to do something for a robot, as if they had agreed to help:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>What the person does</th>
+<th>Ends</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>follow</code></td>
+<td>Walks behind the robot, <code>dist</code> (1.4 m) back, across floors too</td>
+<td><code>stop</code>, <code>timeout</code> (600 s; 0: never), the robot leaving the scene, or another task for them, including holding a door</td>
+</tr>
+<tr>
+<td><code>lift</code></td>
+<td>Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to <code>to</code> (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open)</td>
+<td>Done, or after <code>timeout</code> (90 s)</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td>Stops following or helping with the elevator, and lets go of a door they hold</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 follow r1&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 lift r1 -1&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 stop&#39;}&quot;</span>
+</code></pre></div>
+
+<p>Someone seated, queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (<code>/interaction/end</code>) before asking its person. When they are done they go back to what they were doing.</p>
 <h2 id="other-floors-stairs-and-elevators">Other floors, stairs and elevators</h2>
 <p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, a region with a <code>level</code> puts people on that floor, and a goal on another floor sends them over the stairs (they don't take elevators). A person on one floor ignores everyone on the others.</p>
 <p>People who walk past a robot that cannot press elevator buttons (<code>"autoLift": "ask"</code>) may stop to help it: answer, walk to the buttons, call the car and send it, then carry on. Only people walking about on their own help, not those seated, in a conversation, queuing, on their phone, children, or in a walking group. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</p>
