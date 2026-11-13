@@ -44,7 +44,7 @@ process.on('SIGINT', () => { stopAll(); process.exit(1); });
 const bridge = start('ros2', ['run', 'cohuro_bridge', 'bridge', '--ros-args', '-p', `web_root:=${WEB}`, '-p', `http_port:=${httpPort}`, '-p', `ws_port:=${wsPort}`],
   { env: rosEnv, stdio: ['ignore', 'ignore', 'pipe'] });
 let bridgeLog = ''; bridge.stderr.on('data', d => { bridgeLog += d; });
-const counter = start('python3', [join(HERE, 'ros', 'count_topics.py'), '--images', IMAGES], { env: rosEnv, stdio: ['ignore', 'pipe', 'inherit'] });
+const counter = start('python3', [join(HERE, 'ros', 'count_topics.py'), '--images', IMAGES, ...(process.env.RELIABLE ? ['--reliable'] : [])], { env: rosEnv, stdio: ['ignore', 'pipe', 'inherit'] });
 let counts = {}, cbuf = '';
 counter.stdout.on('data', d => { cbuf += d; const lines = cbuf.split('\n'); cbuf = lines.pop(); for (const l of lines) try { counts = JSON.parse(l); } catch {} });
 const url = `http://127.0.0.1:${httpPort}/#${key}`;
