@@ -60,16 +60,17 @@ Besides holding doors ([People holding doors](worlds.md#people-holding-doors), `
 | Task | What the person does | Ends |
 |---|---|---|
 | `follow` | Walks behind the robot, `dist` (1.4 m) back, across floors too | `stop`, `timeout` (600 s; 0: never), the robot leaving the scene, or another task for them, including holding a door |
-| `lift` | Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to `to` (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open) | Done, or after `timeout` (90 s) |
+| `lift` | Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to `to` (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open). With `follow`, they first walk behind the robot until it is within 3 m of that elevator | Done, or after `timeout` (90 s, counted from when they go to the buttons) |
 | `stop` | Stops following or helping with the elevator, and lets go of a door they hold | |
 
 ```bash
 ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 follow r1'}"
 ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 lift r1 -1'}"
+ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 lift r1 follow'}"   # walks with r1 to the elevator first
 ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 stop'}"
 ```
 
-Someone seated, queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (`/interaction/end`) before asking its person. When they are done they go back to what they were doing.
+Someone seated gets up. Someone queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (`/interaction/end`) before asking its person. When they are done they go back to what they were doing, walking around walls and furniture and over the stairs; someone who was seated goes back to their seat and stands beside it. The same holds for a person named in `/door/hold`.
 
 ## Other floors, stairs and elevators
 

@@ -1502,15 +1502,15 @@ const ros = new RosLink({
     const res = sim.holdDoor(spec); if (res.error) toast(`ROS: door not held: ${res.error}`);
     if (isOpen('doors')) paneDoors();
   },
-  // /humans/task: "<person> follow [<robot>] [<dist>]", "<person> lift [<robot>] [<level>]", "<person> stop", or JSON
-  // with the fields of Sim.humanTask ({ human, task, robot, dist, lift, to, timeout, say })
+  // /humans/task: "<person> follow [<robot>] [<dist>]", "<person> lift [<robot>] [<level>] [follow]", "<person> stop", or
+  // JSON with the fields of Sim.humanTask ({ human, task, robot, dist, lift, to, follow, timeout, say })
   humanTask: data => {
     if (!sim) return;
     let spec = null;
     if (/^\s*\{/.test(data)) try { spec = JSON.parse(data); } catch (e) { toast('ROS: /humans/task is not valid JSON: ' + e.message); return; }
     if (!spec) {
       const [human, task, ...rest] = String(data || '').trim().split(/\s+/); spec = { human, task };
-      for (const w of rest) if (/^-?\d+(\.\d+)?$/.test(w)) spec[String(task).toLowerCase() === 'lift' ? 'to' : 'dist'] = +w; else spec.robot = w;
+      for (const w of rest) if (w.toLowerCase() === 'follow') spec.follow = true; else if (/^-?\d+(\.\d+)?$/.test(w)) spec[String(task).toLowerCase() === 'lift' ? 'to' : 'dist'] = +w; else spec.robot = w;
     }
     const res = sim.humanTask(spec); if (res.error) toast(`ROS: /humans/task: ${res.error}`);
   },

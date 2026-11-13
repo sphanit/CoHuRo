@@ -434,7 +434,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/humans/task</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>One person does something for a robot, as if they had agreed to help: <code>&lt;person&gt; follow [&lt;robot&gt;] [&lt;dist&gt;]</code> (walks behind it, 1.4 m back), <code>&lt;person&gt; lift [&lt;robot&gt;] [&lt;level&gt;]</code> (calls the elevator nearest the robot to its floor and, once the robot is in, sends it to <code>&lt;level&gt;</code>, by default the floor of the robot's goal), <code>&lt;person&gt; stop</code> (stops, and lets go of a door they hold). JSON: <code>{human, task, robot, dist, lift, to, timeout, say}</code>. The robot defaults to the one nearest the person. See <a href="people.html#people-helping-a-robot">People helping a robot</a></td>
+<td>One person does something for a robot, as if they had agreed to help: <code>&lt;person&gt; follow [&lt;robot&gt;] [&lt;dist&gt;]</code> (walks behind it, 1.4 m back), <code>&lt;person&gt; lift [&lt;robot&gt;] [&lt;level&gt;] [follow]</code> (calls the elevator nearest the robot to its floor and, once the robot is in, sends it to <code>&lt;level&gt;</code>, by default the floor of the robot's goal; with <code>follow</code>, walks behind the robot to the elevator first), <code>&lt;person&gt; stop</code> (stops, and lets go of a door they hold). JSON: <code>{human, task, robot, dist, lift, to, follow, timeout, say}</code>. The robot defaults to the one nearest the person. See <a href="people.html#people-helping-a-robot">People helping a robot</a></td>
 </tr>
 <tr>
 <td><code>/sim/scenario</code></td>

@@ -342,8 +342,8 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><code>lift</code></td>
-<td>Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to <code>to</code> (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open)</td>
-<td>Done, or after <code>timeout</code> (90 s)</td>
+<td>Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to <code>to</code> (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open). With <code>follow</code>, they first walk behind the robot until it is within 3 m of that elevator</td>
+<td>Done, or after <code>timeout</code> (90 s, counted from when they go to the buttons)</td>
 </tr>
 <tr>
 <td><code>stop</code></td>
@@ -354,10 +354,11 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </table></div>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 follow r1&#39;}&quot;</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 lift r1 -1&#39;}&quot;</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 lift r1 follow&#39;}&quot;</span><span class="w">   </span><span class="c1"># walks with r1 to the elevator first</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/humans/task<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lab-2 stop&#39;}&quot;</span>
 </code></pre></div>
 
-<p>Someone seated, queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (<code>/interaction/end</code>) before asking its person. When they are done they go back to what they were doing.</p>
+<p>Someone seated gets up. Someone queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (<code>/interaction/end</code>) before asking its person. When they are done they go back to what they were doing, walking around walls and furniture and over the stairs; someone who was seated goes back to their seat and stands beside it. The same holds for a person named in <code>/door/hold</code>.</p>
 <h2 id="other-floors-stairs-and-elevators">Other floors, stairs and elevators</h2>
 <p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, a region with a <code>level</code> puts people on that floor, and a goal on another floor sends them over the stairs (they don't take elevators). A person on one floor ignores everyone on the others.</p>
 <p>People who walk past a robot that cannot press elevator buttons (<code>"autoLift": "ask"</code>) may stop to help it: answer, walk to the buttons, call the car and send it, then carry on. Only people walking about on their own help, not those seated, in a conversation, queuing, on their phone, children, or in a walking group. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</p>

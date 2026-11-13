@@ -924,6 +924,12 @@ export class Sim {
       // 'hold': stay at (or walk back to) a fixed slot, e.g. in a circle or standing still; face the circle centre.
       if (h.state === 'hold') {
         const d = hyp(h.slot[0] - h.x, h.slot[1] - h.z);
+        // back from helping a robot: a planned path there first, around walls and furniture (and over floors)
+        if (h.toSlot) {
+          if (h.toSlot === true) { h.toSlot = 1; this._setGoal(h, h.slot[0], h.slot[1], h.slotLv ?? h.lv); }
+          if ((d > 0.6 || (h.slotLv ?? h.lv) !== h.lv) && goalDist(h) > 0.3) { h.desired = h.v0; continue; }
+          h.toSlot = null; h.slotLv = null;
+        }
         h.desired = d > 0.12 ? Math.min(0.6, d) : 0; h.goal = h.slot; h.path = [h.slot]; h.pi = 0;
         if (h.chat) h.faceYaw = Math.atan2(h.chat.x - h.x, h.chat.z - h.z);
         this._gestures(h, dt);
@@ -1291,8 +1297,17 @@ export class Sim {
     const H = h.helpLift, r = H.r, L = H.L;
     H.t += dt; H.wait -= dt;
     const asked = !H.manual && (r.liftHelper !== h || !r.waitLift);   // (asked by the robot: it no longer needs it)
-    if (!this.robots.includes(r) || asked || H.t > (H.timeout ?? 60) || (h.lv ?? 0) !== H.lv) { this._endHelp(h); return false; }
+    if (!this.robots.includes(r) || asked || H.t > (H.phase === 'follow' ? 600 : H.timeout ?? 60) || (h.lv ?? 0) !== H.lv) { this._endHelp(h); return false; }
     h.faceYaw = Math.atan2(r.x - h.x, r.z - h.z);
+    if (H.phase === 'follow') {            // (humanTask lift with follow) walk behind the robot until it is near the elevator
+      const d = hyp(r.x - h.x, r.z - h.z);
+      if (hyp(r.x - L.doorAt[0], r.z - L.doorAt[1]) < 3) { H.phase = 'reply'; H.t = 0; return true; }
+      H.replan = (H.replan ?? 0) - dt;
+      if (H.replan <= 0 || !h.goal) { H.replan = 0.8; this._setGoal(h, r.x - Math.sin(r.yaw) * 1.4, r.z - Math.cos(r.yaw) * 1.4, H.lv); }
+      h.desired = d < 1.55 ? 0 : clamp((d - 1.4) * 1.2, 0, h.v0 * 1.15);
+      if (d > 2) h.faceYaw = null;
+      return true;
+    }
     if (H.phase === 'reply') {             // stop, turn to the robot and answer
       h.desired = 0;
       if (H.wait <= 0) { if (H.reply) this.say(h, H.reply); H.phase = 'go'; H.btn = this._liftButton(L, H.lv); this._setGoal(h, H.btn[0], H.btn[1], H.lv); }
@@ -1325,7 +1340,7 @@ export class Sim {
   _endHelp(h) {
     const H = h.helpLift; h.helpLift = null;
     if (H.r.liftHelper === h) H.r.liftHelper = null;
-    if (H.back?.state === 'hold' && H.back.slot) { h.state = 'hold'; h.slot = H.back.slot; }
+    if (H.back?.state === 'hold' && H.back.slot) { h.state = 'hold'; h.slot = H.back.slot; h.toSlot = true; }
     if (H.saved) this._setGoal(h, H.saved[0], H.saved[1], H.saved[2]); else { h.goal = null; h.path = null; }
   }
 
@@ -1337,6 +1352,7 @@ export class Sim {
   //   lift    walks to the buttons of the elevator nearest the robot (or `lift`), calls the car to the floor, and once
   //           the robot is in the car, sends it to `to` (default: the floor of the robot's goal when that is another
   //           floor; none: they leave once the car is there with its doors open). Gives up after `timeout` (90 s).
+  //           With `follow`, they first walk behind the robot until it is within 3 m of that elevator.
   //   stop    stops following, helping with an elevator, or holding a door (lets go of it)
   // Following ends when the person is given another of these, or holds a door. Returns { human } or { error }.
   humanTask(spec = {}) {
@@ -1352,7 +1368,7 @@ export class Sim {
     }
     if (task !== 'follow' && task !== 'lift') return { error: `unknown task "${spec.task ?? ''}" (follow, lift or stop)` };
     if (!h.active || this.t < h.start) return { error: `${h.id} is not in the scene` };
-    if (h.seat || h.talk || h.lift || h.helpLift || h.holdDoor || h.queue) return { error: `${h.id} is busy` };
+    if (h.talk || h.lift || h.helpLift || h.holdDoor || h.queue) return { error: `${h.id} is busy` };
     const lv = h.lv ?? 0, dist = (a, x, z) => hyp(a.x - x, a.z - z);
     const r = spec.robot ? this.findRobot(String(spec.robot)) : this.robots.filter(q => (q.lv ?? 0) === lv).sort((a, b) => dist(a, h.x, h.z) - dist(b, h.x, h.z))[0];
     if (!r) return { error: spec.robot ? `no robot "${spec.robot}"` : `no robot on ${h.id}'s floor` };
@@ -1368,9 +1384,10 @@ export class Sim {
       if (to != null && !L.levels.includes(to)) return { error: `${L.id} does not stop at level ${to}` };
     }
     if (h.follow) this._endFollow(h);
-    const back = { state: h.state, slot: h.slot }, saved = h.goal ? [...h.goal] : null;
+    this._standUp(h);   // someone seated gets up (and goes back to where they sat once done, standing)
+    const back = { state: h.state, slot: h.slot, lv }, saved = h.goal ? [...h.goal] : null;
     if (task === 'follow') h.follow = { r, dist: +spec.dist > 0 ? +spec.dist : 1.4, t: 0, timeout: spec.timeout ?? 600, replan: 0, back, saved };
-    else h.helpLift = { r, L, to, lv, phase: 'reply', t: 0, wait: 0.6, saved, back, manual: true, timeout: spec.timeout ?? 90, reply: spec.say ?? '', thanks: '' };
+    else h.helpLift = { r, L, to, lv, phase: spec.follow ? 'follow' : 'reply', t: 0, wait: 0.6, saved, back, manual: true, timeout: spec.timeout ?? 90, reply: spec.say ?? '', thanks: '' };
     if (h.state === 'hold') h.state = 'move';
     return { human: h };
   }
@@ -1388,7 +1405,7 @@ export class Sim {
   }
   _endFollow(h) {
     const F = h.follow; h.follow = null;
-    if (F.back.state === 'hold' && F.back.slot) { h.state = 'hold'; h.slot = F.back.slot; }
+    if (F.back.state === 'hold' && F.back.slot) { h.state = 'hold'; h.slot = F.back.slot; h.slotLv = F.back.lv; h.toSlot = true; }
     if (F.saved) this._setGoal(h, F.saved[0], F.saved[1], F.saved[2]); else { h.goal = null; h.path = null; }
   }
 
@@ -1418,7 +1435,7 @@ export class Sim {
     let h = null;
     if (spec.human) {
       h = this.findHuman(spec.human); if (!h) return { error: `no person "${spec.human}"` };
-      if (!h.active || h.seat || h.talk || h.lift || h.helpLift || h.holdDoor) return { error: `${h.id} is busy` };
+      if (!h.active || h.talk || h.lift || h.helpLift || h.holdDoor) return { error: `${h.id} is busy` };
       if (h.follow && (h.lv ?? 0) === lv) this._endFollow(h);   // a follower asked to hold a door stops following
     } else {
       const G = spec.group && this.groups.find(g => g.spec.id === spec.group); if (spec.group && !G) return { error: `no group "${spec.group}"` };
@@ -1427,6 +1444,7 @@ export class Sim {
       if (!h) return { error: `nobody free near ${d.id}` };
     }
     if ((h.lv ?? 0) !== lv) return { error: `${h.id} is on another floor` };
+    this._standUp(h);   // a person named here gets up if seated (and goes back to where they sat once done, standing)
     // the leaf to hold: the working one nearest the person
     const leaves = doorLeaves(d).filter(L => !L.fixed), [hx] = this._doorLocal(d, h.x, h.z);
     const leaf = leaves.sort((a, b) => Math.abs(a.side * d.w / 2 - hx) - Math.abs(b.side * d.w / 2 - hx))[0]; if (!leaf) return { error: `${d.id} has no leaf that opens` };
@@ -1509,7 +1527,7 @@ export class Sim {
   }
   _endHold(h) {
     const H = h.holdDoor; h.holdDoor = null;
-    if (H.saved.state === 'hold' && H.saved.slot) { h.state = 'hold'; h.slot = H.saved.slot; }
+    if (H.saved.state === 'hold' && H.saved.slot) { h.state = 'hold'; h.slot = H.saved.slot; h.toSlot = true; }
     if (H.saved.goal) this._setGoal(h, H.saved.goal[0], H.saved.goal[1], H.saved.goal[2]); else { h.goal = null; h.path = null; }
   }
 
