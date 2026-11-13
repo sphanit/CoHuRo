@@ -1111,11 +1111,13 @@ export class Sim {
   // Set a robot goal (snapped to free space) and plan to it. During a conversation the goal is remembered and
   // taken up when the conversation ends.
   // lv: the goal's floor (the robot's own when not given).
-  _robotSetGoal(r, x, z, lv = r.lv) {
+  // yaw: the way the robot should face at the goal (radians, as r.yaw), when whoever set the goal said so. It is kept
+  // for ROS (ros.js sends it on with the goal, for Nav2); the built-in planners stop as they arrive.
+  _robotSetGoal(r, x, z, lv = r.lv, yaw = null) {
     lv = this.grids.has(lv) ? lv : r.lv ?? 0;
     [x, z] = (r.climbs ? this.grids : this.wgrids).get(lv).nearestFree(x, z, r.r + 0.1);
     if (r.talkNav) { Object.assign(r.talkNav, { goal: [x, z, lv], path: null, pi: 0, done: false }); r.goalT = this.t; return; }  // after the conversation
-    r.goal = [x, z, lv]; r.done = false; r.goalT = this.t; this._robotReplan(r);
+    r.goal = [x, z, lv]; r.goalYaw = Number.isFinite(yaw) ? yaw : null; r.done = false; r.goalT = this.t; this._robotReplan(r);
   }
   // Plan a new A* path. Planners other than naive route around standing people, groups, queues and parked robots.
   // External robots never plan here; they only show the path received from ROS (extPath), if any.
@@ -1439,12 +1441,12 @@ export class Sim {
 
   // Goal from outside (RViz 2D Goal Pose, a script). Position only, in sim coordinates; level: its floor (the
   // robot's own when not given).
-  setRobotGoal(id, x, z, level) {
+  setRobotGoal(id, x, z, level, yaw = null) {
     const r = this.robots.find(o => o.id === id); if (!r) return;
     level ??= r.lv ?? 0;
     r.spec.goal = level ? { x, z, level } : { x, z };
     if (!['goto', 'guide'].includes(r.task)) { r.task = 'goto'; r.spec.then = 'stop'; }
-    this._robotSetGoal(r, x, z, level);
+    this._robotSetGoal(r, x, z, level, yaw);
   }
 
   // Simulated planar lidar at the robot centre. Returns ranges counter-clockwise from -pi (behind) in the ROS

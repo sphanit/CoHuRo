@@ -1474,7 +1474,7 @@ async function loadLibraries() {
 // frame names and joint states, build robots from /robot_description, load scenarios, deliver speech and
 // conversation commands.
 const ros = new RosLink({
-  setGoal: (id, x, z) => { if (!sim.robots.find(r => r.id === id)) return; sim.setRobotGoal(id, x, z); const sp = scenario.robots.find(r => r.id === id); if (sp) { sp.goal = { x: +x.toFixed(2), z: +z.toFixed(2) }; } },
+  setGoal: (id, x, z, yaw = null) => { if (!sim.robots.find(r => r.id === id)) return; sim.setRobotGoal(id, x, z, undefined, yaw); const sp = scenario.robots.find(r => r.id === id); if (sp) { sp.goal = { x: +x.toFixed(2), z: +z.toFixed(2) }; } },
   control: (cmd, value) => {
     if (cmd === 'play') { if (sim.ended) rebuild(false).then(() => setRunning(true)); else setRunning(true); }
     else if (cmd === 'pause') setRunning(false);

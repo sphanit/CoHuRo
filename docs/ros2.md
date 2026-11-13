@@ -69,7 +69,7 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `[/id]/<sensor>/image_raw`, `camera_info` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB cameras (`rgb8`) |
 | `[/id]/<sensor>/image_raw/compressed`, `[/id]/<sensor>/color/image_raw/compressed` | sensor_msgs/CompressedImage | sim → ROS | The colour image as JPEG, for networks and recording (see [Sensors on ROS 2](sensors.md#sensors-on-ros-2)) |
 | `[/id]/<sensor>/color/...`, `depth/...` | sensor_msgs/Image, CameraInfo | sim → ROS | RGB-D cameras: `image_raw` (`rgb8`, and `32FC1` depth in metres) and `camera_info`, in the camera's optical frame |
-| `[/id]/sim_goal` | geometry_msgs/PoseStamped | sim → ROS | Scenario goal, transient local. Only for robots with the `external` planner |
+| `[/id]/sim_goal` | geometry_msgs/PoseStamped | sim → ROS | The robot's goal, transient local. Only for robots with the `external` planner. Its heading is the one given on `goal_pose`; for a goal without one (the scenario's, a click), it faces the way the robot arrives, from where it was when the goal was set |
 | `[/id]/joint_states` | sensor_msgs/JointState | sim → ROS | Wheel joints of URDF robots, so `robot_state_publisher` can build the TF tree |
 | `/humans/markers` | visualization_msgs/MarkerArray | sim → ROS | Bodies, ids, velocity arrows |
 | `/humans/poses` | geometry_msgs/PoseArray | sim → ROS | |
@@ -78,7 +78,7 @@ The first robot in the scenario uses root topics and frames, so Nav2 and RViz de
 | `/sim/status`, `/sim/notes` | std_msgs/String (JSON) | sim → ROS | Scenario name, seed and naming; scripted notes |
 | `/door/state` | std_msgs/String (JSON) | sim → ROS | Every door: `id`, `label`, `level`, `open` (0 closed to 1 wide open), `state` (`closed`, `partial`, `open`), and while someone holds it `holder`, `robot`, `phase`. Latched; published on every change |
 | `[/id]/cmd_vel` | geometry_msgs/Twist | ROS → sim | Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. `cmd_vel_stamped:=true` for TwistStamped. |
-| `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose) |
+| `[/id]/goal_pose` | geometry_msgs/PoseStamped | ROS → sim | Sets the robot's goal (RViz 2D Goal Pose). Position and heading go to Nav2 on `sim_goal`; an orientation left all zeros counts as no heading. Height (`z`) is ignored: the robot stays on its floor |
 | `[/id]/plan` | nav_msgs/Path | ROS → sim | Drawn in the 3D view for external robots |
 | `/sim/control` | std_msgs/String | ROS → sim | `play`, `pause`, `reset`, `load <scenario key>`, `speed <x>`, `seed <n>`, `pose_robot <id>\|auto\|none`, `door <id> open\|close\|toggle\|partial\|<0 to 1>`, `lift <id> <level>\|open\|close\|toggle` |
 | `/door/hold` | std_msgs/String | ROS → sim | A person opens a door and holds it for a robot: `<door> [full\|partial\|<0 to 1>\|release] [robot <id>] [human <id>] [group <id>]`, or JSON with the fields of the [`holdDoor` event](worlds.md#people-holding-doors). Sent again for a door being held, it changes how far it is held open; `release` lets go |

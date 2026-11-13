@@ -356,7 +356,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>[/id]/sim_goal</code></td>
 <td>geometry_msgs/PoseStamped</td>
 <td>sim → ROS</td>
-<td>Scenario goal, transient local. Only for robots with the <code>external</code> planner</td>
+<td>The robot's goal, transient local. Only for robots with the <code>external</code> planner. Its heading is the one given on <code>goal_pose</code>; for a goal without one (the scenario's, a click), it faces the way the robot arrives, from where it was when the goal was set</td>
 </tr>
 <tr>
 <td><code>[/id]/joint_states</code></td>
@@ -410,7 +410,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>[/id]/goal_pose</code></td>
 <td>geometry_msgs/PoseStamped</td>
 <td>ROS → sim</td>
-<td>Sets the robot's goal (RViz 2D Goal Pose)</td>
+<td>Sets the robot's goal (RViz 2D Goal Pose). Position and heading go to Nav2 on <code>sim_goal</code>; an orientation left all zeros counts as no heading. Height (<code>z</code>) is ignored: the robot stays on its floor</td>
 </tr>
 <tr>
 <td><code>[/id]/plan</code></td>

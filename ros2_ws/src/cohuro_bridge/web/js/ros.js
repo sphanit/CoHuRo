@@ -89,7 +89,7 @@ function rosSensor(s) {
 // waiting to go out; listeners are told about every state change.
 export class RosLink {
   constructor(app) {
-    this.app = app;               // { setGoal(id, x, z), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m), doorHold(data) }
+    this.app = app;               // { setGoal(id, x, z, yaw), control(cmd, value), loadJSON(obj), speech(m), speechAudio(m), interaction(m), doorHold(data) }
     this.worker = null; this.state = 'off'; this.error = ''; this.url = ''; this.backlog = 0; this.dropped = 0;
     this.sim = null; this.goalKey = ''; this.tState = -1; this.tScan = -1; this.wMetrics = 0;
     this.info = null; this.rx = 0; this.tx = 0; this.listeners = new Set();
@@ -269,15 +269,19 @@ export class RosLink {
     }
     // goals: send whenever any robot's goal changes. Only robots ROS drives: Nav2 chasing a goal for a robot
     // that ignores its /cmd_vel just fails its progress checks and loops through recoveries.
+    // The heading at the goal is the one the goal came with (goal_pose from ROS; `fixed`), and for a goal that is only
+    // a point (scenarios, clicks), the direction the robot arrives from: towards the goal from where it is now.
     const goals = sim.robots.filter(r => r.planner === 'external' && r.goal && !r.done).map(r => {
       const [x, y] = toRos(r.goal[0], r.goal[1]), [rx, ry] = toRos(r.x, r.z);
-      return { id: r.id, x: r3(x), y: r3(y), th: r3(Math.atan2(y - ry, x - rx)) };
+      return r.goalYaw != null ? { id: r.id, x: r3(x), y: r3(y), th: r3(wrap(r.goalYaw - Math.PI / 2)), fixed: true }
+        : { id: r.id, x: r3(x), y: r3(y), th: r3(Math.atan2(y - ry, x - rx)) };
     });
-    const key = goals.map(g => `${g.id}:${g.x.toFixed(2)},${g.y.toFixed(2)}`).join('|');
+    const keyOf = g => `${g.id}:${g.x.toFixed(2)},${g.y.toFixed(2)}` + (g.fixed ? `,${g.th.toFixed(3)}` : '');
+    const key = goals.map(keyOf).join('|');
     if (key !== this.goalKey) {
       // keep the heading from when the goal was first sent, so it does not drift as the robot moves
-      const prev = Object.fromEntries((this.lastGoals || []).map(g => [`${g.id}:${g.x.toFixed(2)},${g.y.toFixed(2)}`, g]));
-      const out = goals.map(g => prev[`${g.id}:${g.x.toFixed(2)},${g.y.toFixed(2)}`] || g);
+      const prev = Object.fromEntries((this.lastGoals || []).map(g => [keyOf(g), g]));
+      const out = goals.map(g => prev[keyOf(g)] || g);
       this.goalKey = key; this.lastGoals = out; this.send({ op: 'goals', goals: out });
     }
     const now = performance.now();
@@ -294,7 +298,8 @@ export class RosLink {
       case 'demand': if (this.info) this.info.demand = m.streams; break;
       case 'pose_robot': if (this.info) { this.info.pose_robot = m.id; this.info.pose_choice = m.choice; this.emit(); } break;
       case 'cmd_vel': { const r = robot(m.robot); if (r) r.ext = { v: +m.v || 0, w: +m.w || 0, t: sim.t }; break; }
-      case 'goal': { const [x, z] = fromRos(m.x, m.y); this.app.setGoal(m.robot, x, z); break; }
+      // (th: the heading asked for at the goal, in ROS's frame; the simulator's yaw is a quarter turn on)
+      case 'goal': { const [x, z] = fromRos(m.x, m.y); this.app.setGoal(m.robot, x, z, Number.isFinite(m.th) ? m.th + Math.PI / 2 : null); break; }
       case 'plan': {
         const r = robot(m.robot); if (!r) break;
         r.extPath = (m.pts || []).map(([X, Y]) => fromRos(X, Y));

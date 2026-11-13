@@ -471,9 +471,13 @@ class RobotIO:
         self.node.to_browser({'op': 'cmd_vel', 'robot': self.rid, 'v': tw.linear.x, 'w': tw.angular.z})
 
     def _on_goal(self, msg):
-        p = msg.pose
-        self.node.to_browser({'op': 'goal', 'robot': self.rid, 'x': p.position.x, 'y': p.position.y,
-                              'th': yaw_of(p.orientation)})
+        # The heading goes with the goal: it comes back on sim_goal for Nav2. A quaternion of zeros (a pose whose
+        # orientation was never filled in) is no heading: the page then uses the direction the robot arrives from.
+        p, q = msg.pose, msg.pose.orientation
+        goal = {'op': 'goal', 'robot': self.rid, 'x': p.position.x, 'y': p.position.y}
+        if q.x or q.y or q.z or q.w:
+            goal['th'] = yaw_of(q)
+        self.node.to_browser(goal)
 
     def _on_plan(self, msg):
         # Long plans are thinned to about 200 points to keep messages to the page small.
@@ -1225,7 +1229,8 @@ class CohuroBridge(Node):
             io = robots.get(g['id'])
             if io is None:
                 continue
-            key = (round(g['x'], 2), round(g['y'], 2))
+            # (fixed: the heading was asked for with the goal, so the same point with another heading is a new goal)
+            key = (round(g['x'], 2), round(g['y'], 2)) + ((round(float(g.get('th', 0.0)), 3),) if g.get('fixed') else ())
             if key == io.last_goal:
                 continue
             io.last_goal = key
