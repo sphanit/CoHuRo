@@ -18,6 +18,9 @@ export function initMaterials(assets) {
     soil: M(0x3a2c20, 1, 0), terracotta: M(0xa65b3a, 0.8, 0), ceramic: M(0xe8e4dc, 0.3, 0), cardboard: M(0xb48a5a, 0.9, 0),
     orange: M(0xe06a1b, 0.45, 0.4), blue: M(0x1f4f8f, 0.45, 0.5), yellow: M(0xe8b923, 0.6, 0),
     glass: new THREE.MeshPhysicalMaterial({ color: 0xcfe3ea, roughness: 0.05, metalness: 0, transmission: 0.0, transparent: true, opacity: 0.25, depthWrite: false }),
+    // Glass door leaves: smoked glass, darker than the glass walls, so a shut door reads as shut in camera images.
+    doorGlass: new THREE.MeshPhysicalMaterial({ color: 0x2e3a42, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.7, depthWrite: false }),
+    doorBand: M(0x3d3d3d, 0.6, 0),
     screen: M(0x0a0d12, 0.25, 0.3, { emissive: 0x4a8ad8, emissiveIntensity: 0.6 }),
     lampGlow: M(0xffffff, 0.3, 0, { emissive: 0xfff1d6, emissiveIntensity: 0 }),
     fabric: M(0x3d4a5c, 0.95, 0), fabricRed: M(0x8c2f2f, 0.95, 0), belt: M(0x1d3c7a, 0.7, 0),
@@ -289,7 +292,9 @@ function kitchen(w, d) {
   return g;
 }
 // A door in a doorway (front on +z): frame, a lintel up to the ceiling, and its leaves (env.js doorLeaves: one, or two
-// with double, one of which may be fixed), wooden or glass (style 'glass'), swinging away from the front or towards
+// with double, one of which may be fixed), wooden or glass (style 'glass': smoked glass with a solid dark band at
+// 1.1-1.4 m, so a camera, or a vision-language model reading its images, sees at once whether the doorway is shut
+// or open), swinging away from the front or towards
 // it (swing); a sign beside it when labelled. userData.pose(k) puts the leaves that open at k (0 shut, 1 wide open, as
 // the simulation's o.open); render.js animates k from the simulation's door state.
 function door(w, d, label, o = {}) {
@@ -302,7 +307,8 @@ function door(w, d, label, o = {}) {
     const pivot = new THREE.Group(); pivot.position.set(side * w / 2, 0, 0); pivot.userData.moving = true; g.add(pivot);
     const leaf = new THREE.Group(); leaf.position.x = -side * lw / 2; pivot.add(leaf);
     if (glass) {
-      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(lw - 0.08, H - 0.12, 0.012), MAT.glass).translateY(H / 2));
+      leaf.add(new THREE.Mesh(new THREE.BoxGeometry(lw - 0.08, H - 0.12, 0.012), MAT.doorGlass).translateY(H / 2));
+      leaf.add(mesh(new THREE.BoxGeometry(lw - 0.08, 0.3, 0.016), MAT.doorBand, 0, 1.25, 0));
       for (const [bw, bh, x, y] of [[lw, 0.06, 0, 0.03], [lw, 0.06, 0, H - 0.03], [0.05, H, -lw / 2 + 0.025, H / 2], [0.05, H, lw / 2 - 0.025, H / 2]]) leaf.add(mesh(new THREE.BoxGeometry(bw, bh, 0.04), MAT.steel, x, y, 0));
       if (!fixed) leaf.add(mesh(new THREE.BoxGeometry(0.03, 0.9, 0.03), MAT.steel, side * (lw / 2 - 0.12), 1.05, 0.05));
     } else {

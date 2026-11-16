@@ -1490,14 +1490,14 @@ const ros = new RosLink({
       if (isOpen('doors')) paneDoors();
     }
   },
-  // /door/hold: "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>]", or JSON with the
+  // /door/hold: "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>] [follow]", or JSON with the
   // fields of the holdDoor script event
   doorHold: data => {
     let spec = null;
     if (/^\s*\{/.test(data)) try { spec = JSON.parse(data); } catch (e) { toast('ROS: /door/hold is not valid JSON: ' + e.message); return; }
     if (!spec) {
       const w = String(data || '').trim().split(/\s+/); spec = { door: w[0] };
-      for (let i = 1; i < w.length; i++) if (['robot', 'human', 'group'].includes(w[i])) spec[w[i]] = w[++i]; else spec.open = w[i];
+      for (let i = 1; i < w.length; i++) if (['robot', 'human', 'group'].includes(w[i])) spec[w[i]] = w[++i]; else if (w[i] === 'follow') spec.follow = true; else spec.open = w[i];
     }
     const res = sim.holdDoor(spec); if (res.error) toast(`ROS: door not held: ${res.error}`);
     if (isOpen('doors')) paneDoors();

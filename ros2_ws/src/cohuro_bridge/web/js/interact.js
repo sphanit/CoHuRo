@@ -94,7 +94,7 @@ export class Interactions {
   // ---------- starting, answering, ending ----------
   // spec: { robot, human | group, initiator: 'robot' | 'human', respond, accept, dialogue, decline, talkGap, callDist,
   // timeout, cooldown, ..., source }. robot/human are ids (or the agents); a missing person is the nearest free one
-  // (in `group`, if given) and a missing robot the nearest free robot. Returns the conversation, or { error }.
+  // in `group`, if given, else in the robot's room (Sim.helpRoom), and a missing robot the nearest free robot. Returns the conversation, or { error }.
   start(spec = {}) {
     const S = this.sim, has = v => v != null && v !== '';
     const rq = spec.robot, hq = spec.human ?? spec.person;
@@ -106,8 +106,11 @@ export class Interactions {
     if (!H) {
       const ref = R || S.robots.find(r => !r.talk);
       if (!ref) return { error: 'There is no free robot.' };
-      H = nearest(S.humans.filter(h => h.active && !h.talk && S.t >= h.start && (!spec.group || h.gid === spec.group)), ref);
-      if (!H) return { error: spec.group ? `Nobody in group "${spec.group}" is free to talk.` : 'Nobody is free to talk.' };
+      // without a group, only people in the room the robot is in, or at whose door it stands (Sim.helpRoom)
+      const lv = ref.lv ?? 0, room = spec.group ? 0 : S.helpRoom(ref);
+      H = nearest(S.humans.filter(h => h.active && !h.talk && S.t >= h.start && (!spec.group || h.gid === spec.group)
+        && (!room || (h.lv ?? 0) === lv && S.roomAt(h.x, h.z, lv) === room)), ref);
+      if (!H) return { error: spec.group ? `Nobody in group "${spec.group}" is free to talk.` : room ? `Nobody in the room ${ref.id} is at is free to talk.` : 'Nobody is free to talk.' };
     }
     if (!R) { R = nearest(S.robots.filter(r => !r.talk), H); if (!R) return { error: 'There is no free robot.' }; }
     if (R.talk) return { error: `${R.id} is already in a conversation.` };

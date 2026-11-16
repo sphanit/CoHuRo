@@ -452,7 +452,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><code>style</code></td>
-<td><code>glass</code> for glass leaves in an aluminium frame (default wood)</td>
+<td><code>glass</code> for smoked-glass leaves in an aluminium frame, with a solid dark band across them at 1.1–1.4 m so camera images show at a glance whether the door is shut or open (default wood)</td>
 </tr>
 <tr>
 <td><code>label</code></td>
@@ -512,6 +512,10 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>timeout</code></td>
 <td>Seconds before they give up and let go (default 90)</td>
+</tr>
+<tr>
+<td><code>follow</code></td>
+<td><code>true</code>: first come to the robot and walk behind it until it is within 3 m of the door, then open it. Someone on the far side of a shut door (in the room the robot asks into) goes straight to the door</td>
 </tr>
 <tr>
 <td><code>say</code>, <code>thanks</code></td>

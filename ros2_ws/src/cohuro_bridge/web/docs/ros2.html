@@ -428,7 +428,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/door/hold</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>A person opens a door and holds it for a robot: <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door being held, it changes how far it is held open; <code>release</code> lets go</td>
+<td>A person opens a door and holds it for a robot: <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;] [follow]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door being held, it changes how far it is held open; <code>release</code> lets go</td>
 </tr>
 <tr>
 <td><code>/humans/task</code></td>
@@ -464,7 +464,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/interaction/start</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>Start a conversation: <code>r1 guest-1</code> (the robot asks), <code>guest-1 r1</code> (the person calls the robot), <code>r1</code> (nearest free person), or JSON <code>{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}</code></td>
+<td>Start a conversation: <code>r1 guest-1</code> (the robot asks), <code>guest-1 r1</code> (the person calls the robot), <code>r1</code> (nearest free person in the robot's room, see <a href="people.html#who-answers-a-robot">Who answers a robot</a>), or JSON <code>{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}</code></td>
 </tr>
 <tr>
 <td><code>/interaction/response</code></td>

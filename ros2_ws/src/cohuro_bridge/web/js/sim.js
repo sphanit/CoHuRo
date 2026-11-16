@@ -1269,13 +1269,68 @@ export class Sim {
   // a circle or queue, talking, on their phone, a child, in a walking group, on the stairs or in an elevator).
   _liftHelperFor(r, range) {
     let best = null, bd = range;
+    const room = this.helpRoom(r), lv = r.lv ?? 0;
     for (const h of this.humans) {
-      if (!this._canHelp(h) || (h.lv ?? 0) !== (r.lv ?? 0)) continue;
+      if (!this._canHelp(h) || (h.lv ?? 0) !== lv || room && this.roomAt(h.x, h.z, lv) !== room) continue;
       const d = hyp(h.x - r.x, h.z - r.z) - h.r - r.r;
       if (d < bd) { bd = d; best = h; }
     }
     return best;
   }
+  // ----- rooms -----
+  // The rooms of floor lv: its walkable area cut at every door, as if all were shut, labelled by connected area
+  // (lab: a label per cell of the 0.1 m grid, 0 where blocked; area: each label's area in m²). Made once per floor.
+  _rooms(lv) {
+    this._roomMaps ??= new Map();
+    let R = this._roomMaps.get(lv); if (R) return R;
+    const env = { ...this.env, obstacles: this.env.obstacles.map(o => o.type === 'door' ? { ...o, open: 0 } : o) };
+    const g = new Grid(env, lv), { nx, nz, mask } = g, lab = new Int32Array(nx * nz), area = [0], q = new Int32Array(nx * nz);
+    for (let c0 = 0; c0 < nx * nz; c0++) {
+      if (mask[c0] || lab[c0]) continue;
+      const L = area.length; let n = 0, head = 0; lab[c0] = L; q[n++] = c0;
+      while (head < n) {
+        const c = q[head++], i = c % nx;
+        for (const e of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx])
+          if (e >= 0 && e < nx * nz && !mask[e] && !lab[e]) { lab[e] = L; q[n++] = e; }
+      }
+      area.push(n * RES * RES);
+    }
+    R = { g, lab, area }; this._roomMaps.set(lv, R);
+    return R;
+  }
+  // The room at a point on floor lv: the label of its cell, or of the nearest walkable cell within 1 m (someone
+  // seated at a desk). 0 when there is none.
+  roomAt(x, z, lv = 0) {
+    const { g, lab } = this._rooms(lv), i0 = Math.round((x - g.ox) / RES), j0 = Math.round((z - g.oz) / RES);
+    for (let k = 0; k <= 10; k++) {
+      let best = 0, bd = Infinity;
+      for (let j = j0 - k; j <= j0 + k; j++) for (let i = i0 - k; i <= i0 + k; i++) {
+        if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== k || i < 0 || j < 0 || i >= g.nx || j >= g.nz) continue;
+        const L = lab[j * g.nx + i], d = (i - i0) ** 2 + (j - j0) ** 2; if (L && d < bd) { bd = d; best = L; }
+      }
+      if (best) return best;
+    }
+    return 0;
+  }
+  // The room whose people a robot's request for help is for: the room it is in, or, when it stands at a door (within
+  // 1 m of it, or within 2.5 m and facing it), the smaller of the two spaces that door joins: the room off the
+  // corridor, whichever side of the door the robot is on. 0 when it cannot tell (then anyone may answer).
+  helpRoom(r) {
+    const lv = r.lv ?? 0, fx = Math.sin(r.yaw), fz = Math.cos(r.yaw);
+    let door = null, bd = Infinity;
+    for (const d of this.doors) {
+      if ((d.level || 0) !== lv) continue;
+      const dx = d.x - r.x, dz = d.z - r.z, dist = hyp(dx, dz);
+      if (dist < bd && (dist < 1 || dist < 2.5 && (dx * fx + dz * fz) / dist > 0.5)) { bd = dist; door = d; }
+    }
+    const own = this.roomAt(r.x, r.z, lv);
+    if (!door) return own;
+    const { area } = this._rooms(lv), [ax, az] = this._doorWorld(door, 0, 0.6), [bx, bz] = this._doorWorld(door, 0, -0.6);
+    const a = this.roomAt(ax, az, lv), b = this.roomAt(bx, bz, lv);
+    if (!a || !b || a === b) return own;
+    return area[a] <= area[b] ? a : b;
+  }
+
   // Free to help a robot: walking about (not seated, standing in a circle or queue, talking, on their phone, a child,
   // in a walking group, on the stairs, in an elevator, or already helping).
   _canHelp(h) {
@@ -1417,8 +1472,9 @@ export class Sim {
   // were doing. spec: { door, open, robot (default: the robot nearest the door on its floor), human (an id) or group
   // (its member nearest the door) (default: the nearest person free to help, within `range`, 15 m), release, timeout
   // (90 s), say (the holder's line once holding, default "After you."; "" for none), thanks (the robot's once
-  // through, default "Thank you!") }. For a door someone already holds it changes how far it is held open, or lets
-  // go with open: 'release'. Returns { holder } or { error }.
+  // through, default "Thank you!"), follow (first come to the robot and walk behind it until it is within 3 m of the
+  // door; someone on the far side of a shut door goes straight to it) }. For a door someone already holds it changes
+  // how far it is held open, or lets go with open: 'release'. Returns { holder } or { error }.
   holdDoor(spec = {}) {
     const d = this.findDoor(spec.door); if (!d) return { error: `no door "${spec.door}"` };
     const held = this.humans.find(h => h.holdDoor?.d === d)?.holdDoor;
@@ -1444,19 +1500,25 @@ export class Sim {
       if (!h) return { error: `nobody free near ${d.id}` };
     }
     if ((h.lv ?? 0) !== lv) return { error: `${h.id} is on another floor` };
+    if (!doorLeaves(d).some(L => !L.fixed)) return { error: `${d.id} has no leaf that opens` };
     this._standUp(h);   // a person named here gets up if seated (and goes back to where they sat once done, standing)
-    // the leaf to hold: the working one nearest the person
-    const leaves = doorLeaves(d).filter(L => !L.fixed), [hx] = this._doorLocal(d, h.x, h.z);
-    const leaf = leaves.sort((a, b) => Math.abs(a.side * d.w / 2 - hx) - Math.abs(b.side * d.w / 2 - hx))[0]; if (!leaf) return { error: `${d.id} has no leaf that opens` };
-    const H = h.holdDoor = { h, d, r, k, lv, leaf, phase: 'go', t: 0, wait: 0, release: spec.release === 'leave' ? 'leave' : 'close', timeout: spec.timeout ?? 90,
-      say: spec.say ?? 'After you.', thanks: spec.thanks ?? 'Thank you!', rside: Math.sign(this._doorLocal(d, r.x, r.z)[1]) || 1,
+    const H = h.holdDoor = { h, d, r, k, lv, phase: spec.follow ? 'follow' : 'go', t: 0, wait: 0, release: spec.release === 'leave' ? 'leave' : 'close',
+      timeout: spec.timeout ?? 90, say: spec.say ?? 'After you.', thanks: spec.thanks ?? 'Thank you!',
       saved: { goal: h.goal ? [...h.goal] : null, state: h.state, slot: h.slot } };
     if (h.state === 'hold') h.state = 'move';
-    // to the door, at the handle on their side (outside the leaf's sweep on the side it swings to)
-    const zs = d.swing === 'front' ? 1 : -1, hs = Math.sign(this._doorLocal(d, h.x, h.z)[1]) || -zs;
-    H.at = this._doorWorld(d, leaf.side * d.w / 2 - leaf.side * leaf.w * 0.75, hs === zs ? hs * (leaf.w + h.r + 0.15) : hs * (0.45 + h.r));
-    this._setGoal(h, H.at[0], H.at[1], lv);
+    if (H.phase === 'go') this._holdDoorGo(H);
     return { holder: h };
+  }
+  // A door holder sets off for the door: the leaf to hold (the working one nearest them), the side the robot is on,
+  // and where to stand to open it: at the handle on their side, outside the leaf's sweep on the side it swings to.
+  _holdDoorGo(H) {
+    const { d, h, r } = H, [hx, hz] = this._doorLocal(d, h.x, h.z);
+    H.leaf = doorLeaves(d).filter(L => !L.fixed).sort((a, b) => Math.abs(a.side * d.w / 2 - hx) - Math.abs(b.side * d.w / 2 - hx))[0];
+    H.rside = Math.sign(this._doorLocal(d, r.x, r.z)[1]) || 1;
+    const zs = d.swing === 'front' ? 1 : -1, hs = Math.sign(hz) || -zs, L = H.leaf;
+    H.at = this._doorWorld(d, L.side * d.w / 2 - L.side * L.w * 0.75, hs === zs ? hs * (L.w + h.r + 0.15) : hs * (0.45 + h.r));
+    H.phase = 'go'; H.t = 0;
+    this._setGoal(h, H.at[0], H.at[1], H.lv);
   }
   // A world point in a door's frame [x across the doorway, z out of its front], and back.
   _doorLocal(d, x, z) { const a = (d.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = x - d.x, dz = z - d.z; return [dx * c - dz * s, dx * s + dz * c]; }
@@ -1487,9 +1549,21 @@ export class Sim {
   _holdDoorStep(h, dt) {
     const H = h.holdDoor, d = H.d, r = H.r;
     H.t += dt; H.wait -= dt;
-    const timedOut = H.t > H.timeout;
-    if (!this.robots.includes(r) || (h.lv ?? 0) !== H.lv && H.phase !== 'go' || timedOut && (H.phase === 'go' || H.phase === 'open')) { this._endHold(h); return false; }
+    const timedOut = H.t > (H.phase === 'follow' ? 600 : H.timeout);
+    if (!this.robots.includes(r) || (h.lv ?? 0) !== H.lv && H.phase !== 'go' || timedOut && (H.phase === 'follow' || H.phase === 'go' || H.phase === 'open')) { this._endHold(h); return false; }
     const toward = (x, z) => { h.faceYaw = Math.atan2(x - h.x, z - h.z); };
+    if (H.phase === 'follow') {            // (follow) come to the robot and walk behind it until it is at the door
+      const dr = hyp(r.x - h.x, r.z - h.z), atDoor = hyp(r.x - d.x, r.z - d.z) < 3 && (r.lv ?? 0) === H.lv;
+      // on the robot's side of the door once they have reached it; from the other side (in the room the robot asked
+      // into) straight to the door
+      const sameSide = Math.sign(this._doorLocal(d, h.x, h.z)[1]) === Math.sign(this._doorLocal(d, r.x, r.z)[1]);
+      if (atDoor && (dr < 2.2 || !sameSide && !d.open)) { this._holdDoorGo(H); return true; }
+      H.replan = (H.replan ?? 0) - dt;
+      if (H.replan <= 0 || !h.goal) { H.replan = 0.8; this._setGoal(h, r.x - Math.sin(r.yaw) * 1.4, r.z - Math.cos(r.yaw) * 1.4, r.lv ?? 0); }
+      h.desired = dr < 1.55 ? 0 : clamp((dr - 1.4) * 1.2, 0, h.v0 * 1.15);
+      if (dr < 2) toward(r.x, r.z);
+      return true;
+    }
     if (H.phase === 'go') {                // to the handle (or as near as they get: someone may stand in the way)
       const dd = hyp(H.at[0] - h.x, H.at[1] - h.z);
       h.desired = dd < 0.15 ? 0 : Math.min(h.v0, 0.3 + dd);

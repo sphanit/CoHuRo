@@ -38,7 +38,7 @@ While they talk, the robot's light turns violet and pulses with its voice, a das
     "dialogue": ["R: Hello! Can I help you?", "H: No thanks, just looking."] }
   ```
 
-  `human` is a person's id or `"nearest"`; `group` picks the nearest free member of a group instead. `"initiator": "human"` makes the person start. The event can also carry `respond`, `accept`, `decline` and the timing fields below.
+  `human` is a person's id or `"nearest"` (the nearest free person in the robot's room, see [Who answers a robot](people.md#who-answers-a-robot)); `group` picks the nearest free member of a group instead. `"initiator": "human"` makes the person start. The event can also carry `respond`, `accept`, `decline` and the timing fields below.
 
 - **By themselves**: give a person group or a robot an `interaction.initiate` chance. Each time a person and a robot come within `range` (3 m between bodies) of each other counts as one encounter, and the chance is drawn once per encounter. The draws use their own random stream from the scenario seed, so the same seed replays the same conversations, and conversation settings never change anything else in a run.
 - **From ROS**: publish on `/interaction/start` (see [Speech and conversation topics](#speech-and-conversation-topics)).
@@ -154,7 +154,7 @@ Each robot and each person has two speech topics. Messages you publish there are
 
 - **Audio** messages hold a whole audio file in `data`: WAV, MP3, OGG or FLAC, anything the browser can decode. Raw 16-bit little-endian PCM also works, at the bridge's `audio_rate` (16000 Hz) and `audio_channels` (1). The bridge's own audio is WAV, with `layout.dim[0].label` set to `audio/wav`.
 - **Person names** in topics have every character other than letters, digits and `_` replaced by `_`: `walkers-3` uses `/humans/walkers_3/audio_text`. Commands accept ids written either way. With very large crowds, `human_topics:=false` turns the per-person topics off.
-- **`/interaction/start`**: two ids, the first of which starts. `r1 guest-1` means the robot asks, and `guest-1 r1` means the person calls the robot over. `r1` alone (or `r1 nearest`) makes the robot ask the nearest free person, and `guest-1` alone makes the person call the nearest free robot. JSON gives every option: `{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}`.
+- **`/interaction/start`**: two ids, the first of which starts. `r1 guest-1` means the robot asks, and `guest-1 r1` means the person calls the robot over. `r1` alone (or `r1 nearest`) makes the robot ask the nearest free person in its room (see [Who answers a robot](people.md#who-answers-a-robot)), and `guest-1` alone makes the person call the nearest free robot. JSON gives every option: `{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}`.
 - **`/interaction/response`**: `guest-1 accept` or `guest-1 decline`. `accept` alone answers the first conversation that is waiting. In JSON: `{"human": "guest-1", "accept": true}`.
 - **`/interaction/end`**: a conversation id (`c2`), a robot or person id (ends theirs), or `all` / empty.
 - **`/interaction/state`**: one JSON message for every change in every conversation. See [Conversation events](#conversation-events) below.

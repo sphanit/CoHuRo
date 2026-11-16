@@ -75,7 +75,7 @@ People with the `sit` task can sit at desk pods (4 chairs), work desks (1), roun
 | `leaf` | With `fixed`: the width of the leaf that opens (default half the door); the fixed leaf fills the rest |
 | `hinge` | A single leaf's hinge side: `left` (default) or `right` |
 | `swing` | `back` (default): the leaves open away from the door's front; `front`: towards it |
-| `style` | `glass` for glass leaves in an aluminium frame (default wood) |
+| `style` | `glass` for smoked-glass leaves in an aluminium frame, with a solid dark band across them at 1.1–1.4 m so camera images show at a glance whether the door is shut or open (default wood) |
 | `label` | Sign beside the door, on its front |
 
 The front is the side the door faces (+z before its rotation), and left and right are as seen from the front.
@@ -113,6 +113,7 @@ The `holdDoor` [script event](scenario-files.md#events) has a person open a door
 | `human` / `group` | Who holds it: a person's id, or the member of a group nearest the door. Default: the nearest person walking about within `range` (15 m) on the door's floor |
 | `release` | `"close"` (default): close the door after the robot; `"leave"`: leave it as it is |
 | `timeout` | Seconds before they give up and let go (default 90) |
+| `follow` | `true`: first come to the robot and walk behind it until it is within 3 m of the door, then open it. Someone on the far side of a shut door (in the room the robot asks into) goes straight to the door |
 | `say`, `thanks` | The holder's line and the robot's (`""` for none) |
 
 **Switching while held.** A second `holdDoor` for a door someone is holding changes how far they hold it open. Setting the door directly does the same, for example with View → Doors and elevators or `/sim/control "door corridor_door 1"`. So a person can hold it part open, too narrow for the robot, and then open it wide while the robot waits.

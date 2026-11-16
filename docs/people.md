@@ -70,10 +70,14 @@ ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 lift r1 fo
 ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 stop'}"
 ```
 
+### Who answers a robot
+
+A robot asking for help speaks to the people in the room it is in. When it stands at a door (within 1 m of it, or within 2.5 m and facing it), it speaks to the room behind that door instead: of the two spaces the door joins, the smaller one, so a robot in the corridor facing an office door asks the people in the office, and a robot inside the office facing out asks the people inside. Rooms are the walkable areas of a floor cut at every door, whether the door is open or shut. This applies to `nearest` in [conversations](conversations.md#starting-a-conversation) and to the people who help a robot at an elevator. People behind a wall never answer, however close they are.
+
 Someone seated gets up. Someone queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (`/interaction/end`) before asking its person. When they are done they go back to what they were doing, walking around walls and furniture and over the stairs; someone who was seated goes back to their seat and stands beside it. The same holds for a person named in `/door/hold`.
 
 ## Other floors, stairs and elevators
 
 In a world with [several floors](worlds.md#several-floors-stairs-and-elevators), a region with a `level` puts people on that floor, and a goal on another floor sends them over the stairs (they don't take elevators). A person on one floor ignores everyone on the others.
 
-People who walk past a robot that cannot press elevator buttons (`"autoLift": "ask"`) may stop to help it: answer, walk to the buttons, call the car and send it, then carry on. Only people walking about on their own help, not those seated, in a conversation, queuing, on their phone, children, or in a walking group. See [Robots and elevators](robots.md#robots-and-elevators).
+People who walk past a robot that cannot press elevator buttons (`"autoLift": "ask"`) may stop to help it if they are in the robot's room (see [Who answers a robot](#who-answers-a-robot)): answer, walk to the buttons, call the car and send it, then carry on. Only people walking about on their own help, not those seated, in a conversation, queuing, on their phone, children, or in a walking group. See [Robots and elevators](robots.md#robots-and-elevators).
