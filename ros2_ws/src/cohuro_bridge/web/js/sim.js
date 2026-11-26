@@ -1330,6 +1330,16 @@ export class Sim {
     if (!a || !b || a === b) return own;
     return area[a] <= area[b] ? a : b;
   }
+  // True while robot r is still at room `room` of its floor: inside it, or within 2.5 m of one of its doors (either side).
+  atRoom(r, room) {
+    const lv = r.lv ?? 0;
+    if (this.roomAt(r.x, r.z, lv) === room) return true;
+    for (const d of this.doors) {
+      if ((d.level || 0) !== lv || hyp(d.x - r.x, d.z - r.z) > 2.5) continue;
+      for (const s of [0.6, -0.6]) { const [x, z] = this._doorWorld(d, 0, s); if (this.roomAt(x, z, lv) === room) return true; }
+    }
+    return false;
+  }
 
   // Free to help a robot: walking about (not seated, standing in a circle or queue, talking, on their phone, a child,
   // in a walking group, on the stairs, in an elevator, or already helping).

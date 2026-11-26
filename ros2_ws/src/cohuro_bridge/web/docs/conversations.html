@@ -281,6 +281,13 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <li>A robot on the <strong>External (ROS 2 cmd_vel)</strong> planner is driven by your controller, so the simulator never moves it. A person who can walk goes to it. For a seated person, your controller has to bring the robot within talking distance; the conversation waits up to <code>joinTimeout</code> (45 s) and then fails.</li>
 <li>A person who calls a robot over without walking to it (sitting, in a circle or in a queue) raises a hand and waves until it arrives.</li>
 </ul>
+<p>A robot that moves on before they talk ends the conversation (<code>aborted</code>), so its person cannot answer a later request or walk after it:</p>
+<ul>
+<li><strong>It leaves the room it asked in</strong> (see <a href="people.html#who-answers-a-robot">Who answers a robot</a>) for 2 s: it is neither inside that room nor within 2.5 m of one of its doors, on either side. Turning round at the door does not count.</li>
+<li><strong>They end up more than 3 m further apart</strong> than the closest they have been (<code>callDist</code> at least) for 2 s, whoever moved.</li>
+<li><strong>It is asked to start another conversation</strong> from ROS or the Talk window: its current one ends first (<code>ended</code>, <code>reason</code>: <code>r1 started another conversation</code>).</li>
+</ul>
+<p>Neither distance rule applies while the simulator itself drives the robot to the person (a robot on a built-in planner approaching, or walking up to someone seated). A robot on a built-in planner stands still during a conversation: a goal it is sent then is kept and taken up once the conversation ends. A task planner that gives up on a request ends the conversation with <code>/interaction/end</code>.</p>
 <p>While they talk, the robot's light turns violet and pulses with its voice, a dashed violet line on the floor joins the two (<code>View → Conversation links</code>), and both get name labels.</p>
 <h2 id="starting-a-conversation">Starting a conversation</h2>
 <ul>
@@ -478,7 +485,7 @@ python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>-
 <ul>
 <li><strong>Audio</strong> messages hold a whole audio file in <code>data</code>: WAV, MP3, OGG or FLAC, anything the browser can decode. Raw 16-bit little-endian PCM also works, at the bridge's <code>audio_rate</code> (16000 Hz) and <code>audio_channels</code> (1). The bridge's own audio is WAV, with <code>layout.dim[0].label</code> set to <code>audio/wav</code>.</li>
 <li><strong>Person names</strong> in topics have every character other than letters, digits and <code>_</code> replaced by <code>_</code>: <code>walkers-3</code> uses <code>/humans/walkers_3/audio_text</code>. Commands accept ids written either way. With very large crowds, <code>human_topics:=false</code> turns the per-person topics off.</li>
-<li><strong><code>/interaction/start</code></strong>: two ids, the first of which starts. <code>r1 guest-1</code> means the robot asks, and <code>guest-1 r1</code> means the person calls the robot over. <code>r1</code> alone (or <code>r1 nearest</code>) makes the robot ask the nearest free person in its room (see <a href="people.html#who-answers-a-robot">Who answers a robot</a>), and <code>guest-1</code> alone makes the person call the nearest free robot. JSON gives every option: <code>{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}</code>.</li>
+<li><strong><code>/interaction/start</code></strong>: two ids, the first of which starts. <code>r1 guest-1</code> means the robot asks, and <code>guest-1 r1</code> means the person calls the robot over. <code>r1</code> alone (or <code>r1 nearest</code>) makes the robot ask the nearest free person in its room (see <a href="people.html#who-answers-a-robot">Who answers a robot</a>), and <code>guest-1</code> alone makes the person call the nearest free robot. A robot already in a conversation leaves it for the new one. JSON gives every option: <code>{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}</code>.</li>
 <li><strong><code>/interaction/response</code></strong>: <code>guest-1 accept</code> or <code>guest-1 decline</code>. <code>accept</code> alone answers the first conversation that is waiting. In JSON: <code>{"human": "guest-1", "accept": true}</code>.</li>
 <li><strong><code>/interaction/end</code></strong>: a conversation id (<code>c2</code>), a robot or person id (ends theirs), or <code>all</code> / empty.</li>
 <li><strong><code>/interaction/state</code></strong>: one JSON message for every change in every conversation. See <a href="#conversation-events">Conversation events</a> below.</li>
@@ -538,7 +545,7 @@ python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>-
 <tr>
 <td><code>error</code></td>
 <td>A command on <code>/interaction/start</code>, <code>/response</code> or <code>/end</code> could not be carried out</td>
-<td>For example an unknown id, someone already in a conversation, or no conversation waiting for an answer. Carries <code>command</code> and <code>error</code> instead of the conversation fields.</td>
+<td>For example an unknown id, a person already in a conversation, nobody free in the robot's room, or no conversation waiting for an answer. Carries <code>command</code> and <code>error</code> instead of the conversation fields.</td>
 </tr>
 </tbody>
 </table></div>
@@ -659,7 +666,7 @@ python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>-
 </tr>
 <tr>
 <td><code>aborted</code></td>
-<td>Someone moved away during the conversation (more than 2.5 m beyond <code>talkGap</code> for 2 s), or left the scene</td>
+<td>Someone moved away while they talked (more than 2.5 m beyond <code>talkGap</code> for 2 s), the robot moved on before they talked (<code>reason</code>: <code>r1 left the room</code>, <code>r1 moved away</code>, or the person's id when they moved away; see <a href="#how-a-conversation-goes">How a conversation goes</a>), or someone left the scene</td>
 </tr>
 <tr>
 <td><code>ended</code></td>

@@ -99,6 +99,30 @@ SEEDS=20 node tools/check_sim.mjs doorway     # more seeds
 
 It needs only Node (18 or newer) and exits with status 1 when it reports anything.
 
+## Checking conversations
+
+`tools/check_talk.mjs` checks conversations started and answered the way a task planner does over ROS (`/interaction/start`, `/response`, `/end`, `/door/hold`), headless in the INRIA building. The robot asks at one room and drives to another, and each check fails when a conversation outlives the robot's request:
+
+| Check | What must hold |
+|---|---|
+| `moved_on` | No answer at the first room, the robot drives on: the conversation ends on the way; at the next room someone there answers, an answer goes to the new conversation, a late answer from the first person is refused |
+| `moved_on_random` | The same with the person deciding by themselves: whatever they decided, they stay where they were |
+| `walker_left_behind` | A person who said yes and walks over while the robot drives off stops going after it |
+| `reask` | Asking again from the same place replaces the earlier conversation |
+| `stays` | A robot that stays at the door, even turning round, keeps its conversation |
+| `walker_joins` | A person walking over to a waiting robot gets there and they talk |
+| `named_moved_away` | A person named by id: the robot drives 12 m away, the conversation ends |
+| `builtin_end` | A robot on a built-in planner keeps a goal sent while asking, sets off when the conversation is ended, and nobody from the first room answers at the next |
+| `task_goes_to_new_person` | After a yes at the second room, the person asked there holds the door and the first one does nothing |
+
+```bash
+node tools/check_talk.mjs                     # every check, 5 seeds each (about a minute)
+node tools/check_talk.mjs moved_on reask      # these checks
+SEEDS=20 node tools/check_talk.mjs            # more seeds
+```
+
+Run it after changing `interact.js`, rooms or helping in `sim.js`. Like `check_sim.mjs`, it needs only Node and exits with status 1 when a check fails.
+
 ## Checking animations
 
 `tools/check_animation.mjs` loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. It then restarts each scenario while paused, as the play button does after a trial ends, and checks that every animation clip's time is a number. Run it after changing `render.js`, characters or animations:

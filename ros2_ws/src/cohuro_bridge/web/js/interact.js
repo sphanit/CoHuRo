@@ -103,6 +103,9 @@ export class Interactions {
     let H = typeof hq === 'object' && hq ? hq : has(hq) && hq !== 'nearest' ? S.findHuman(hq) : null;
     if (has(hq) && hq !== 'nearest' && !H) return { error: `There is no person "${hq}".` };
     if (H && !H.active) return { error: `${H.id} is not in the scene.` };
+    // A robot asked from ROS or the page to start a conversation while it is still in one has moved on: the old one
+    // ends first, so its person cannot answer the new request.
+    if (R?.talk && (spec.source === 'ros' || spec.source === 'gui')) this.finish(R.talk, 'ended', `${R.id} started another conversation`);
     if (!H) {
       const ref = R || S.robots.find(r => !r.talk);
       if (!ref) return { error: 'There is no free robot.' };
@@ -115,6 +118,8 @@ export class Interactions {
     if (!R) { R = nearest(S.robots.filter(r => !r.talk), H); if (!R) return { error: 'There is no free robot.' }; }
     if (R.talk) return { error: `${R.id} is already in a conversation.` };
     if (H.talk) return { error: `${H.id} is already in a conversation.` };
+    // The room the robot asks in, when the person is in it (Sim.helpRoom): a robot that leaves it ends the conversation.
+    const lv0 = R.lv ?? 0, room0 = (H.lv ?? 0) === lv0 ? S.helpRoom(R) : 0, room = room0 && S.roomAt(H.x, H.z, lv0) === room0 ? room0 : 0;
     const gi = H.G?.spec?.interaction || {}, ri = R.spec?.interaction || {};
     const opt = k => { const v = +(spec[k] ?? gi[k] ?? ri[k] ?? TALK_DEFAULTS[k]); return Number.isFinite(v) ? v : TALK_DEFAULTS[k]; };
     const who = spec.initiator ?? spec.by;
@@ -128,7 +133,9 @@ export class Interactions {
     // line = index of the next dialogue line, cur = the utterance being said (wait for it to finish), nextAt = time of
     // the next line, decision = the person's answer once given (null before), answer / by = an answer received from
     // outside and who gave it, mover = who walks to whom ('robot' | 'human' | 'ros'), spot = where the mover is heading,
-    // waitFor / heard / waitUntil = a dialogue turn that waits for someone to speak from ROS or the page.
+    // waitFor / heard / waitUntil = a dialogue turn that waits for someone to speak from ROS or the page,
+    // room / roomLv = the room the robot asked in (0: none), minGap / near = the closest they have been and where both
+    // were then, away = how long the robot has been gone (see _movedOn).
     const I = {
       id: 'c' + (++this.n), robot: R, human: H, source: spec.source || 'script', initiator,
       respond, accept: clamp(opt('accept'), 0, 1),
@@ -138,6 +145,7 @@ export class Interactions {
       responseTimeout: opt('responseTimeout'), approachTimeout: opt('approachTimeout'), joinTimeout: opt('joinTimeout'),
       phase: null, t0: S.t, tp: S.t, line: 0, cur: null, nextAt: 0, decision: null, answer: null, decideAt: null, by: null,
       mover: null, navT: 0, spot: null, lastSpeech: S.t, spoke: 0, waitFor: null, heard: false, far: 0, opened: false,
+      room, roomLv: lv0, minGap: Infinity, near: null, away: 0,
     };
     R.talk = I; H.talk = I;
     // Remember the robot's own navigation, so it can carry on with its task when the conversation ends.
@@ -237,6 +245,7 @@ export class Interactions {
     const S = this.sim, t = S.t, R = I.robot, H = I.human;
     if (!H.active || !S.humans.includes(H) || !S.robots.includes(R)) { this.finish(I, 'aborted', 'a participant left'); return; }
     const gap = this._gap(I);
+    if (this._movedOn(I, gap, dt)) return;
     if (S.speaking(R) || S.speaking(H)) I.lastSpeech = t;
     H.wave = false;
     switch (I.phase) {
@@ -269,6 +278,23 @@ export class Interactions {
         if (I.phase === 'talking') this._listen(I);
         break;
     }
+  }
+
+  // Before they talk, a robot that moves on ends the conversation (aborted), so its person cannot answer a later
+  // request: for 2 s it has been out of the room it asked in (Sim.atRoom: in it, or within 2.5 m of one of its doors),
+  // or they are more than 3 m further apart than the closest they have been (callDist at least). Not while the
+  // simulator itself drives the robot to the person; once they talk, the 'moved apart' rule of talking applies.
+  _movedOn(I, gap, dt) {
+    const S = this.sim, R = I.robot, H = I.human;
+    if (I.phase === 'talking' || I.phase === 'declining') return false;
+    if (gap < I.minGap) { I.minGap = gap; I.near = [R.x, R.z, H.x, H.z]; }
+    if (R.planner !== 'external' && (I.phase === 'approach' || I.phase === 'joining' && I.mover === 'robot')) { I.away = 0; return false; }
+    const left = !!I.room && ((R.lv ?? 0) !== I.roomLv || !S.atRoom(R, I.room)), apart = gap > Math.max(I.callDist, I.minGap) + 3;
+    if (!left && !apart) { I.away = 0; return false; }
+    if ((I.away += dt) < 2) return false;
+    const [rx, rz, hx, hz] = I.near, robotMoved = hyp(R.x - rx, R.z - rz) >= hyp(H.x - hx, H.z - hz);
+    this.finish(I, 'aborted', left ? `${R.id} left the room` : `${robotMoved ? R.id : H.id} moved away`);
+    return true;
   }
 
   // The scripted dialogue, a line at a time; without one, the conversation ends after `timeout` s of silence.

@@ -26,6 +26,14 @@ Who walks up to whom:
 - A robot on the **External (ROS 2 cmd_vel)** planner is driven by your controller, so the simulator never moves it. A person who can walk goes to it. For a seated person, your controller has to bring the robot within talking distance; the conversation waits up to `joinTimeout` (45 s) and then fails.
 - A person who calls a robot over without walking to it (sitting, in a circle or in a queue) raises a hand and waves until it arrives.
 
+A robot that moves on before they talk ends the conversation (`aborted`), so its person cannot answer a later request or walk after it:
+
+- **It leaves the room it asked in** (see [Who answers a robot](people.md#who-answers-a-robot)) for 2 s: it is neither inside that room nor within 2.5 m of one of its doors, on either side. Turning round at the door does not count.
+- **They end up more than 3 m further apart** than the closest they have been (`callDist` at least) for 2 s, whoever moved.
+- **It is asked to start another conversation** from ROS or the Talk window: its current one ends first (`ended`, `reason`: `r1 started another conversation`).
+
+Neither distance rule applies while the simulator itself drives the robot to the person (a robot on a built-in planner approaching, or walking up to someone seated). A robot on a built-in planner stands still during a conversation: a goal it is sent then is kept and taken up once the conversation ends. A task planner that gives up on a request ends the conversation with `/interaction/end`.
+
 While they talk, the robot's light turns violet and pulses with its voice, a dashed violet line on the floor joins the two (`View → Conversation links`), and both get name labels.
 
 ## Starting a conversation
@@ -154,7 +162,7 @@ Each robot and each person has two speech topics. Messages you publish there are
 
 - **Audio** messages hold a whole audio file in `data`: WAV, MP3, OGG or FLAC, anything the browser can decode. Raw 16-bit little-endian PCM also works, at the bridge's `audio_rate` (16000 Hz) and `audio_channels` (1). The bridge's own audio is WAV, with `layout.dim[0].label` set to `audio/wav`.
 - **Person names** in topics have every character other than letters, digits and `_` replaced by `_`: `walkers-3` uses `/humans/walkers_3/audio_text`. Commands accept ids written either way. With very large crowds, `human_topics:=false` turns the per-person topics off.
-- **`/interaction/start`**: two ids, the first of which starts. `r1 guest-1` means the robot asks, and `guest-1 r1` means the person calls the robot over. `r1` alone (or `r1 nearest`) makes the robot ask the nearest free person in its room (see [Who answers a robot](people.md#who-answers-a-robot)), and `guest-1` alone makes the person call the nearest free robot. JSON gives every option: `{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}`.
+- **`/interaction/start`**: two ids, the first of which starts. `r1 guest-1` means the robot asks, and `guest-1 r1` means the person calls the robot over. `r1` alone (or `r1 nearest`) makes the robot ask the nearest free person in its room (see [Who answers a robot](people.md#who-answers-a-robot)), and `guest-1` alone makes the person call the nearest free robot. A robot already in a conversation leaves it for the new one. JSON gives every option: `{"robot": "r1", "human": "nearest", "group": "visitors", "initiator": "robot", "respond": "ros", "accept": 0.5, "dialogue": ["R: Hello!", "H: [wait 20]"], "decline": "No thanks", "timeout": 0}`.
 - **`/interaction/response`**: `guest-1 accept` or `guest-1 decline`. `accept` alone answers the first conversation that is waiting. In JSON: `{"human": "guest-1", "accept": true}`.
 - **`/interaction/end`**: a conversation id (`c2`), a robot or person id (ends theirs), or `all` / empty.
 - **`/interaction/state`**: one JSON message for every change in every conversation. See [Conversation events](#conversation-events) below.
@@ -174,7 +182,7 @@ Each robot and each person has two speech topics. Messages you publish there are
 | `joining` | They come together | One walks up to the other until they are `talkGap` (0.8 m) apart (see who walks, above). When a person starts the conversation, this comes straight after `started`, with no asking. |
 | `talking` | They are close enough and face each other | The dialogue runs, or lines come from ROS and the Talk window. |
 | `ended` | It is over | Both go back to what they were doing. `outcome` says how it ended and `reason` gives details (below). |
-| `error` | A command on `/interaction/start`, `/response` or `/end` could not be carried out | For example an unknown id, someone already in a conversation, or no conversation waiting for an answer. Carries `command` and `error` instead of the conversation fields. |
+| `error` | A command on `/interaction/start`, `/response` or `/end` could not be carried out | For example an unknown id, a person already in a conversation, nobody free in the robot's room, or no conversation waiting for an answer. Carries `command` and `error` instead of the conversation fields. |
 
 Typical sequences:
 
@@ -211,7 +219,7 @@ Outcomes in `ended`:
 | `declined` | The person said no, or did not answer in time (`reason`: `no answer`) |
 | `timeout` | A free conversation in which nobody said anything for `timeout` seconds |
 | `failed` | They could not get close enough: the robot never got within `callDist`, or they could not come together within `joinTimeout` |
-| `aborted` | Someone moved away during the conversation (more than 2.5 m beyond `talkGap` for 2 s), or left the scene |
+| `aborted` | Someone moved away while they talked (more than 2.5 m beyond `talkGap` for 2 s), the robot moved on before they talked (`reason`: `r1 left the room`, `r1 moved away`, or the person's id when they moved away; see [How a conversation goes](#how-a-conversation-goes)), or someone left the scene |
 | `ended` | Ended by `/interaction/end`, the End button or a script; `reason` says which |
 
 An example:

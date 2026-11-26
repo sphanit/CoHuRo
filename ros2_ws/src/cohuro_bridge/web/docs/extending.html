@@ -226,7 +226,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <a href="characters.html">Characters and animation</a>
 <a href="rendering.html">Rendering speed</a>
 <a href="extending.html" class="on">Extending the code</a>
-<div class="subs"><a href="#where-things-are">Where things are</a><a href="#adding-a-planner">Adding a planner</a><a href="#adding-a-human-task">Adding a human task</a><a href="#adding-an-obstacle-type">Adding an obstacle type</a><a href="#adding-an-environment-preset">Adding an environment preset</a><a href="#adding-a-built-in-robot-model">Adding a built-in robot model</a><a href="#running-the-simulation-headless">Running the simulation headless</a><a href="#checking-scenarios">Checking scenarios</a><a href="#checking-animations">Checking animations</a></div>
+<div class="subs"><a href="#where-things-are">Where things are</a><a href="#adding-a-planner">Adding a planner</a><a href="#adding-a-human-task">Adding a human task</a><a href="#adding-an-obstacle-type">Adding an obstacle type</a><a href="#adding-an-environment-preset">Adding an environment preset</a><a href="#adding-a-built-in-robot-model">Adding a built-in robot model</a><a href="#running-the-simulation-headless">Running the simulation headless</a><a href="#checking-scenarios">Checking scenarios</a><a href="#checking-conversations">Checking conversations</a><a href="#checking-animations">Checking animations</a></div>
 <a href="tools.html">Tools reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 </div>
@@ -389,6 +389,60 @@ node<span class="w"> </span>tools/check_sim.mjs<span class="w"> </span>doorway<s
 </code></pre></div>
 
 <p>It needs only Node (18 or newer) and exits with status 1 when it reports anything.</p>
+<h2 id="checking-conversations">Checking conversations</h2>
+<p><code>tools/check_talk.mjs</code> checks conversations started and answered the way a task planner does over ROS (<code>/interaction/start</code>, <code>/response</code>, <code>/end</code>, <code>/door/hold</code>), headless in the INRIA building. The robot asks at one room and drives to another, and each check fails when a conversation outlives the robot's request:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What must hold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>moved_on</code></td>
+<td>No answer at the first room, the robot drives on: the conversation ends on the way; at the next room someone there answers, an answer goes to the new conversation, a late answer from the first person is refused</td>
+</tr>
+<tr>
+<td><code>moved_on_random</code></td>
+<td>The same with the person deciding by themselves: whatever they decided, they stay where they were</td>
+</tr>
+<tr>
+<td><code>walker_left_behind</code></td>
+<td>A person who said yes and walks over while the robot drives off stops going after it</td>
+</tr>
+<tr>
+<td><code>reask</code></td>
+<td>Asking again from the same place replaces the earlier conversation</td>
+</tr>
+<tr>
+<td><code>stays</code></td>
+<td>A robot that stays at the door, even turning round, keeps its conversation</td>
+</tr>
+<tr>
+<td><code>walker_joins</code></td>
+<td>A person walking over to a waiting robot gets there and they talk</td>
+</tr>
+<tr>
+<td><code>named_moved_away</code></td>
+<td>A person named by id: the robot drives 12 m away, the conversation ends</td>
+</tr>
+<tr>
+<td><code>builtin_end</code></td>
+<td>A robot on a built-in planner keeps a goal sent while asking, sets off when the conversation is ended, and nobody from the first room answers at the next</td>
+</tr>
+<tr>
+<td><code>task_goes_to_new_person</code></td>
+<td>After a yes at the second room, the person asked there holds the door and the first one does nothing</td>
+</tr>
+</tbody>
+</table></div>
+<div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/check_talk.mjs<span class="w">                     </span><span class="c1"># every check, 5 seeds each (about a minute)</span>
+node<span class="w"> </span>tools/check_talk.mjs<span class="w"> </span>moved_on<span class="w"> </span>reask<span class="w">      </span><span class="c1"># these checks</span>
+<span class="nv">SEEDS</span><span class="o">=</span><span class="m">20</span><span class="w"> </span>node<span class="w"> </span>tools/check_talk.mjs<span class="w">            </span><span class="c1"># more seeds</span>
+</code></pre></div>
+
+<p>Run it after changing <code>interact.js</code>, rooms or helping in <code>sim.js</code>. Like <code>check_sim.mjs</code>, it needs only Node and exits with status 1 when a check fails.</p>
 <h2 id="checking-animations">Checking animations</h2>
 <p><code>tools/check_animation.mjs</code> loads every built-in scenario in headless Chrome, runs it, pauses it, and checks each person's head and neck: nothing may keep moving while paused or after a trial ends, heads stay within 80° of the body, and no bone rotation may be invalid. It then restarts each scenario while paused, as the play button does after a trial ends, and checks that every animation clip's time is a number. Run it after changing <code>render.js</code>, characters or animations:</p>
 <div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/check_animation.mjs<span class="w">               </span><span class="c1"># all scenarios, about 6 minutes</span>

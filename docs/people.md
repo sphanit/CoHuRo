@@ -74,6 +74,8 @@ ros2 topic pub --once /humans/task std_msgs/msg/String "{data: 'lab-2 stop'}"
 
 A robot asking for help speaks to the people in the room it is in. When it stands at a door (within 1 m of it, or within 2.5 m and facing it), it speaks to the room behind that door instead: of the two spaces the door joins, the smaller one, so a robot in the corridor facing an office door asks the people in the office, and a robot inside the office facing out asks the people inside. Rooms are the walkable areas of a floor cut at every door, whether the door is open or shut. This applies to `nearest` in [conversations](conversations.md#starting-a-conversation) and to the people who help a robot at an elevator. People behind a wall never answer, however close they are.
 
+A request belongs to the room it was made in. A robot that leaves that room before the person has come to talk ends the conversation, and asking again elsewhere starts a new one with someone in the new room (see [How a conversation goes](conversations.md#how-a-conversation-goes)). Nobody from the earlier room answers, and a late answer for the earlier request is refused.
+
 Someone seated gets up. Someone queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (`/interaction/end`) before asking its person. When they are done they go back to what they were doing, walking around walls and furniture and over the stairs; someone who was seated goes back to their seat and stands beside it. The same holds for a person named in `/door/hold`.
 
 ## Other floors, stairs and elevators

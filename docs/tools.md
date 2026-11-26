@@ -20,6 +20,7 @@ Every program that comes with the simulator: what it is for, how to run it and i
 | [`tools/people/trim_ual.py`](#toolspeopletrim_ualpy) | Cuts the skeleton and clips out of the animation library |
 | [`tools/people/make_clips.py`](#toolspeoplemake_clipspy) | Builds the project's own standing, talking, jogging and running clips |
 | [`tools/check_sim.mjs`](extending.md#checking-scenarios) | Checks every scenario headless for jumps, people in walls, stuck robots and unreached goals |
+| [`tools/check_talk.mjs`](extending.md#checking-conversations) | Checks that conversations started over ROS end when the robot moves on, and that only the room it asks in answers |
 | [`tools/check_animation.mjs`](extending.md#checking-animations) | Checks people's heads, bones and animation clips in every scenario, also after a restart |
 | [`tools/bench_render.mjs`](#toolsbench_rendermjs) | Measures frame times, draw calls and the GPU used |
 | [`tools/bench_sensors.mjs`](#toolsbench_sensorsmjs) | Measures whether the computer keeps up with a robot's sensors over ROS 2 |
