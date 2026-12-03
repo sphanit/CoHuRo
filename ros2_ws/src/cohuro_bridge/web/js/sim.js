@@ -451,6 +451,25 @@ const rand = (rng, a, b) => a + rng() * (b - a);
 // Seats are identified by their rounded position, so two people never get the same chair.
 const seatKey = st => `${st.x.toFixed(2)},${st.z.toFixed(2)}`;
 
+// What a robot's spoken line asks of the person holding a door for it: { open: a fraction, 'full' or 'release' },
+// { more: a change of the opening }, or null when it asks nothing about a door. Plain English: "Could you open the
+// door fully?", "Open it to 70 percent", "A bit wider, please", "Half open is enough", "You can let go now". A request
+// with a negation in it ("no need to open it", "don't close it") asks nothing.
+export function doorRequest(text) {
+  const s = ` ${String(text ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9%.' ]+/g, ' ')} `;
+  if (/\b(don't|dont|do not|no need|not)\b/.test(s)) return null;
+  if (/\b(let (it |the door )?go|close (it|the door)|shut (it|the door)|release (it|the door))\b/.test(s)) return { open: 'release' };
+  if (!/\b(open|hold|keep|wider|door)\b/.test(s)) return null;
+  const pct = s.match(/(\d{1,3}(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)/) || s.match(/\b(?:to|at) (\d{1,3})\b/);
+  if (pct && +pct[1] > 0) return { open: Math.min(1, +pct[1] / 100) };
+  if (/\b(fully|full|all the way|completely|wide|the whole way|as far as)\b/.test(s)) return { open: 'full' };
+  if (/\b(half ?way|half)\b/.test(s)) return { open: 0.5 };
+  if (/\b(wider|more|further)\b/.test(s)) return { more: 0.3 };
+  if (/\b(less|narrower)\b/.test(s)) return { more: -0.25 };
+  if (/\b(open|hold)\b/.test(s)) return { open: 'full' };
+  return null;
+}
+
 // ---------- the simulator ----------
 // One running scenario. The page (main.js) creates a new Sim on every restart or edit and calls step() from its
 // animation loop; render.js draws humans and robots from it each frame; ros.js reads and drives robots for the
@@ -486,7 +505,7 @@ export class Sim {
     this.events = this.sc.events.map(e => ({ ...e, fired: false }));
     // Speech and conversations. Their random streams are separate, so trajectories stay as they were until someone talks.
     // audio: true when a voice layer plays the speech (the page); scripted lines then last until their audio has played.
-    this.audio = false; this.said = []; this.transcript = []; this.talkEvents = []; this._uttN = 0;
+    this.audio = false; this.said = []; this.transcript = []; this.talkEvents = []; this._uttN = 0; this._doorAsks = [];
     this.talk = new Interactions(this, makeRng((this.seed * 2246822519) >>> 0 ^ 0x27d4eb2f), makeRng((this.seed * 3266489917) >>> 0 ^ 0x165667b1));
     for (const r of this.sc.robots) this.addRobot(r);
     for (const g of this.sc.humans) this.addGroup(g);
@@ -557,22 +576,29 @@ export class Sim {
     }
   }
   // Set a door by id: open: true / 'open' / 'full', false / 'close', 'partial' (the door's own part opening), a
-  // number from 0 (shut) to 1 (wide open), or 'toggle' (shut -> wide open, open at all -> shut). Returns the door,
+  // number from 0 (shut) to 1 (wide open), a percentage ('60%', or a number above 1), or 'toggle' (shut -> wide open, open at all -> shut). Returns the door,
   // or null.
-  setDoor(id, open = 'toggle') {
+  // A door someone holds open (holdDoor) is opened further or less by them (see _holdDoorChange). direct: set it
+  // now, whoever holds it (the holder's own steps).
+  setDoor(id, open = 'toggle', direct = false) {
     const d = this.findDoor(id); if (!d) return null;
-    const v = open === 'toggle' ? (d.open > 0 ? 0 : 1) : doorOpening(d, open); if (v === d.open) return d;
+    const v = open === 'toggle' ? (d.open > 0 ? 0 : 1) : doorOpening(d, open);
+    const H = !direct && v > 0 ? this.humans.find(h => h.holdDoor?.d === d)?.holdDoor : null;
+    if (H && (H.phase === 'hold' || H.phase === 'place')) { this._holdDoorChange(H, v); return d; }
+    if (!direct) { const M = this.humans.find(h => h.holdDoor?.d === d && h.holdDoor.move)?.holdDoor; if (M) this._endDoorMove(M); }
+    if (v === d.open) return d;
     d.open = v; this._regrid(d.levels || [d.level || 0]); return d;
   }
   findDoor(id) { return this.doors.find(o => o.id === id) || this.doors.find(o => rosId(o.id) === rosId(id)) || null; }
-  // How far a door (or an elevator landing door) is open: 0 shut to 1 wide open.
-  doorOpen(id) { const d = this.doors.find(o => o.id === id); if (d) return d.open; const l = this.env.obstacles.find(o => o.id === id); return l?.open ? 1 : 0; }
-  // Every door's state, for the page and ROS: { id, label, level, open (0 to 1), state: 'closed' | 'partial' |
+  // How far a door (or an elevator landing door) is open, as it is drawn: 0 shut to 1 wide open. While a holder moves
+  // a door by hand (see _doorMoveStep) this is where their hand has got it to.
+  doorOpen(id) { const d = this.doors.find(o => o.id === id); if (d) return d.drawK ?? d.open; const l = this.env.obstacles.find(o => o.id === id); return l?.open ? 1 : 0; }
+  // Every door's state, for the page and ROS: { id, label, level, open (0 to 1), percent (0 to 100), state: 'closed' | 'partial' |
   // 'open', holder and robot (while someone holds it for a robot) }.
   doorStates() {
     return this.doors.map(d => {
       const H = this.humans.find(h => h.holdDoor?.d === d)?.holdDoor, waiting = this.robots.filter(r => r.doorWait === d.id).map(r => r.id);
-      return { id: d.id, label: d.label || d.id, level: d.level || 0, x: d.x, z: d.z, open: d.open, state: !d.open ? 'closed' : d.open < 1 ? 'partial' : 'open',
+      return { id: d.id, label: d.label || d.id, level: d.level || 0, x: d.x, z: d.z, open: d.open, percent: Math.round(d.open * 100), state: !d.open ? 'closed' : d.open < 1 ? 'partial' : 'open',
         ...(H ? { holder: H.h.id, robot: H.r.id, phase: H.phase } : {}), ...(waiting.length ? { waiting } : {}) };
     });
   }
@@ -917,9 +943,9 @@ export class Sim {
       if (!h.active) continue;
       h.faceYaw = null;
       if (h.seat) { h.desired = 0; h.faceYaw = h.seat.yaw; continue; }
+      if (h.holdDoor && this._holdDoorStep(h, dt)) continue;  // holding a door for a robot (also while talking with it)
       if (h.talk && this.talk.controlHuman(h, dt)) continue;  // in a conversation with a robot
       if (h.helpLift && this._helpLift(h, dt)) continue;      // operating an elevator for a robot
-      if (h.holdDoor && this._holdDoorStep(h, dt)) continue;  // holding a door for a robot
       if (h.follow && this._followStep(h, dt)) continue;      // following a robot it was asked to follow
       // 'hold': stay at (or walk back to) a fixed slot, e.g. in a circle or standing still; face the circle centre.
       if (h.state === 'hold') {
@@ -942,7 +968,13 @@ export class Sim {
       if (h.seat) { h.fx = h.fz = 0; h.ex = h.ez = 0; continue; }  // seated people stay put
       let fx = 0, fz = 0, ex = 0, ez = 0;
       const grid = this.gridOf(h);
-      if (h.desired > 0 && h.path && h.path.length) {
+      if (h.track) {
+        // A point to keep up with (a door holder walking with the leaf they move): its own velocity, plus a pull
+        // towards it.
+        const T = h.track; let vx = T.vx + (T.x - h.x) * 4, vz = T.vz + (T.z - h.z) * 4; const v = hyp(vx, vz);
+        if (v > 0.9) { vx *= 0.9 / v; vz *= 0.9 / v; }
+        fx = (vx - h.vx) / 0.2; fz = (vz - h.vz) / 0.2;
+      } else if (h.desired > 0 && h.path && h.path.length) {
         // Advance along the path: skip waypoints we are close to, or when the next one is already in sight.
         // (Only on one floor: a waypoint on another floor is reached by walking to it, over the stairs.)
         while (h.pi < h.path.length - 1 && (hyp(h.path[h.pi][0] - h.x, h.path[h.pi][1] - h.z) < 0.6 ||
@@ -971,7 +1003,7 @@ export class Sim {
         const A = same ? 0.8 : 2.0, B = same ? 0.2 : 0.32;
         const f = A * Math.exp((rr - d) / B) * w;
         fx += nx * f; fz += nz * f;
-        if (!same && d < 2.5 && h.desired > 0) this._evade(h, hx, hz, -nx, -nz, d, rr, 0.5);
+        if (!same && d < 2.5 && h.desired > 0 && !h.track) this._evade(h, hx, hz, -nx, -nz, d, rr, 0.5);
       }
 
       // robots: people keep a larger, awareness-dependent distance (not from the one they are talking with)
@@ -989,7 +1021,7 @@ export class Sim {
         const w = 0.3 + 0.7 * (1 + cosPhi) / 2;
         const f = (1.0 + 3.0 * aw) * Math.exp((rr - d) / (0.25 + 0.45 * aw)) * w;
         fx += nx * f; fz += nz * f;
-        if (d < 3.5 && aw > 0.15 && h.desired > 0) this._evade(h, hx, hz, -nx, -nz, d, rr, 1.4 * aw);
+        if (d < 3.5 && aw > 0.15 && h.desired > 0 && !h.track) this._evade(h, hx, hz, -nx, -nz, d, rr, 1.4 * aw);
       }
       fx += h.ex || 0; fz += h.ez || 0; h.ex = h.ez = 0;
       // walking-group cohesion
@@ -1002,7 +1034,8 @@ export class Sim {
       // static obstacles
       const clr = grid.clear(h.x, h.z);
       // Walls push within 1.2 m, very steeply once closer than the body radius.
-      if (clr < 1.2) { const [gx, gz] = grid.grad(h.x, h.z); const f = 3.0 * Math.exp((h.r - clr) / 0.18); fx += gx * f; fz += gz * f; }
+      // A door holder at their spot by the leaf stands there: only the body itself is kept out of the leaf and walls.
+      if (clr < (this._holdSettled(h) ? h.r : 1.2)) { const [gx, gz] = grid.grad(h.x, h.z); const f = 3.0 * Math.exp((h.r - clr) / 0.18); fx += gx * f; fz += gz * f; }
       h.fx = fx; h.fz = fz;
     }
     for (const h of H) {
@@ -1018,10 +1051,11 @@ export class Sim {
       h.x += h.vx * dt; h.z += h.vz * dt;
       const sp = hyp(h.vx, h.vz);
       let tgt = null;
-      if (sp > 0.25) tgt = Math.atan2(h.vx, h.vz);
+      if (sp > 0.25 && !h.faceLock) tgt = Math.atan2(h.vx, h.vz);
       else if (h.faceYaw != null) tgt = h.faceYaw;
       // Turn smoothly towards the walking direction, or towards faceYaw (circle centre, queue head) when standing.
-      if (tgt != null) h.yaw = wrap(h.yaw + wrap(tgt - h.yaw) * Math.min(1, dt * (sp > 0.25 ? 6 : 3)));
+      // faceLock: towards faceYaw while walking too (a door holder faces the handle as they step back with it).
+      if (tgt != null) h.yaw = wrap(h.yaw + wrap(tgt - h.yaw) * Math.min(1, dt * (sp > 0.25 || h.faceLock ? 6 : 3)));
     }
     // positional constraints: no interpenetration
     // Positional constraints: forces alone can let bodies overlap in a dense crowd, so overlapping pairs are pushed
@@ -1490,18 +1524,19 @@ export class Sim {
     const held = this.humans.find(h => h.holdDoor?.d === d)?.holdDoor;
     if (spec.open === 'release' || spec.open === 'close' || spec.open === false) {
       if (!held) return { error: `nobody holds ${d.id}` };
+      held.want = null; if (held.move) this._endDoorMove(held, true);
       if (held.phase === 'hold' || held.phase === 'place') { held.phase = 'release'; held.wait = 0.5; } else this._endHold(held.h);
       return { holder: held.h };
     }
     const k = doorOpening(d, spec.open ?? 'full'); if (!k) return { error: 'a door held open needs an opening above 0' };
-    if (held) { held.k = k; if (held.phase === 'hold' || held.phase === 'place') { this.setDoor(d.id, k); held.spot = null; held.own = false; } return { holder: held.h }; }
+    if (held) { if (held.phase === 'hold' || held.phase === 'place') this._holdDoorChange(held, k); else held.k = k; return { holder: held.h }; }
     const lv = d.level || 0, dist = a => hyp(a.x - d.x, a.z - d.z);
     const robots = this.robots.filter(r => (r.lv ?? 0) === lv).sort((a, b) => dist(a) - dist(b));
     const r = spec.robot ? this.findRobot(spec.robot) : robots[0] || this.robots[0]; if (!r) return { error: spec.robot ? `no robot "${spec.robot}"` : 'no robot' };
     let h = null;
     if (spec.human) {
       h = this.findHuman(spec.human); if (!h) return { error: `no person "${spec.human}"` };
-      if (!h.active || h.talk || h.lift || h.helpLift || h.holdDoor) return { error: `${h.id} is busy` };
+      if (!h.active || h.talk && !spec.talking || h.lift || h.helpLift || h.holdDoor) return { error: `${h.id} is busy` };
       if (h.follow && (h.lv ?? 0) === lv) this._endFollow(h);   // a follower asked to hold a door stops following
     } else {
       const G = spec.group && this.groups.find(g => g.spec.id === spec.group); if (spec.group && !G) return { error: `no group "${spec.group}"` };
@@ -1526,6 +1561,7 @@ export class Sim {
     H.leaf = doorLeaves(d).filter(L => !L.fixed).sort((a, b) => Math.abs(a.side * d.w / 2 - hx) - Math.abs(b.side * d.w / 2 - hx))[0];
     H.rside = Math.sign(this._doorLocal(d, r.x, r.z)[1]) || 1;
     const zs = d.swing === 'front' ? 1 : -1, hs = Math.sign(hz) || -zs, L = H.leaf;
+    H.hand = L.side * zs > 0 ? 1 : -1;   // the hand they hold it with (see _doorSwingSpot)
     H.at = this._doorWorld(d, L.side * d.w / 2 - L.side * L.w * 0.75, hs === zs ? hs * (L.w + h.r + 0.15) : hs * (0.45 + h.r));
     H.phase = 'go'; H.t = 0;
     this._setGoal(h, H.at[0], H.at[1], H.lv);
@@ -1539,21 +1575,131 @@ export class Sim {
   // own side, by the hinge (or where they opened it), until the door is opened further.
   _doorHoldSpot(H) {
     const g = this.grids.get(H.lv) || this.grid, h = H.h;
-    if (!H.own) { const c = this._doorSwingSpot(H); if (!g.path(h.x, h.z, c[0], c[1], h.r + 0.05).failed) return c; H.own = true; }
+    if (!H.own) { const c = this._doorSwingSpot(H); if (!g.path(h.x, h.z, c[0], c[1], h.r + 0.05).failed) return c; H.own = true; H.face = null; }
     const hs = Math.sign(this._doorLocal(H.d, H.at[0], H.at[1])[1]) || 1, hx = H.leaf.side * H.d.w / 2;
     for (const lx of [hx + H.leaf.side * (h.r + 0.1), hx - H.leaf.side * (h.r + 0.05)]) {
       const b = this._doorWorld(H.d, lx, hs * (h.r + 0.2)); if (g.clear(b[0], b[1]) >= h.r + 0.02) return b;
     }
     return H.at;
   }
+  // The holder's stance on the side the leaf swings to, by the handle (props.js door: 13 cm from the free edge, 5 cm off
+  // the leaf), so that render.js can put a hand on it. They hold it with H.hand (1 right, -1 left), the hand that is
+  // on the leaf's side as they stand beside it: the right one for a leaf hinged on the right (as seen from the side it
+  // swings to), the left one for a door the other way round. Where there is room beside the leaf, they stand side-on
+  // to it, 30 cm behind the handle and 15 cm to its side, facing between the edge and the robot (H.face, a world yaw).
+  // Otherwise (a wide-open leaf near a wall) they stand just past the leaf's edge, as far out of the way as fits,
+  // facing the robot.
   _doorSwingSpot(H) {
-    const { d, leaf: L, k, h } = H, zs = d.swing === 'front' ? 1 : -1, phi = k * DOOR_SWING, g = this.grids.get(H.lv) || this.grid;
+    const { d, leaf: L, k, h, r } = H, zs = d.swing === 'front' ? 1 : -1, phi = k * DOOR_SWING, g = this.grids.get(H.lv) || this.grid;
     const hx = L.side * d.w / 2, ux = -L.side * Math.cos(phi), uz = zs * Math.sin(phi), tip = [hx + ux * L.w, uz * L.w];
     // the outward normal: away from the jamb the leaf shuts against (the way through is on that side)
     let nx = uz, nz = -ux; if (nx * -L.side > 0) { nx = -nx; nz = -nz; }
+    const unit = (x, z) => { const l = hyp(x, z) || 1; return [x / l, z / l]; };
+    const e = L.w - 0.13, bar = [hx + ux * e + nx * 0.05, uz * e + nz * 0.05], [rx, rz] = this._doorLocal(d, r.x, r.z), rd = unit(rx - bar[0], rz - bar[1]);
+    // room at a point (door frame): to walls and to the leaf, drawn or not (a wide-open leaf blocks nothing on the grid)
+    const room = (px, pz) => {
+      const w = this._doorWorld(d, px, pz), t = clamp((px - hx) * ux + (pz) * uz, 0, L.w);
+      return Math.min(g.clear(w[0], w[1]), hyp(px - hx - ux * t, pz - uz * t) - 0.04);
+    };
+    const stance = (f, sd) => { const R = [-f[1], f[0]]; return [bar[0] - f[0] * 0.3 - sd * R[0] * 0.15, bar[1] - f[1] * 0.3 - sd * R[1] * 0.15]; };
+    const face = f => { const w0 = this._doorWorld(d, 0, 0), w1 = this._doorWorld(d, f[0], f[1]); H.face = Math.atan2(w1[0] - w0[0], w1[1] - w0[1]); };
+    // beside the leaf, side-on, the leaf on the side of the hand that holds it
+    const f = unit(ux + rd[0], uz + rd[1]), c = stance(f, H.hand);
+    if (room(c[0], c[1]) >= h.r - 0.02) { face(f); return this._doorWorld(d, c[0], c[1]); }
+    H.face = null;
     const at = (a, b) => this._doorWorld(d, tip[0] + ux * a + nx * b, tip[1] + uz * a + nz * b);
-    for (const c of [at(-0.25, h.r + 0.15), at(h.r + 0.2, h.r * 0.8), at(h.r + 0.2, h.r * 0.4)]) if (g.clear(c[0], c[1]) >= h.r + 0.02) return c;
-    const c = at(h.r + 0.2, 0); return g.nearestFree(c[0], c[1], h.r + 0.05);
+    for (const c of [at(h.r - 0.02, h.r * 0.5), at(h.r + 0.04, h.r * 0.5), at(h.r + 0.04, h.r * 0.25), at(h.r + 0.2, h.r * 0.8), at(h.r + 0.2, h.r * 0.4)]) if (g.clear(c[0], c[1]) >= h.r + 0.02) return c;
+    const c2 = at(h.r + 0.2, 0); return g.nearestFree(c2[0], c2[1], h.r + 0.05);
+  }
+  // The holder of a door asked to hold it open to k instead. When they have the handle in hand (at their spot, or
+  // already moving the door), they move the door to k themselves (see _doorMoveStep). Otherwise the door is set to k
+  // and they go to where they will stand at k. In that case, when the leaf would swing through them on its way there,
+  // they first walk to that spot, out of its way, and move the door once they are clear of its sweep (or after 8 s).
+  _holdDoorChange(H, k) {
+    const { d, h } = H, k0 = H.move ? H.move.kv : d.open; if (k === k0 && H.want == null && !H.move) return;
+    if (H.move) this._endDoorMove(H);
+    H.k = k; H.own = false; H.want = null;
+    if (k !== k0 && this._startDoorMove(H, k0, k)) return;
+    if (this._inSweep(H, k0, k, h.x, h.z)) { H.want = k; H.wantT = 0; this._holdGoTo(H, this._doorHoldSpot(H)); }
+    else { this.setDoor(d.id, k, true); H.spot = null; }
+  }
+  // The held leaf at opening k, in the door's frame: its hinge (hx, 0), its direction u from the hinge, and n, the
+  // normal on the side the holder stands (the way it swings as it opens). A point's leaf coordinates (a, b) are its
+  // distance along u from the hinge and its distance along n from the leaf's line.
+  _leafAt(H, k) {
+    const { d, leaf: L } = H, zs = d.swing === 'front' ? 1 : -1, phi = k * DOOR_SWING;
+    const ux = -L.side * Math.cos(phi), uz = zs * Math.sin(phi); let nx = uz, nz = -ux; if (nx * -L.side > 0) { nx = -nx; nz = -nz; }
+    return { hx: L.side * d.w / 2, ux, uz, nx, nz };
+  }
+  _toLeaf(H, k, x, z) { const F = this._leafAt(H, k), [lx, lz] = this._doorLocal(H.d, x, z); return [(lx - F.hx) * F.ux + lz * F.uz, (lx - F.hx) * F.nx + lz * F.nz]; }
+  _fromLeaf(H, k, a, b) { const F = this._leafAt(H, k); return this._doorWorld(H.d, F.hx + F.ux * a + F.nx * b, F.uz * a + F.nz * b); }
+  // A holder with the handle in hand moves the door from k0 to k1 by hand. They keep hold of it and walk with it: back
+  // as they pull it open, forward as they push it shut, facing the handle. Their place on the leaf (in its own frame)
+  // goes from where they stand now to their stance at k1, past the free edge first when that stance is beyond it,
+  // so that the leaf never comes into them. The door's opening follows them (see _doorMoveStep). On the grid it
+  // changes when the move ends (opening) or when it starts (closing), so that the robot never plans through a leaf
+  // that is not yet out of its way. Returns false when they do not have the handle in hand.
+  _startDoorMove(H, k0, k1) {
+    const { d, leaf: L, h } = H, [a0, b0] = this._toLeaf(H, k0, h.x, h.z);
+    const near = hyp(a0 - (L.w - 0.13), b0 - 0.05) < 0.7 && b0 > 0;   // within reach of the handle, on its side
+    if (H.own || !H.spot || !near || hyp(H.spot[0] - h.x, H.spot[1] - h.z) > 0.3) return false;
+    const c = this._doorHoldSpot(H); if (H.own) { H.own = false; return false; }   // their stance at k1 (H.k)
+    const [a1, b1] = this._toLeaf(H, k1, c[0], c[1]);
+    H.move = { k0, k1, kv: k0, a0, b0, a1, b1, stall: 0, last: [h.x, h.z] }; H.spot = c; d.drawK = k0;
+    if (k1 < k0) this.setDoor(d.id, k1, true);
+    h.faceLock = true; return true;
+  }
+  // Each step of moving a door by hand: the holder's place on the leaf at the progress s so far, where the leaf is now
+  // (kv). The door goes on as far as they have kept up with it, at a walking pace (at most 0.45 m/s at the holder,
+  // slower as it starts and stops). When they cannot keep up for 3 s (someone in the way), the door is set where it is
+  // and the change is made as when they do not have it in hand.
+  _doorMoveStep(H, dt) {
+    const M = H.move, h = H.h, L = H.leaf, span = M.k1 - M.k0, s = span ? (M.kv - M.k0) / span : 1;
+    const ease = t => t * t * (3 - 2 * t), early = t => ease(Math.min(1, t / 0.6)), late = t => ease(Math.max(0, (t - 0.4) / 0.6));
+    const place = t => { const out = M.a1 > M.a0; return [M.a0 + (M.a1 - M.a0) * (out ? early(t) : late(t)), M.b0 + (M.b1 - M.b0) * (out ? late(t) : early(t))]; };
+    const [a, b] = place(s), p0 = this._fromLeaf(H, M.kv, a, b);
+    if (hyp(p0[0] - h.x, p0[1] - h.z) < 0.12) {
+      M.stall = 0;
+      // (how far the holder goes per unit of opening: the leaf's turn and their change of place on it together)
+      const e = Math.sign(span) * 0.01, q = this._fromLeaf(H, M.kv + e, ...place(clamp(s + e / span, 0, 1))), per = Math.max(0.5, hyp(q[0] - p0[0], q[1] - p0[1]) / 0.01);
+      const rate = 0.45 / per * (0.3 + 0.7 * Math.sin(Math.PI * clamp(s, 0, 1)));
+      M.kv = span > 0 ? Math.min(M.k1, M.kv + rate * dt) : Math.max(M.k1, M.kv - rate * dt);
+    } else if ((M.stall += dt) > 3) { const k = M.k1; this._endDoorMove(H, true); H.k = k; H.spot = null; H.want = k; H.wantT = 0; this._holdGoTo(H, this._doorHoldSpot(H)); return; }
+    const s1 = span ? (M.kv - M.k0) / span : 1, [a1, b1] = place(s1), p = this._fromLeaf(H, M.kv, a1, b1);
+    const bar = this._fromLeaf(H, M.kv, L.w - 0.13, 0.05);
+    h.track = { x: p[0], z: p[1], vx: (p[0] - M.last[0]) / dt, vz: (p[1] - M.last[1]) / dt }; M.last = p;
+    h.desired = 0.3; h.goal = [H.spot[0], H.spot[1], H.lv]; h.path = null;
+    h.faceYaw = Math.atan2(bar[0] - h.x, bar[1] - h.z);   // towards the handle
+    H.d.drawK = M.kv;
+    if (M.kv === M.k1) { const k = M.k1; this._endDoorMove(H); this.setDoor(H.d.id, k, true); this._holdGoTo(H, H.spot); }
+  }
+  // Ends a move by hand. stop: where the door has got to is where it stays (let go of, or someone else set it).
+  _endDoorMove(H, stop = false) {
+    const M = H.move; if (!M) return; H.move = null; H.h.track = null; H.h.faceLock = false; H.d.drawK = undefined;
+    if (stop && M.kv !== H.d.open) this.setDoor(H.d.id, M.kv, true);
+  }
+  // Sends a door holder to their spot: the last step to the spot itself, which may be nearer the leaf than a walking
+  // goal is put.
+  _holdGoTo(H, spot) {
+    const h = H.h; H.spot = spot; this._setGoal(h, spot[0], spot[1], H.lv);
+    h.goal = [spot[0], spot[1], H.lv]; if (h.path?.length) h.path[h.path.length - 1] = [spot[0], spot[1], H.lv];
+  }
+  // Whether a person at (x, z) is in the way of the held leaf swinging from opening k0 to k1: the leaf, at some angle
+  // it passes (every 3 degrees), comes into their body (4 cm inside the radius they walk with).
+  _inSweep(H, k0, k1, x, z) {
+    const { d, leaf: L, h } = H, zs = d.swing === 'front' ? 1 : -1, [lx, lz] = this._doorLocal(d, x, z), hx = L.side * d.w / 2;
+    if (hyp(lx - hx, lz) > L.w + h.r) return false;
+    const a0 = Math.min(k0, k1) * DOOR_SWING, a1 = Math.max(k0, k1) * DOOR_SWING, n = Math.max(1, Math.ceil((a1 - a0) / 0.05));
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (a1 - a0) * i / n, ux = -L.side * Math.cos(a), uz = zs * Math.sin(a);
+      if (segDist(hx, 0, hx + ux * L.w, uz * L.w, lx, lz) < h.r - 0.04) return true;
+    }
+    return false;
+  }
+  // A door holder at (or nearly at) their spot by the leaf, holding it, or moving it by hand.
+  _holdSettled(h) {
+    const HD = h.holdDoor;
+    return !!HD?.spot && (HD.phase === 'place' || HD.phase === 'hold') && (!!HD.move || hyp(HD.spot[0] - h.x, HD.spot[1] - h.z) < 0.6);
   }
   // A person holding a door (see holdDoor), each step.
   _holdDoorStep(h, dt) {
@@ -1583,7 +1729,7 @@ export class Sim {
     }
     if (H.phase === 'open') {              // reach for it and open it
       h.desired = 0; toward(d.x, d.z);
-      if (H.wait <= 0) { this.setDoor(d.id, H.k); H.phase = 'place'; H.spot = null; }
+      if (H.wait <= 0) { this.setDoor(d.id, H.k, true); H.phase = 'place'; H.spot = null; }
       return true;
     }
     if (H.phase === 'release') {           // let go: close it once nobody is in its way (or leave it)
@@ -1591,16 +1737,20 @@ export class Sim {
       if (H.wait > 0) return true;
       const hinge = this._doorWorld(d, H.leaf.side * d.w / 2, 0);
       const inWay = [...this.humans, ...this.robots].some(a => a !== h && a.active !== false && (a.lv ?? 0) === H.lv && hyp(a.x - hinge[0], a.z - hinge[1]) < H.leaf.w + a.r + 0.1);
-      if (H.release === 'close' && d.open > 0 && !inWay) this.setDoor(d.id, 0);
+      if (H.release === 'close' && d.open > 0 && !inWay) this.setDoor(d.id, 0, true);
       if (H.release === 'leave' || !inWay || H.t > H.timeout + 20) this._endHold(h);
       return true;
     }
     // place / hold: someone else changed the door (or shut it), stand beside the leaf, watch the robot go through
-    if (d.open !== H.k) { if (!d.open) { this._endHold(h); return false; } H.k = d.open; H.spot = null; H.own = false; }
-    if (!H.spot) { H.spot = this._doorHoldSpot(H); this._setGoal(h, H.spot[0], H.spot[1], H.lv); }
+    if (H.move) { this._doorMoveStep(H, dt); return true; }
+    if (H.want != null) {   // stepping out of the way of the leaf before they move it (see _holdDoorChange)
+      H.wantT += dt;
+      if (!this._inSweep(H, d.open, H.want, h.x, h.z) || hyp(H.spot[0] - h.x, H.spot[1] - h.z) < 0.12 || H.wantT > 8) { const k = H.want; H.want = null; this.setDoor(d.id, k, true); }
+    } else if (d.open !== H.k) { if (!d.open) { this._endHold(h); return false; } H.k = d.open; H.spot = null; H.own = false; }
+    if (!H.spot) this._holdGoTo(H, this._doorHoldSpot(H));
     const dd = hyp(H.spot[0] - h.x, H.spot[1] - h.z);
-    h.desired = dd > 0.12 ? Math.min(h.v0, 0.3 + dd) : 0;
-    if (dd < 0.5) toward(r.x, r.z);
+    h.desired = dd > 0.06 ? Math.min(h.v0, 0.3 + dd) : 0;
+    if (dd < 0.5) { if (H.face != null && !H.own) h.faceYaw = H.face; else toward(r.x, r.z); }
     if (H.phase === 'place' && dd < 0.4) { H.phase = 'hold'; if (H.say) this.say(h, H.say); }
     const [, rz] = this._doorLocal(d, r.x, r.z);
     if (Math.sign(rz) === -H.rside && Math.abs(rz) > r.r + 0.35 && (r.lv ?? 0) === H.lv) {   // through
@@ -1609,8 +1759,40 @@ export class Sim {
     } else if (timedOut) { H.phase = 'release'; H.wait = 0.3; }
     return true;
   }
+  // A robot asking about a door in its own words (doorRequest), from any source: the Talk window, ROS speech or a
+  // script. Heard by the person holding a door for it (or holding one within 6 m of it), else by the person it is
+  // talking with (a conversation past the asking, so a request made while asking is left to the answer). They answer
+  // once the line is over, and then open the door to what was asked, change how far it is held open, or let go. Someone
+  // in a conversation who is asked to open a door holds it while the conversation goes on.
+  _doorAsk(u) {
+    const R = u.speaker; if (R?.kind !== 'robot' || !u.text) return;
+    const req = doorRequest(u.text); if (!req) return;
+    const dist = a => hyp(a.x - R.x, a.z - R.z), lv = R.lv ?? 0;
+    let h = this.humans.filter(x => x.holdDoor && x.holdDoor.phase !== 'release' && (x.lv ?? 0) === lv && (x.holdDoor.r === R || dist(x) < 6)).sort((a, b) => dist(a) - dist(b))[0];
+    if (!h && R.talk?.phase === 'talking') h = R.talk.human;
+    if (h) this._doorAsks.push({ u, h, R, req, at: null });
+  }
+  _stepDoorAsks() {
+    for (const A of [...this._doorAsks]) {
+      if (!this.uttDone(A.u)) continue;
+      A.at ??= this.t + 0.5; if (this.t < A.at) continue;   // a moment to take it in
+      this._doorAsks.splice(this._doorAsks.indexOf(A), 1);
+      const { h, R, req } = A, H = h.holdDoor; if (!h.active || !this.robots.includes(R)) continue;
+      let d = H?.d;
+      if (!d) {   // the door nearest the robot, within 4 m, on its floor, with a leaf that opens
+        const lv = R.lv ?? 0, ok = o => o.type === 'door' && (o.level || 0) === lv && doorLeaves(o).some(L => !L.fixed);
+        d = this.doors.filter(o => ok(o) && hyp(o.x - R.x, o.z - R.z) < 4).sort((a, b) => hyp(a.x - R.x, a.z - R.z) - hyp(b.x - R.x, b.z - R.z))[0];
+        if (!d) { this.say(h, "Sorry, which door?"); continue; }
+      }
+      if (req.open === 'release' && !H) continue;   // nobody holds it: nothing to let go of
+      const open = req.more ? clamp((H ? H.k : d.open || 0) + req.more, 0.15, 1) : req.open;
+      const res = H ? this.holdDoor({ door: d.id, open }) : this.holdDoor({ door: d.id, open, human: h.id, robot: R.id, talking: true });
+      if (res.error) { this.notes.push({ t: this.t, text: `Door not held: ${res.error}` }); continue; }
+      this.say(h, open === 'release' ? 'Okay.' : 'Sure.');
+    }
+  }
   _endHold(h) {
-    const H = h.holdDoor; h.holdDoor = null;
+    const H = h.holdDoor; if (H.move) this._endDoorMove(H, true); h.holdDoor = null;
     if (H.saved.state === 'hold' && H.saved.slot) { h.state = 'hold'; h.slot = H.saved.slot; h.toSlot = true; }
     if (H.saved.goal) this._setGoal(h, H.saved.goal[0], H.saved.goal[1], H.saved.goal[2]); else { h.goal = null; h.path = null; }
   }
@@ -2006,6 +2188,7 @@ export class Sim {
     this.said.push(u); if (this.said.length > 300) this.said.shift();  // the page drains it; headless runs never do
     this.transcript.push(u); if (this.transcript.length > 300) this.transcript.shift();
     this.talk.onUtterance(u);
+    this._doorAsk(u);
     return u;
   }
   // A line is over when its audio has played; without audio, after its estimated length (sim time).
@@ -2028,6 +2211,7 @@ export class Sim {
     this._events();
     this._stepLifts(dt);
     this.talk.step(dt);
+    this._stepDoorAsks();
     this._stepHumans(dt);
     this._stepRobots(dt);
     this._metrics(dt);

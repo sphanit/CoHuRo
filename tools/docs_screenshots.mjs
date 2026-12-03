@@ -6,15 +6,15 @@
 //   node tools/docs_screenshots.mjs hero talk       # only these
 //   CHROME=/path/to/chrome node tools/docs_screenshots.mjs
 //
-// Needs Node 22+ and Google Chrome or Chromium. Rendering is software WebGL (SwiftShader), so expect a minute or two
-// per shot. Re-run it after visible changes to the page, then python3 tools/build_docs.py.
+// Needs Node 22+ and Google Chrome or Chromium. Renders on the NVIDIA GPU when there is one (a few seconds a shot),
+// else with software WebGL (SwiftShader, a minute or two a shot); GPU=... chooses (see tools/chrome_gpu.mjs). Re-run it after visible changes to the page, then python3 tools/build_docs.py.
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, extname, normalize, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { chromeGpu, findChrome } from './chrome_gpu.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const OUT = join(WEB, 'docs', 'img');
@@ -51,10 +51,10 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 // ---- headless Chrome, driven over the DevTools protocol
-const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
+const chrome = findChrome(), { env, flags: gpuFlags } = chromeGpu('swiftshader');
 const prof = await mkdtemp(join(tmpdir(), 'cohuro-shots-'));
-const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-  '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, ...gpuFlags,
+  '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env });
 const wsUrl = await new Promise((ok, bad) => {
   let buf = ''; const t = setTimeout(() => bad(new Error('Chrome did not start')), 20000);
   proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on (ws:\S+)/); if (m) { clearTimeout(t); ok(m[1]); } });

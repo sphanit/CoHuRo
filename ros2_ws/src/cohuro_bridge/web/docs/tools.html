@@ -235,7 +235,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="5">Part 5 · Going further</p>
 <h1 id="tools-reference">Tools reference</h1>
-<p>Every program that comes with the simulator: what it is for, how to run it and its options. Paths are relative to the repository's root folder, except the ROS nodes, which run with <code>ros2 run cohuro_bridge &lt;name&gt;</code> after <code>colcon build</code> and <code>source install/setup.bash</code>.</p>
+<p>This page describes every program that comes with the simulator. For each program, it explains what it is for, how to run it and which options it has. Paths are relative to the repository's root folder. The ROS nodes are the exception, and they run with <code>ros2 run cohuro_bridge &lt;name&gt;</code> after <code>colcon build</code> and <code>source install/setup.bash</code>.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -258,19 +258,19 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><a href="#bridge-node"><code>bridge</code></a></td>
-<td>ROS node: connects the page to ROS 2</td>
+<td>A ROS node that connects the page to ROS 2</td>
 </tr>
 <tr>
 <td><a href="#goal_sender-node"><code>goal_sender</code></a></td>
-<td>ROS node: sends each scenario goal to Nav2</td>
+<td>A ROS node that sends each scenario goal to Nav2</td>
 </tr>
 <tr>
 <td><a href="#reactive_controller-node"><code>reactive_controller</code></a></td>
-<td>ROS node: an example controller to copy from</td>
+<td>A ROS node with an example controller to copy from</td>
 </tr>
 <tr>
 <td><a href="#toolsrostalk_testpy"><code>tools/ros/talk_test.py</code></a></td>
-<td>Tests the conversation topics: a visitor and a robot talk with text and spoken audio, driven from ROS</td>
+<td>Tests the conversation topics, where a visitor and a robot talk with text and spoken audio driven from ROS</td>
 </tr>
 <tr>
 <td><a href="#toolsttssetup_piperpy"><code>tools/tts/setup_piper.py</code></a></td>
@@ -282,7 +282,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><a href="#cohuro_bridgepiper_workerpy"><code>cohuro_bridge/piper_worker.py</code></a></td>
-<td>Piper helper process (started for you)</td>
+<td>The Piper helper process, which is started for you</td>
 </tr>
 <tr>
 <td><a href="#toolspeoplebuild_peoplesh"><code>tools/people/build_people.sh</code></a></td>
@@ -340,17 +340,47 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </table></div>
 <h2 id="running-the-simulator">Running the simulator</h2>
 <h3 id="servepy"><code>serve.py</code></h3>
-<p>Serves the simulator page on this computer, with no ROS needed, and opens it in the browser. Scripted dialogue is spoken with a text-to-speech engine on this machine if it has one (Piper or espeak-ng), else with the browser's voices.</p>
-<div class="hl"><pre><span></span><code>python3<span class="w"> </span>serve.py<span class="w">          </span><span class="c1"># http://localhost:8080</span>
-python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8081</span><span class="w">     </span><span class="c1"># another port</span>
+<p><code>serve.py</code> serves the simulator page on this computer without ROS, and opens it in a browser on the NVIDIA GPU where there is one. Scripted dialogue is spoken with a text-to-speech engine on this machine if it has one (Piper or espeak-ng), and otherwise with the browser's voices.</p>
+<div class="hl"><pre><span></span><code>python3<span class="w"> </span>serve.py<span class="w">                     </span><span class="c1"># http://localhost:8080</span>
+python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8081</span><span class="w">                </span><span class="c1"># another port</span>
+python3<span class="w"> </span>serve.py<span class="w"> </span>--browser<span class="w"> </span>default<span class="w">   </span><span class="c1"># in the desktop&#39;s default browser</span>
+python3<span class="w"> </span>serve.py<span class="w"> </span>--browser<span class="w"> </span>none<span class="w">      </span><span class="c1"># no browser: open the page yourself</span>
 </code></pre></div>
 
-<p>It needs Python 3.7 or newer and nothing else. It listens only on this computer (127.0.0.1 and ::1). Besides the page, it answers <code>GET /tts</code> (which engine there is) and <code>POST /tts</code> (<code>{"text", "voice"}</code> → WAV) for the page.</p>
+<p><code>--browser</code> chooses where the page opens, in the same way as the <code>browser</code> argument of the launch files.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>--browser</code></th>
+<th>Opens the page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto</code> (default)</td>
+<td>In a separate Chrome on the NVIDIA GPU when the desktop runs on another GPU (a laptop in PRIME on-demand mode), and otherwise in the default browser</td>
+</tr>
+<tr>
+<td><code>nvidia</code></td>
+<td>In that Chrome whenever there is an NVIDIA GPU</td>
+</tr>
+<tr>
+<td><code>default</code></td>
+<td>In the default browser</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>Nowhere</td>
+</tr>
+</tbody>
+</table></div>
+<p>That Chrome uses its own profile (<code>~/.config/cohuro/chrome-nvidia</code>), and it closes when <code>serve.py</code> stops. <a href="rendering.html#which-gpu-the-browser-uses">Which GPU the browser uses</a> explains why.</p>
+<p>It needs only Python 3.7 or newer, and it listens only on this computer (127.0.0.1 and ::1). Besides the page, it answers <code>GET /tts</code> with the available engine and <code>POST /tts</code> (<code>{"text", "voice"}</code>) with a WAV file for the page.</p>
 <h3 id="simlaunchpy"><code>sim.launch.py</code></h3>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>sim.launch.py<span class="w"> </span><span class="o">[</span>argument:<span class="o">=</span>value<span class="w"> </span>...<span class="o">]</span>
 </code></pre></div>
 
-<p>Starts the bridge, RViz and, after 2 s, the simulator page in the default browser. Optionally it also starts the example controller.</p>
+<p>It starts the bridge and RViz, and after 2 s it opens the simulator page in a browser. Optionally, it also starts the example controller.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -363,12 +393,12 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>ws_port</code></td>
 <td><code>9095</code></td>
-<td>WebSocket port the page connects to</td>
+<td>WebSocket port that the page connects to</td>
 </tr>
 <tr>
 <td><code>http_port</code></td>
 <td><code>8080</code></td>
-<td>Port serving the simulator page</td>
+<td>Port that serves the simulator page</td>
 </tr>
 <tr>
 <td><code>scenario</code></td>
@@ -378,57 +408,62 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>root_robot</code></td>
 <td><code>auto</code></td>
-<td>Robot on root topics and frames (<code>auto</code> = the first robot)</td>
+<td>Robot on the root topics and frames. With <code>auto</code>, it is the first robot.</td>
 </tr>
 <tr>
 <td><code>pose_robot</code></td>
 <td><code>auto</code></td>
-<td>Robot whose pose is on <code>/robot_pose</code>: an id, <code>auto</code> (the root robot) or <code>none</code></td>
+<td>Robot whose pose is on <code>/robot_pose</code>, given as an id, <code>auto</code> (the root robot) or <code>none</code></td>
 </tr>
 <tr>
 <td><code>cmd_vel_stamped</code></td>
 <td><code>false</code></td>
-<td>Expect <code>geometry_msgs/TwistStamped</code> on <code>cmd_vel</code></td>
+<td>The bridge expects <code>geometry_msgs/TwistStamped</code> on <code>cmd_vel</code>.</td>
 </tr>
 <tr>
 <td><code>web_root</code></td>
 <td>(installed page)</td>
-<td>Serve the page from another folder, e.g. the source tree while editing</td>
+<td>The page is served from another folder, for example from the source tree while editing.</td>
 </tr>
 <tr>
 <td><code>rviz</code></td>
 <td><code>true</code></td>
-<td>Start RViz with <code>rviz/cohuro.rviz</code></td>
+<td>RViz is started with <code>rviz/cohuro.rviz</code>.</td>
 </tr>
 <tr>
 <td><code>open_browser</code></td>
 <td><code>true</code></td>
-<td>Open the page with <code>xdg-open</code></td>
+<td>The page is opened in a browser.</td>
+</tr>
+<tr>
+<td><code>browser</code></td>
+<td><code>auto</code></td>
+<td>Where the page opens, as with <code>serve.py --browser</code>. With <code>auto</code>, it opens in a separate Chrome on the NVIDIA GPU when the desktop runs on another GPU (PRIME on-demand), and otherwise with <code>xdg-open</code>. With <code>nvidia</code> it always opens in that Chrome, with <code>default</code> it always opens with <code>xdg-open</code>, and with <code>none</code> it opens nowhere. That Chrome closes when the launch stops.</td>
 </tr>
 <tr>
 <td><code>controller</code></td>
 <td><code>none</code></td>
-<td><code>reactive</code> starts <code>reactive_controller</code> for the root robot</td>
+<td><code>reactive</code> starts <code>reactive_controller</code> for the root robot.</td>
 </tr>
 <tr>
 <td><code>tts_engine</code></td>
 <td><code>auto</code></td>
-<td>Text to speech for scripted lines: <code>auto</code>, <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code>, <code>festival</code> or <code>none</code></td>
+<td>Text-to-speech engine for scripted lines, which is <code>auto</code>, <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code>, <code>festival</code> or <code>none</code></td>
 </tr>
 <tr>
 <td><code>piper_model</code></td>
 <td>(none)</td>
-<td>Voice model (<code>.onnx</code>) for a separately installed <code>piper</code> program. Not needed after <code>setup_piper.py</code></td>
+<td>Voice model (<code>.onnx</code>) of a separately installed <code>piper</code> program. It is not needed after <code>setup_piper.py</code>.</td>
 </tr>
 <tr>
 <td><code>audio_rate</code></td>
 <td><code>16000</code></td>
-<td>Sample rate of raw PCM sent on <code>audio</code> topics</td>
+<td>Sample rate of raw PCM sent on the <code>audio</code> topics</td>
 </tr>
 <tr>
 <td><code>human_topics</code></td>
 <td><code>true</code></td>
-<td><code>audio</code> and <code>audio_text</code> topics for every person</td>
+<td>The <code>audio</code> and <code>audio_text</code> topics are created for every person.</td>
 </tr>
 </tbody>
 </table></div>
@@ -436,7 +471,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>nav2.launch.py<span class="w"> </span><span class="o">[</span>argument:<span class="o">=</span>value<span class="w"> </span>...<span class="o">]</span>
 </code></pre></div>
 
-<p>Everything <code>sim.launch.py</code> starts, plus Nav2's controller, planner, behavior server, BT navigator and lifecycle manager (all with sim time), and <code>goal_sender</code>.</p>
+<p>It starts everything that <code>sim.launch.py</code> starts. In addition, it starts the controller, planner, behavior server, BT navigator and lifecycle manager of Nav2 (all with simulation time), and <code>goal_sender</code>.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -449,12 +484,12 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>params_file</code></td>
 <td><code>config/nav2_params.yaml</code></td>
-<td>Nav2 parameters. The planner's plugin name is adapted to the ROS distribution for you.</td>
+<td>The Nav2 parameters. The name of the planner plugin is adapted to the ROS distribution for you.</td>
 </tr>
 <tr>
-<td><code>scenario</code>, <code>rviz</code>, <code>open_browser</code>, <code>http_port</code>, <code>ws_port</code></td>
+<td><code>scenario</code>, <code>rviz</code>, <code>open_browser</code>, <code>browser</code>, <code>http_port</code>, <code>ws_port</code></td>
 <td>as in <code>sim.launch.py</code></td>
-<td>Passed on to <code>sim.launch.py</code></td>
+<td>They are passed on to <code>sim.launch.py</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -463,7 +498,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>bridge<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>ws_port:<span class="o">=</span><span class="m">9095</span><span class="w"> </span>-p<span class="w"> </span>http_port:<span class="o">=</span><span class="m">8080</span>
 </code></pre></div>
 
-<p>Connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in <a href="ros2.html">ROS 2</a> and <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>. <code>ros2 node list</code> also shows <code>cohuro_bridge_sensors</code>, the same process publishing images and point clouds. <code>sim.launch.py</code> starts it for you; run it by hand to start it without RViz or to set the parameters the launch file doesn't pass on.</p>
+<p>The bridge connects the page to ROS 2. It serves the page over HTTP, talks to it over a WebSocket, and publishes and subscribes to everything listed in <a href="ros2.html">ROS 2</a> and <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>. <code>ros2 node list</code> also shows <code>cohuro_bridge_sensors</code>, which is the same process publishing images and point clouds. <code>sim.launch.py</code> starts the bridge for you. Run it by hand to start it without RViz, or to set the parameters that the launch file doesn't pass on.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -476,7 +511,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>host</code></td>
 <td><code>''</code></td>
-<td>Address to listen on. Empty means every interface, IPv4 and IPv6.</td>
+<td>Address on which the bridge listens. Empty means every interface, IPv4 and IPv6.</td>
 </tr>
 <tr>
 <td><code>ws_port</code></td>
@@ -486,7 +521,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>http_port</code></td>
 <td><code>8080</code></td>
-<td>HTTP port for the page, <code>/ros.json</code> (tells the page the WebSocket port) and <code>/tts</code></td>
+<td>HTTP port for the page, for <code>/ros.json</code> (which tells the page the WebSocket port) and for <code>/tts</code></td>
 </tr>
 <tr>
 <td><code>web_root</code></td>
@@ -496,22 +531,22 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>root_robot</code></td>
 <td><code>auto</code></td>
-<td>Robot on root topics and frames</td>
+<td>Robot on the root topics and frames</td>
 </tr>
 <tr>
 <td><code>pose_robot</code></td>
 <td><code>auto</code></td>
-<td>Robot whose pose is on <a href="ros2.html#the-pose-of-one-robot"><code>/robot_pose</code></a>: an id, <code>auto</code> (the root robot) or <code>none</code>. Can be set while running</td>
+<td>Robot whose pose is on <a href="ros2.html#the-pose-of-one-robot"><code>/robot_pose</code></a>, given as an id, <code>auto</code> (the root robot) or <code>none</code>. It can be set while the bridge runs.</td>
 </tr>
 <tr>
 <td><code>cmd_vel_stamped</code></td>
 <td><code>false</code></td>
-<td>Expect <code>TwistStamped</code> on <code>cmd_vel</code></td>
+<td>The bridge expects <code>TwistStamped</code> on <code>cmd_vel</code>.</td>
 </tr>
 <tr>
 <td><code>publish_map_odom</code></td>
 <td><code>true</code></td>
-<td>Publish the <code>map → odom</code> transform. Turn it off when a localization node publishes it.</td>
+<td>The bridge publishes the <code>map → odom</code> transform. Turn it off when a localization node publishes it.</td>
 </tr>
 <tr>
 <td><code>map_frame</code></td>
@@ -531,17 +566,17 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>audio_rate</code></td>
 <td><code>16000</code></td>
-<td>Sample rate of raw 16-bit PCM received on <code>audio</code> topics</td>
+<td>Sample rate of raw 16-bit PCM received on the <code>audio</code> topics</td>
 </tr>
 <tr>
 <td><code>audio_channels</code></td>
 <td><code>1</code></td>
-<td>Channels of raw PCM received on <code>audio</code> topics</td>
+<td>Channels of raw PCM received on the <code>audio</code> topics</td>
 </tr>
 <tr>
 <td><code>human_topics</code></td>
 <td><code>true</code></td>
-<td>Speech topics for every person</td>
+<td>Speech topics are created for every person.</td>
 </tr>
 </tbody>
 </table></div>
@@ -549,7 +584,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>goal_sender<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
 
-<p>Forwards the scenario goal to Nav2. It reads <code>sim_goal</code>, which the bridge publishes at every trial start and goal change, and sends it to Nav2 as a <code>NavigateToPose</code> action. Before each goal it clears both costmaps. When a new trial starts it cancels the previous trial's goal, and it retries goals Nav2 rejects while it is still starting up. <code>nav2.launch.py</code> starts it for you. See <a href="ros2.html#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a>.</p>
+<p><code>goal_sender</code> forwards the scenario goal to Nav2. It reads <code>sim_goal</code>, which the bridge publishes at the start of every trial and at every change of goal, and sends it to Nav2 as a <code>NavigateToPose</code> action. Before each goal, it clears both costmaps. When a new trial starts, it cancels the goal of the previous trial. Further, it retries the goals that Nav2 rejects while it is still starting up. <code>nav2.launch.py</code> starts it for you (see <a href="ros2.html#switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</a>).</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -562,17 +597,17 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 <tr>
 <td><code>goal_topic</code></td>
 <td><code>sim_goal</code></td>
-<td>Topic the goal comes in on</td>
+<td>Topic on which the goal comes in</td>
 </tr>
 <tr>
 <td><code>action_name</code></td>
 <td><code>navigate_to_pose</code></td>
-<td>Nav2 action to send it to</td>
+<td>Nav2 action to which the goal is sent</td>
 </tr>
 <tr>
 <td><code>settle_time</code></td>
 <td><code>1.0</code></td>
-<td>Seconds of sim time to wait after a new trial before sending the goal</td>
+<td>Seconds of simulation time to wait after a new trial before sending the goal</td>
 </tr>
 </tbody>
 </table></div>
@@ -581,7 +616,7 @@ python3<span class="w"> </span>serve.py<span class="w"> </span><span class="m">8
 ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>reactive_controller<span class="w"> </span>--ros-args<span class="w"> </span>-r<span class="w"> </span>__ns:<span class="o">=</span>/r2<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span><span class="w">   </span><span class="c1"># for robot r2</span>
 </code></pre></div>
 
-<p>A deliberately simple controller that drives a robot without Nav2, meant as a template for your own policy (replace <code>command()</code>). It reads <code>odom</code>, <code>scan</code>, <code>sim_goal</code> and <code>goal_pose</code>, and publishes <code>cmd_vel</code>. It steers toward the goal, is pushed away from lidar returns closer than <code>clearance</code>, and slows down when something is in front. The robot must use the <code>external</code> planner. <code>sim.launch.py controller:=reactive</code> starts it for the root robot.</p>
+<p>This is a deliberately simple controller that drives a robot without Nav2. It is meant as a template for your own policy, in which you replace <code>command()</code>. It reads <code>odom</code>, <code>scan</code>, <code>sim_goal</code> and <code>goal_pose</code>, and it publishes <code>cmd_vel</code>. It steers towards the goal, is pushed away from lidar returns closer than <code>clearance</code>, and slows down when something is in front. The robot must use the <code>external</code> planner. <code>sim.launch.py controller:=reactive</code> starts the controller for the root robot.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -610,18 +645,18 @@ python3<span class="w"> </span>tools/ros/talk_test.py<span class="w"> </span>--r
 python3<span class="w"> </span>tools/ros/talk_test.py<span class="w"> </span>--no-audio<span class="w">                       </span><span class="c1"># text only</span>
 </code></pre></div>
 
-<p>Tests the ROS 2 conversation topics end to end, in the <code>talk_ros</code> scenario:</p>
+<p>The script tests the ROS 2 conversation topics end to end in the <code>talk_ros</code> scenario, in the following steps.</p>
 <ol>
-<li><strong>Starts a conversation</strong> on <code>/interaction/start</code>, prints every <a href="conversations.html#conversation-events">conversation event</a> from <code>/interaction/state</code>, and waits until the two are talking. Only people accept or decline in the simulator; a robot always takes part, so with the default the visitor walks over and the robot talks with them.</li>
-<li><strong>Sends a short dialogue</strong> (the visitor asks where the information desk is and when it closes), line by line: the text on <code>/humans/visitors_6/audio_text</code> or <code>/audio_text</code>, then the line spoken by text to speech as a WAV on <code>/humans/visitors_6/audio</code> or <code>/audio</code>. The page joins each line's audio to its text and plays it.</li>
-<li><strong>Checks each line</strong> comes back on <code>/sim/speech</code>, and waits the length of its audio before the next one.</li>
-<li><strong>Ends the conversation</strong> on <code>/interaction/end</code>.</li>
+<li><strong>It starts a conversation</strong> on <code>/interaction/start</code>, prints every <a href="conversations.html#conversation-events">conversation event</a> from <code>/interaction/state</code>, and waits until the two are talking. In the simulator, only people accept or decline, and a robot always takes part. Hence, with the default, the visitor walks over and the robot talks with them.</li>
+<li><strong>It sends a short dialogue</strong> line by line, in which the visitor asks where the information desk is and when it closes. Each line is first sent as text on <code>/humans/visitors_6/audio_text</code> or <code>/audio_text</code>. Then, the line spoken by text to speech is sent as a WAV on <code>/humans/visitors_6/audio</code> or <code>/audio</code>. The page joins the audio of each line to its text and plays it.</li>
+<li><strong>It checks that each line</strong> comes back on <code>/sim/speech</code>, and it waits for the length of its audio before the next one.</li>
+<li><strong>It ends the conversation</strong> on <code>/interaction/end</code>.</li>
 </ol>
-<p>It exits with 0 when every line was confirmed and the conversation ended, and with 1 and the reason otherwise: no bridge, an <code>error</code> event, or a timeout.</p>
-<p>The speech comes from the simulator's own text to speech (<a href="#cohuro_bridgettspy"><code>tts.py</code></a>: Piper after <code>setup_piper.py</code>, else espeak-ng and the others), with a robot voice for the robot and a woman's or man's voice for the visitor. Without any engine it says so and sends text only.</p>
+<p>It exits with 0 when every line was confirmed and the conversation ended. Otherwise, it exits with 1 and gives the reason, such as a missing bridge, an <code>error</code> event or a timeout.</p>
+<p>The speech comes from the simulator's own text to speech (<a href="#cohuro_bridgettspy"><code>tts.py</code></a>), which is Piper after <code>setup_piper.py</code>, and otherwise espeak-ng or one of the others. The robot gets a robot voice, and the visitor gets a woman's or a man's voice. Without any engine, the script says so and sends text only.</p>
 <div class="callout important">
 <p class="callout-title">Important</p>
-<p>Run it with ROS sourced (<code>source /opt/ros/$ROS_DISTRO/setup.bash</code>) and the same <code>ROS_DOMAIN_ID</code> as the bridge. To hear the audio, click once on the page first: browsers only play sound after a click.</p>
+<p>Run it with ROS sourced (<code>source /opt/ros/$ROS_DISTRO/setup.bash</code>) and with the same <code>ROS_DOMAIN_ID</code> as the bridge. To hear the audio, click once on the page first, because browsers only play sound after a click.</p>
 </div>
 <div class="table"><table>
 <thead>
@@ -645,38 +680,38 @@ python3<span class="w"> </span>tools/ros/talk_test.py<span class="w"> </span>--n
 <tr>
 <td><code>--not-root</code></td>
 <td>off</td>
-<td>The robot is not on root topics, so its lines go to <code>/&lt;robot&gt;/audio_text</code></td>
+<td>The robot is not on the root topics, so that its lines go to <code>/&lt;robot&gt;/audio_text</code>.</td>
 </tr>
 <tr>
 <td><code>--robot-asks</code></td>
 <td>off</td>
-<td>The robot starts, and the script answers <code>accept</code> for the person on <code>/interaction/response</code></td>
+<td>The robot starts, and the script answers <code>accept</code> for the person on <code>/interaction/response</code>.</td>
 </tr>
 <tr>
 <td><code>--timeout</code></td>
 <td><code>90</code></td>
-<td>Seconds to wait for the robot to ask, and for the two to come together</td>
+<td>Seconds to wait for the robot to ask and for the two to come together</td>
 </tr>
 <tr>
 <td><code>--no-audio</code></td>
 <td>off</td>
-<td>Send the lines as text only</td>
+<td>The lines are sent as text only.</td>
 </tr>
 <tr>
 <td><code>--engine</code></td>
 <td><code>auto</code></td>
-<td>Text-to-speech engine: <code>auto</code>, <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code></td>
+<td>Text-to-speech engine, which is <code>auto</code>, <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code></td>
 </tr>
 <tr>
 <td><code>--human-gender</code></td>
 <td><code>f</code></td>
-<td>The visitor's voice: <code>f</code> or <code>m</code></td>
+<td>The visitor's voice, <code>f</code> or <code>m</code></td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="text-to-speech">Text to speech</h2>
 <h3 id="toolsttssetup_piperpy"><code>tools/tts/setup_piper.py</code></h3>
-<p>Installs Piper neural text to speech and downloads its voices. The bridge and <code>serve.py</code> use Piper automatically once this has run; restart them afterwards. See <a href="conversations.html#speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</a>.</p>
+<p>The script installs Piper neural text to speech and downloads its voices. The bridge and <code>serve.py</code> use Piper automatically once it has run, so restart them afterwards. <a href="conversations.html#speech-text-audio-and-text-to-speech">Speech: text, audio and text to speech</a> explains how the voices are used.</p>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w">                                  </span><span class="c1"># standard set: 4 female, 4 male, 2 robot voices</span>
 python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--set<span class="w"> </span>small<span class="w">                      </span><span class="c1"># 1 voice of each kind</span>
 python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>--add<span class="w"> </span>en_GB-alba-medium:female<span class="w">   </span><span class="c1"># one more voice (repeatable)</span>
@@ -693,21 +728,21 @@ python3<span class="w"> </span>tools/tts/setup_piper.py<span class="w"> </span>-
 <tbody>
 <tr>
 <td><code>--set standard\|small</code></td>
-<td>Which voice set to download (default <code>standard</code>)</td>
+<td>The voice set to download (<code>standard</code> by default)</td>
 </tr>
 <tr>
 <td><code>--add VOICE:ROLE</code></td>
-<td>An extra voice from <a href="https://huggingface.co/rhasspy/piper-voices">rhasspy/piper-voices</a>; ROLE is <code>female</code>, <code>male</code> or <code>robot</code>. Can be given more than once.</td>
+<td>An extra voice from <a href="https://huggingface.co/rhasspy/piper-voices">rhasspy/piper-voices</a>, where ROLE is <code>female</code>, <code>male</code> or <code>robot</code>. It can be given more than once.</td>
 </tr>
 <tr>
 <td><code>--home DIR</code></td>
-<td>Where to install. Default <code>$COHURO_PIPER_HOME</code>, else <code>~/.local/share/cohuro/piper</code>. Set <code>COHURO_PIPER_HOME</code> for the bridge and <code>serve.py</code> too if you change it.</td>
+<td>The folder in which Piper is installed. By default, it is <code>$COHURO_PIPER_HOME</code>, and otherwise <code>~/.local/share/cohuro/piper</code>. If you change it, also set <code>COHURO_PIPER_HOME</code> for the bridge and <code>serve.py</code>.</td>
 </tr>
 </tbody>
 </table></div>
-<p>Piper gets its own virtual environment (<code>venv/</code>), so its packages never mix with the Python ROS uses. Voices go to <code>voices/</code>, and <code>voices.json</code> records which are female, male and robot. Each download is checked for size and checksum, and the script ends by running <code>tts.py --check</code>. Running it again only fetches what is missing.</p>
+<p>Piper gets its own virtual environment (<code>venv/</code>), so that its packages never mix with the Python that ROS uses. The voices go to <code>voices/</code>, and <code>voices.json</code> records which ones are female, male and robot. Each download is checked for its size and checksum, and the script ends by running <code>tts.py --check</code>. Running the script again only fetches what is missing.</p>
 <h3 id="cohuro_bridgettspy"><code>cohuro_bridge/tts.py</code></h3>
-<p>The text-to-speech module the bridge and <code>serve.py</code> share. It also runs on its own, to test an engine:</p>
+<p>This is the text-to-speech module that the bridge and <code>serve.py</code> share. It also runs on its own to test an engine, as follows.</p>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py<span class="w"> </span>--check<span class="w">                 </span><span class="c1"># one line per kind of voice</span>
 python3<span class="w"> </span>ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py<span class="w"> </span>--engine<span class="w"> </span>piper<span class="w"> </span>--check<span class="w">  </span><span class="c1"># check one engine</span>
 python3<span class="w"> </span>ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py<span class="w"> </span><span class="s2">&quot;Hello there&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>hello.wav
@@ -723,35 +758,35 @@ python3<span class="w"> </span>ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py<sp
 <tbody>
 <tr>
 <td><code>text</code></td>
-<td>Line to speak, in a robot voice. The WAV goes to standard output.</td>
+<td>Line to speak in a robot voice. The WAV goes to the standard output.</td>
 </tr>
 <tr>
 <td><code>--engine NAME</code></td>
-<td><code>auto</code> (default), <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code></td>
+<td><code>auto</code> (the default), <code>piper</code>, <code>espeak-ng</code>, <code>espeak</code>, <code>pico2wave</code> or <code>festival</code></td>
 </tr>
 <tr>
 <td><code>--check</code></td>
-<td>Speak a test line as a robot, a woman, a man, a child and an older man, and print the engine, voice and length of each. The exit status is 1 if any fails.</td>
+<td>It speaks a test line as a robot, a woman, a man, a child and an older man, and prints the engine, voice and length of each. The exit status is 1 if any of them fails.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="cohuro_bridgepiper_workerpy"><code>cohuro_bridge/piper_worker.py</code></h3>
-<p>Runs inside Piper's own virtual environment and keeps up to 16 voices loaded, so lines after the first are quick. <code>tts.py</code> starts it on first use (the bridge and <code>serve.py</code> start it at launch) and talks to it in JSON lines. You never run it yourself.</p>
+<p>This helper runs inside Piper's own virtual environment and keeps up to 16 voices loaded, so that lines after the first one are quick. <code>tts.py</code> starts it on first use (the bridge and <code>serve.py</code> start it at launch) and talks to it in JSON lines. You never run it yourself.</p>
 <h2 id="characters-and-animations">Characters and animations</h2>
-<p>These rebuild what is already in <code>web/assets/</code>. You only need them to change or add characters or clips. See <a href="characters.html">Characters and animation</a> for what they produce.</p>
+<p>These tools rebuild what is already in <code>web/assets/</code>. Hence, you need them only to change or add characters or clips. <a href="characters.html">Characters and animation</a> describes what they produce.</p>
 <h3 id="toolspeoplebuild_peoplesh"><code>tools/people/build_people.sh</code></h3>
 <div class="hl"><pre><span></span><code><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w">                  </span><span class="c1"># every character</span>
 <span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w"> </span>man_suit<span class="w"> </span>woman_hero<span class="w">   </span><span class="c1"># only these</span>
 <span class="nv">UAL</span><span class="o">=</span>/path/to/UAL1_Standard.glb<span class="w"> </span><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w">   </span><span class="c1"># also re-cut the library&#39;s clips</span>
 </code></pre></div>
 
-<p>Runs the whole pipeline:</p>
+<p>The script runs the whole pipeline in the following steps.</p>
 <ol>
-<li>With <code>UAL</code> set, <code>trim_ual.py</code> cuts the skeleton (<code>tools/people/ual_skeleton.glb</code>) and the walk and sit clips (<code>web/assets/anim/ual.glb</code>) out of the library.</li>
+<li>When <code>UAL</code> is set, <code>trim_ual.py</code> cuts the skeleton (<code>tools/people/ual_skeleton.glb</code>) and the walk and sit clips (<code>web/assets/anim/ual.glb</code>) out of the library.</li>
 <li><code>make_clips.py</code> builds <code>web/assets/anim/stand_run.glb</code>.</li>
 <li>Blender runs <code>blender_people.py</code> on <code>tools/people/people.json</code>.</li>
 <li><code>fit_skeleton.py</code> fits each character onto the skeleton and writes <code>web/assets/people/&lt;key&gt;.glb</code>.</li>
-<li>It writes <code>web/assets/people/index.json</code>.</li>
+<li>The script writes <code>web/assets/people/index.json</code>.</li>
 </ol>
 <div class="table"><table>
 <thead>
@@ -763,82 +798,90 @@ python3<span class="w"> </span>ros2_ws/src/cohuro_bridge/cohuro_bridge/tts.py<sp
 <tbody>
 <tr>
 <td><code>BLENDER</code></td>
-<td>Blender 4.2 or newer with the MPFB extension and the MakeHuman system assets installed. Default: <code>blender</code> on the path.</td>
+<td>Blender 4.2 or newer with the MPFB extension and the MakeHuman system assets installed. By default, it is <code>blender</code> on the path.</td>
 </tr>
 <tr>
 <td><code>UAL</code></td>
-<td>Optional. The Universal Animation Library's <code>Unreal-Godot/UAL1_Standard.glb</code> (<a href="https://quaternius.itch.io/universal-animation-library">download</a>).</td>
+<td>The optional <code>Unreal-Godot/UAL1_Standard.glb</code> of the Universal Animation Library (<a href="https://quaternius.itch.io/universal-animation-library">download</a>)</td>
 </tr>
 </tbody>
 </table></div>
-<p>It also needs Python 3 with numpy. Arguments are character keys from <code>people.json</code>; with none, every character is rebuilt.</p>
+<p>It also needs Python 3 with numpy. Its arguments are character keys from <code>people.json</code>, and without arguments every character is rebuilt.</p>
 <h3 id="toolspeopleblender_peoplepy"><code>tools/people/blender_people.py</code></h3>
 <div class="hl"><pre><span></span><code>blender<span class="w"> </span>--background<span class="w"> </span>--python<span class="w"> </span>tools/people/blender_people.py<span class="w"> </span>--<span class="w"> </span>&lt;people.json&gt;<span class="w"> </span>&lt;out_dir&gt;<span class="w"> </span><span class="o">[</span>key<span class="w"> </span>...<span class="o">]</span>
 </code></pre></div>
 
-<p>Generates the characters with MPFB, which is MakeHuman for Blender. It runs the body sliders, then adds skin, eyes, hair, clothes and shoes from MakeHuman's CC0 assets. It rigs each character with MPFB's game-engine skeleton, replaces the materials with PBR ones, bakes detail textures with Cycles, and exports <code>&lt;out_dir&gt;/&lt;key&gt;.glb</code>. <code>build_people.sh</code> runs it; on its own its output is not yet on the animation skeleton. An entry with <code>from</code> takes its sliders and assets from a saved MPFB or MakeHuman character (<code>saved_character</code> in this file). The repaint options of <code>edit</code> are described at <code>edit_pixels</code>.</p>
+<p>The script generates the characters with MPFB, which is MakeHuman for Blender. It applies the body sliders, and then adds skin, eyes, hair, clothes and shoes from the CC0 assets of MakeHuman. It rigs each character with the game-engine skeleton of MPFB, replaces the materials with PBR ones, bakes detail textures with Cycles, and exports <code>&lt;out_dir&gt;/&lt;key&gt;.glb</code>. <code>build_people.sh</code> runs it, because on its own its output is not yet on the animation skeleton. An entry with <code>from</code> takes its sliders and assets from a saved MPFB or MakeHuman character (<code>saved_character</code> in this file). The repaint options of <code>edit</code> are described at <code>edit_pixels</code>.</p>
 <h3 id="toolspeoplefit_skeletonpy"><code>tools/people/fit_skeleton.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/fit_skeleton.py<span class="w"> </span>&lt;character.glb&gt;<span class="w"> </span>tools/people/ual_skeleton.glb<span class="w"> </span>&lt;out.glb&gt;
 </code></pre></div>
 
-<p>Moves a character exported by <code>blender_people.py</code> onto the animation library's skeleton, so the library's clips play on it. It poses the limbs into the library's T-pose, stands the character on the floor, and rebuilds the skeleton with the library's rest rotations and the character's own bone lengths. Meshes, materials and textures are kept.</p>
+<p>The script moves a character exported by <code>blender_people.py</code> onto the skeleton of the animation library, so that the clips of the library play on it. It poses the limbs into the T-pose of the library, stands the character on the floor, and rebuilds the skeleton with the rest rotations of the library and the character's own bone lengths. Meshes, materials and textures are kept.</p>
 <h3 id="toolspeopletrim_ualpy"><code>tools/people/trim_ual.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/trim_ual.py<span class="w"> </span>UAL1_Standard.glb<span class="w"> </span>out.glb<span class="w"> </span>Clip<span class="o">[=</span>name<span class="o">][</span>:speed<span class="o">]</span>,...
 python3<span class="w"> </span>tools/people/trim_ual.py<span class="w"> </span>UAL1_Standard.glb<span class="w"> </span>ual.glb<span class="w"> </span><span class="nv">Walk_Loop</span><span class="o">=</span>walk:0.975,Sitting_Idle_Loop<span class="o">=</span>sit
 </code></pre></div>
 
-<p>Copies the skeleton and the named clips out of the Universal Animation Library into a small GLB without the mesh. Each entry is the library's clip name, optionally renamed (<code>=name</code>) and given its ground speed in m/s (<code>:speed</code>, stored in the clip's extras so the page plays it at the right pace). Constant channels are reduced to one key.</p>
+<p>The script copies the skeleton and the named clips out of the Universal Animation Library into a small GLB without the mesh. Each entry is the name of a clip in the library. It can optionally be renamed (<code>=name</code>) and given its ground speed in m/s (<code>:speed</code>). The speed is stored in the extras of the clip, so that the page plays it at the right pace. Constant channels are reduced to one key.</p>
 <h3 id="toolspeoplemake_clipspy"><code>tools/people/make_clips.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/people/make_clips.py<span class="w"> </span>tools/people/ual_skeleton.glb<span class="w"> </span>ros2_ws/src/cohuro_bridge/web/assets/anim/stand_run.glb
 </code></pre></div>
 
-<p>Builds the project's own standing, talking, jogging and running clips on the library's skeleton. These are keyed like an animator would, not captured: the feet follow paths on the floor and are reached by inverse kinematics, the hips, spine, head and arms are keyed as angles, and every clip loops exactly. The numbers (stride, lean, arm swing and so on) are at the bottom of the file.</p>
+<p>The script builds the project's own standing, talking, jogging and running clips on the skeleton of the library. These clips are keyed as an animator would key them, and they are not captured. The feet follow paths on the floor and are reached by inverse kinematics, while the hips, spine, head and arms are keyed as angles. Every clip loops exactly. The numbers, such as the stride, the lean and the arm swing, are at the bottom of the file.</p>
 <h2 id="measuring">Measuring</h2>
 <h3 id="toolsbench_rendermjs"><code>tools/bench_render.mjs</code></h3>
 <div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/bench_render.mjs<span class="w">                        </span><span class="c1"># INRIA, office and station</span>
 node<span class="w"> </span>tools/bench_render.mjs<span class="w"> </span>inria_c104<span class="w"> </span>plaza<span class="w">       </span><span class="c1"># these scenarios</span>
-<span class="nv">GPU</span><span class="o">=</span>nvidia<span class="w"> </span>node<span class="w"> </span>tools/bench_render.mjs<span class="w">             </span><span class="c1"># on the NVIDIA GPU of a laptop with two GPUs (Linux)</span>
+<span class="nv">GPU</span><span class="o">=</span>default<span class="w"> </span>node<span class="w"> </span>tools/bench_render.mjs<span class="w">            </span><span class="c1"># on the GPU Chrome picks by itself</span>
 <span class="nv">QUALITY</span><span class="o">=</span>high<span class="w"> </span><span class="nv">W</span><span class="o">=</span><span class="m">1920</span><span class="w"> </span><span class="nv">H</span><span class="o">=</span><span class="m">1080</span><span class="w"> </span>node<span class="w"> </span>tools/bench_render.mjs
 </code></pre></div>
 
-<p>Loads each scenario in headless Chrome on the GPU, lets it run for a few seconds, then times 120 frames (<code>FRAMES</code>): posing everyone (<code>update</code>), and drawing with the GPU's work finished (<code>draw</code>). It prints the medians, the frame rate they allow, the page's own frame rate (60 at most where the display syncs), and the draw calls and triangles of one frame. The first line names the GPU the browser used. <code>GPU=swiftshader</code> measures software WebGL instead. Use it before and after changes to the renderer or to large worlds. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>).</p>
+<p>The benchmark loads each scenario in headless Chrome on the GPU and lets it run for a few seconds. It then times 120 frames (<code>FRAMES</code>), separately for posing everyone (<code>update</code>) and for drawing with the work of the GPU finished (<code>draw</code>). It prints the medians, the frame rate they allow, the page's own frame rate (at most 60 where the display syncs), and the draw calls and triangles of one frame. The first line names the GPU that the browser used. This is the NVIDIA GPU when there is one, and otherwise the choice of Chrome (see <a href="#the-gpu-of-the-tools-chrome">The GPU of the tools' Chrome</a>). <code>GPU=swiftshader</code> measures software WebGL instead. Use the benchmark before and after changes to the renderer or to large worlds. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>).</p>
 <h3 id="toolsbench_sensorsmjs"><code>tools/bench_sensors.mjs</code></h3>
 <div class="hl"><pre><span></span><code>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">                     </span><span class="c1"># INRIA with Shelfy, lidars subscribed</span>
 <span class="nv">IMAGES</span><span class="o">=</span>raw<span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">          </span><span class="c1"># and the raw colour and depth images (or jpeg, all)</span>
 <span class="nv">RATE</span><span class="o">=</span><span class="m">60</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">             </span><span class="c1"># every sensor at 60 Hz, to overload it</span>
-<span class="nv">GPU</span><span class="o">=</span>nvidia<span class="w"> </span><span class="nv">SECS</span><span class="o">=</span><span class="m">30</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w"> </span>ros_nav2
+<span class="nv">SECS</span><span class="o">=</span><span class="m">30</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w"> </span>ros_nav2<span class="w">     </span><span class="c1"># another scenario, for longer</span>
 <span class="nv">THROTTLE</span><span class="o">=</span><span class="m">3</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">          </span><span class="c1"># as on a computer with a CPU three times slower</span>
 <span class="nv">PROFILE</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>node<span class="w"> </span>tools/bench_sensors.mjs<span class="w">           </span><span class="c1"># and where the page&#39;s main thread spends its time</span>
 </code></pre></div>
 
-<p>Measures the simulator as ROS 2 uses it. It starts the bridge on free ports, a node that subscribes to the sensor topics as RViz would (<a href="#toolsroscount_topicspy"><code>count_topics.py</code></a>) and the page in headless Chrome on the GPU, runs the scenario for 15 seconds (<code>SECS</code>) and prints:</p>
+<p>The benchmark measures the simulator as ROS 2 uses it. It starts the bridge on free ports, a node that subscribes to the sensor topics as RViz would (<a href="#toolsroscount_topicspy"><code>count_topics.py</code></a>), and the page in headless Chrome on the GPU. It then runs the scenario for 15 seconds (<code>SECS</code>) and prints the following results.</p>
 <ul>
-<li>the real-time factor and the view's frame rate;</li>
-<li>the rate each topic arrived at, per second of wall-clock time and of simulation time;</li>
-<li>the point clouds and images the link left out, and with images subscribed, how many the page sent;</li>
-<li>how busy the GPU was (NVIDIA only, the whole GPU).</li>
+<li>It gives the real-time factor and the frame rate of the view.</li>
+<li>It gives the rate at which each topic arrived, per second of wall-clock time and of simulation time.</li>
+<li>It counts the point clouds and images that the link left out. With images subscribed, it also counts how many images the page sent.</li>
+<li>It shows how busy the whole GPU was (only for NVIDIA).</li>
 </ul>
-<p><code>PROFILE=1</code> adds the functions the page's main thread spent most time in, in ms per second. <code>WEB=/path/to/web</code> measures another copy of the page, for instance one from an earlier commit. The subscriber is reliable, as RViz's image displays are, so every message published is counted. <code>BEST_EFFORT=1</code> subscribes best effort instead, as <code>ros2 topic hz</code> does: megabyte images are then lost between the bridge and the subscriber (about a quarter of them on one computer), whatever the simulator does. <code>THROTTLE=3</code> slows the page's CPU three times (Chrome's CPU throttling), a rough stand-in for a slower computer. <code>GPU_RAYS=0</code> resolves lidar rays on the page instead of on the GPU, and <code>LAZY_BONES=0</code> recomputes people's bones at every question, both for comparison. <code>W</code>, <code>H</code>, <code>QUALITY</code> and <code>GPU</code> are as for <code>bench_render.mjs</code>.</p>
-<p>Build the workspace and source ROS 2 first (it runs <code>ros2 run cohuro_bridge bridge</code>). It uses <code>ROS_DOMAIN_ID</code> 77 on this computer only, unless you set one, so it does not disturb a running ROS system. It needs Node 22 or newer and Google Chrome or Chromium.</p>
+<p>Several variables change what is measured.</p>
+<ul>
+<li><code>PROFILE=1</code> adds the functions in which the main thread of the page spent the most time, in ms per second. <code>PROFILE_OUT=file.json</code> also saves them.</li>
+<li><code>WEB=/path/to/web</code> measures another copy of the page, for instance one from an earlier commit.</li>
+<li>The subscriber is reliable, as the image displays of RViz are, so that every published message is counted. <code>BEST_EFFORT=1</code> subscribes best effort instead, as <code>ros2 topic hz</code> does. Megabyte images are then lost between the bridge and the subscriber (about a quarter of them on one computer), whatever the simulator does.</li>
+<li><code>THROTTLE=3</code> slows the CPU of the page three times with the CPU throttling of Chrome, which roughly stands in for a slower computer.</li>
+<li><code>GPU_RAYS=0</code> resolves lidar rays on the page instead of on the GPU, and <code>LAZY_BONES=0</code> recomputes the bones of people at every question. Both serve for comparison.</li>
+<li><code>W</code>, <code>H</code>, <code>QUALITY</code> and <code>GPU</code> work as for <code>bench_render.mjs</code>, and <a href="#the-gpu-of-the-tools-chrome">The GPU of the tools' Chrome</a> describes <code>GPU</code>.</li>
+</ul>
+<p>Build the workspace and source ROS 2 first, because the benchmark runs <code>ros2 run cohuro_bridge bridge</code>. It uses <code>ROS_DOMAIN_ID</code> 77 on this computer only, unless you set <code>ROS_DOMAIN_ID</code> and <code>ROS_LOCALHOST_ONLY</code> yourself. Hence, it does not disturb a running ROS system. It needs Node 22 or newer and Google Chrome or Chromium.</p>
 <h3 id="toolsroscount_topicspy"><code>tools/ros/count_topics.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/ros/count_topics.py<span class="w">                </span><span class="c1"># LaserScan and PointCloud2 topics</span>
 python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>--images<span class="w"> </span>raw<span class="w">   </span><span class="c1"># and raw images (jpeg: compressed, all: both)</span>
 python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>--images<span class="w"> </span>raw<span class="w"> </span>--reliable
 </code></pre></div>
 
-<p>Subscribes, best effort, to every lidar topic and to the camera topics asked for, and prints the number of messages received so far per topic as one line of JSON a second. Subscribing to a camera's images is also what makes the simulator render them. Best effort loses large raw images on the way (20 a second published arrive as about 15), so add <code>--reliable</code> to count what is published.</p>
+<p>The script subscribes best effort to every lidar topic and to the requested camera topics. Every second, it prints the number of messages received so far per topic as one line of JSON. Note that subscribing to the images of a camera is also what makes the simulator render them. Best effort loses large raw images on the way, so that 20 images a second published arrive as about 15. Therefore, add <code>--reliable</code> to count what is published.</p>
 <h2 id="documentation">Documentation</h2>
 <h3 id="toolsbuild_docspy"><code>tools/build_docs.py</code></h3>
 <div class="hl"><pre><span></span><code>python3<span class="w"> </span>tools/build_docs.py
 </code></pre></div>
 
-<p>Builds the documentation site, the pages under Help → Documentation, from the Markdown pages in <code>docs/</code>: <code>web/docs/index.html</code> from <code>docs/README.md</code>, one <code>web/docs/&lt;page&gt;.html</code> per page, and <code>web/docs/search.js</code> for the search box. Run it after editing a page. It needs python-markdown (<code>sudo apt install python3-markdown</code> or <code>pip install markdown</code>); with Pygments installed, code blocks are coloured too. With the ROS launch, run <code>colcon build</code> afterwards so the installed copy is updated.</p>
+<p>The script builds the documentation site, which holds the pages under Help → Documentation, from the Markdown pages in <code>docs/</code>. It writes <code>web/docs/index.html</code> from <code>docs/README.md</code>, one <code>web/docs/&lt;page&gt;.html</code> per page, and <code>web/docs/search.js</code> for the search box. Run it after editing a page. It needs python-markdown (<code>sudo apt install python3-markdown</code> or <code>pip install markdown</code>). With Pygments installed, code blocks are also coloured. With the ROS launch, run <code>colcon build</code> afterwards, so that the installed copy is updated.</p>
 <ul>
-<li><strong>Pages and their order</strong> come from <code>docs/README.md</code>: its <code>##</code> headings are the parts of the guide, and the links to <code>.md</code> pages listed under them are its pages, in order. To add a page, write <code>docs/&lt;page&gt;.md</code> (starting with a <code>#</code> title) and list it there.</li>
-<li><strong>Every page</strong> gets the sidebar (the parts and pages, and the current page's <code>##</code> sections), and links to the previous and next page. The look is in <code>tools/docs_template.html</code>.</li>
-<li><strong>Links</strong> between pages are written as on GitHub, <code>[text](worlds.md#the-walkable-area-walk)</code>. The build checks that every one lands on a page and a heading that exist; it lists those that don't and exits with status 1.</li>
+<li><strong>The pages and their order</strong> come from <code>docs/README.md</code>. Its <code>##</code> headings are the parts of the guide, and the links to <code>.md</code> pages listed under them are the pages of each part, in order. To add a page, write <code>docs/&lt;page&gt;.md</code> (starting with a <code>#</code> title) and list it there.</li>
+<li><strong>Every page</strong> gets the sidebar, which shows the parts and pages and the <code>##</code> sections of the current page. It also gets links to the previous and the next page. The look is defined in <code>tools/docs_template.html</code>.</li>
+<li><strong>Links</strong> between pages are written as on GitHub, for example <code>[text](worlds.md#the-walkable-area-walk)</code>. The build checks that every link lands on a page and a heading that exist. It lists the links that don't, and then exits with status 1.</li>
 </ul>
-<p>The pages are written to read well on GitHub too. The script turns its conventions into the site's styles:</p>
+<p>The pages are written to read well on GitHub too, and the script turns the conventions of GitHub into the styles of the site, as follows.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -853,11 +896,11 @@ python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>
 </tr>
 <tr>
 <td><code>![alt](path "caption")</code> on its own line</td>
-<td>A picture with its caption; on the home page the first one is the banner</td>
+<td>A picture with its caption. On the home page, the first picture is the banner.</td>
 </tr>
 <tr>
 <td><code>&lt;p align="center"&gt;</code> with several <code>&lt;img&gt;</code></td>
-<td>A gallery, captioned with the alt texts</td>
+<td>A gallery captioned with the alt texts</td>
 </tr>
 <tr>
 <td><code>&lt;kbd&gt;Space&lt;/kbd&gt;</code></td>
@@ -865,7 +908,7 @@ python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>
 </tr>
 <tr>
 <td>Image paths <code>../ros2_ws/src/cohuro_bridge/web/docs/img/...</code></td>
-<td>Made relative to the page</td>
+<td>Paths made relative to the page</td>
 </tr>
 <tr>
 <td><code>page.md</code>, <code>page.md#section</code>, <code>README.md</code></td>
@@ -878,7 +921,35 @@ python3<span class="w"> </span>tools/ros/count_topics.py<span class="w"> </span>
 node<span class="w"> </span>tools/docs_screenshots.mjs<span class="w"> </span>hero<span class="w"> </span>talk<span class="w">    </span><span class="c1"># only these</span>
 </code></pre></div>
 
-<p>Opens the simulator in headless Chrome, stages each shot (scenario, simulated time, camera, open windows) and saves it as a JPEG in <code>web/docs/img/</code>. The shots are listed at the top of the file, with their cameras. Run it after visible changes to the simulator, then <code>python3 tools/build_docs.py</code>. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>); rendering is software-only, so each shot takes about half a minute. The diagrams in the same folder (<code>*.svg</code>) are drawn by hand and edited directly.</p>
+<p>The script opens the simulator in headless Chrome and stages each shot with its scenario, simulated time, camera and open windows. It then saves the shot as a JPEG in <code>web/docs/img/</code>. The shots are listed at the top of the file together with their cameras. Run it after visible changes to the simulator, and then run <code>python3 tools/build_docs.py</code>. It needs Node 22 or newer and Google Chrome or Chromium (<code>CHROME=/path/to/chrome</code>). It renders on the NVIDIA GPU when there is one, which takes a few seconds per shot. Otherwise, it renders with software WebGL, which takes about half a minute per shot (see <a href="#the-gpu-of-the-tools-chrome">The GPU of the tools' Chrome</a>). The diagrams in the same folder (<code>*.svg</code>) are drawn by hand and edited directly.</p>
+<h3 id="the-gpu-of-the-tools-chrome">The GPU of the tools' Chrome</h3>
+<p><code>bench_render.mjs</code>, <code>bench_sensors.mjs</code>, <code>check_animation.mjs</code> and <code>docs_screenshots.mjs</code> start headless Chrome on the GPU chosen by the <code>GPU</code> variable (<code>tools/chrome_gpu.mjs</code>), as listed below.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>GPU</code></th>
+<th>Renders on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto</code> (default)</td>
+<td>The NVIDIA GPU when there is one, which means that <code>nvidia-smi</code> lists it and its EGL driver is installed. Otherwise, the two benchmarks use the GPU of Chrome, and the animation check and the screenshots use software WebGL, so that they run on any computer.</td>
+</tr>
+<tr>
+<td><code>nvidia</code></td>
+<td>The NVIDIA GPU, also on a laptop whose desktop runs on the integrated GPU</td>
+</tr>
+<tr>
+<td><code>default</code></td>
+<td>The GPU that Chrome picks by itself</td>
+</tr>
+<tr>
+<td><code>swiftshader</code></td>
+<td>Software WebGL, which needs no GPU but is slow</td>
+</tr>
+</tbody>
+</table></div>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="extending.html"><small>Previous</small>Extending the code</a><a class="next" href="troubleshooting.html"><small>Next</small>Troubleshooting</a></nav>
 </main>
 </div>

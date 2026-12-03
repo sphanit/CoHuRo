@@ -48,11 +48,12 @@ def generate_launch_description():
         DeclareLaunchArgument('scenario', default_value='ros_nav2'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('open_browser', default_value='true'),
+        DeclareLaunchArgument('browser', default_value='auto', description='auto | nvidia | default | none, as in sim.launch.py'),
         DeclareLaunchArgument('http_port', default_value='8080'),
         DeclareLaunchArgument('ws_port', default_value='9095'),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'sim.launch.py')),
-            launch_arguments={'scenario': a('scenario'), 'rviz': a('rviz'), 'open_browser': a('open_browser'),
+            launch_arguments={'scenario': a('scenario'), 'rviz': a('rviz'), 'open_browser': a('open_browser'), 'browser': a('browser'),
                               'http_port': a('http_port'), 'ws_port': a('ws_port'), 'controller': 'none'}.items()),
         OpaqueFunction(function=nav2_nodes),
         Node(package='cohuro_bridge', executable='goal_sender', name='cohuro_goal_sender', output='screen',

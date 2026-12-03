@@ -235,7 +235,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="3">Part 3 · Building scenarios</p>
 <h1 id="people">People</h1>
-<p>The <strong>People</strong> window lists groups. A group is a number of people who share a task and settings. Add one with <code>+ Add group</code> and click where they should appear.</p>
+<p>The <strong>People</strong> window lists the groups of people. A group is a number of people who share a task and its settings. To add a group, use <code>+ Add group</code> and click where the people should appear.</p>
 <h2 id="tasks">Tasks</h2>
 <div class="table"><table>
 <thead>
@@ -248,84 +248,84 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>wander</code></td>
-<td>Walk between random goals, pausing in between</td>
-<td><code>area</code> (limit to a region), <code>pause</code> [min, max] s</td>
+<td>They walk between random goals and pause in between.</td>
+<td><code>area</code> limits them to a region, and <code>pause</code> [min, max] gives the pause in seconds.</td>
 </tr>
 <tr>
 <td><code>goto</code></td>
-<td>Walk from <code>spawn</code> to <code>goal</code></td>
-<td><code>then</code>: <code>stand</code> (default), <code>return</code> (back and forth), <code>loop</code> (respawn), <code>despawn</code>; <code>interval</code> staggers start times; <code>face</code></td>
+<td>They walk from <code>spawn</code> to <code>goal</code>.</td>
+<td><code>then</code> is <code>stand</code> (the default), <code>return</code> (back and forth), <code>loop</code> (respawn) or <code>despawn</code>. <code>interval</code> staggers the start times, and <code>face</code> sets the final direction.</td>
 </tr>
 <tr>
 <td><code>flow</code></td>
-<td>Stream from <code>spawn</code> to <code>goal</code> and respawn: commuter flows</td>
-<td><code>interval</code> between people</td>
+<td>They stream from <code>spawn</code> to <code>goal</code> and respawn, like commuter flows.</td>
+<td><code>interval</code> sets the time between people.</td>
 </tr>
 <tr>
 <td><code>patrol</code></td>
-<td>Walk a waypoint loop, each person starting at a random waypoint</td>
+<td>They walk a loop of waypoints, and each person starts at a random waypoint.</td>
 <td><code>waypoints</code> (draw them with the tool)</td>
 </tr>
 <tr>
 <td><code>chat</code></td>
-<td>Stand in conversation circles (F-formations) and gesture</td>
-<td><code>groupSize</code> people per circle (at least 2), <code>at</code> centre</td>
+<td>They stand in conversation circles (F-formations) and gesture.</td>
+<td><code>groupSize</code> gives the people per circle (at least 2), and <code>at</code> gives the centre.</td>
 </tr>
 <tr>
 <td><code>queue</code></td>
-<td>Wait in line; the head is served for about <code>serviceTime</code> s (6, varied ±30%), then walks to <code>exit</code> and rejoins at the back</td>
-<td><code>at</code> (queue head), <code>dir</code> (degrees the line extends in), <code>spacing</code> (0.8 m), <code>exit</code> (default: 6 m to the side of the head)</td>
+<td>They wait in line. The person at the head is served for about <code>serviceTime</code> s (6 s, varied by ±30%), then walks to <code>exit</code> and rejoins at the back.</td>
+<td><code>at</code> is the head of the queue, <code>dir</code> the direction in degrees in which the line extends, and <code>spacing</code> the gap (0.8 m). <code>exit</code> is 6 m to the side of the head by default.</td>
 </tr>
 <tr>
 <td><code>stand</code></td>
-<td>Stand still, optionally facing a direction</td>
+<td>They stand still, optionally facing a direction.</td>
 <td><code>face</code> (degrees)</td>
 </tr>
 <tr>
 <td><code>sit</code></td>
-<td>Sit on the seats of furniture in the area: desk pods, work desks, round tables, benches and sofas (typing at a desk, talking at a table, resting on a bench or sofa). With no free seat in the area, on a chair of their own. Seated people stay put; a new goal (an event) makes them stand up and walk</td>
-<td><code>area</code> (where to look for seats; <code>at</code> or <code>spawn</code> work too), <code>face</code> (degrees, for their own chairs)</td>
+<td>They sit on the seats of the furniture in the area, such as desk pods, work desks, round tables, benches and sofas. They type at a desk, talk at a table, or rest on a bench or sofa. If there is no free seat in the area, they sit on a chair of their own. Seated people stay put, and a new goal (from an event) makes them stand up and walk.</td>
+<td><code>area</code> is where they look for seats (<code>at</code> or <code>spawn</code> also work), and <code>face</code> gives the direction of their own chairs in degrees.</td>
 </tr>
 <tr>
 <td><code>followRobot</code></td>
-<td>Follow a robot (being guided)</td>
+<td>They follow a robot, as people being guided do.</td>
 <td><code>robot</code>, <code>followDist</code></td>
 </tr>
 </tbody>
 </table></div>
 <div class="callout warning">
 <p class="callout-title">Warning</p>
-<p>People who reach the end of a <code>flow</code>, or of a <code>goto</code> with <code>then: "loop"</code> or <code>"despawn"</code>, vanish there, and <code>flow</code> and <code>loop</code> bring them back at once at their spawn. Put such goals and spawns where people would really come and go (the edges of a plaza or hall, an entrance), not in the middle of a room. For people who should walk back and forth in view, use <code>goto</code> with <code>then: "return"</code>.</p>
+<p>People who reach the end of a <code>flow</code>, or of a <code>goto</code> with <code>then: "loop"</code> or <code>"despawn"</code>, vanish there. Further, <code>flow</code> and <code>loop</code> bring them back at once at their spawn. Therefore, put such goals and spawns where people would really come and go, such as the edges of a plaza or a hall or an entrance, and not in the middle of a room. For people who should walk back and forth in view, use <code>goto</code> with <code>then: "return"</code>.</p>
 </div>
 <h2 id="settings-for-every-group">Settings for every group</h2>
 <ul>
-<li><strong>People</strong>: how many, from 0 to 120.</li>
-<li><strong>Speed</strong> [min, max] in m/s: each person's preferred walking speed.</li>
-<li><strong>Walk together</strong>: with a value above 1, people walk in subgroups (couples, families) that stay together and share goals.</li>
-<li><strong>Robot awareness</strong> (0 to 1): how early and how far people step aside for robots. At 0 they treat a robot almost like a stranger; at 1 they keep a wide berth and sidestep early.</li>
-<li><strong>On their phone</strong> (0 to 1): the fraction of people who are distracted. They hold a phone, look down, don't look at robots, and react to robots only at close range.</li>
-<li><strong>Carrying boxes</strong> (0 to 1): the fraction who carry a cardboard box in both hands (appearance only).</li>
-<li><strong>Walking frames</strong> (0 to 1): the fraction who walk with a rollator. They walk at 0.45 to 0.7 m/s and take more room (the frame in front of them), and in a mixed group they are older people.</li>
-<li><strong>Appearance</strong>: mixed (adults, about one in eight of them older), men, women, children, older people, families (in each walking group or circle the first is an adult and the rest are children) or mannequins (see <a href="characters.html#adding-your-own-characters">Adding your own characters</a> to add more). Children are their own height (1.1 to 1.25 m) and take a little less room. How the characters look and move is in <a href="characters.html">Characters and animation</a>.</li>
-<li><strong>Starts at</strong>: a delay before the group starts moving.</li>
-<li><strong>Conversations</strong>: how the group answers robots and whether it starts conversations (see <a href="conversations.html#conversation-settings-in-the-editors">Conversation settings in the editors</a>).</li>
+<li><strong>People</strong> sets how many people the group has, from 0 to 120.</li>
+<li><strong>Speed</strong> [min, max] in m/s gives each person's preferred walking speed.</li>
+<li><strong>Walk together</strong> makes people walk in subgroups (couples, families) when its value is above 1. The members of a subgroup stay together and share goals.</li>
+<li><strong>Robot awareness</strong> (0 to 1) sets how early and how far people step aside for robots. At 0 they treat a robot almost like a stranger, and at 1 they keep a wide berth and sidestep early.</li>
+<li><strong>On their phone</strong> (0 to 1) is the fraction of people who are distracted. They hold a phone, look down, don't look at robots, and react to robots only at close range.</li>
+<li><strong>Carrying boxes</strong> (0 to 1) is the fraction of people who carry a cardboard box in both hands. It changes only their appearance.</li>
+<li><strong>Walking frames</strong> (0 to 1) is the fraction of people who walk with a rollator. They walk at 0.45 to 0.7 m/s and take more room because of the frame in front of them. In a mixed group, they are older people.</li>
+<li><strong>Appearance</strong> chooses who the people are. The choices are mixed (adults, about one in eight of them older), men, women, children, older people, families and mannequins. In families, the first person of each walking group or circle is an adult and the rest are children. <a href="characters.html#adding-your-own-characters">Adding your own characters</a> shows how to add more. Children have their own height (1.1 to 1.25 m) and take a little less room. <a href="characters.html">Characters and animation</a> explains how the characters look and move.</li>
+<li><strong>Starts at</strong> gives a delay before the group starts moving.</li>
+<li><strong>Conversations</strong> sets how the group answers robots and whether it starts conversations itself (see <a href="conversations.html#conversation-settings-in-the-editors">Conversation settings in the editors</a>).</li>
 </ul>
-<p>Each group card shows only the settings its task uses. <code>Duplicate</code> copies a group, <code>Delete group</code> removes it.</p>
+<p>Each group card shows only the settings that its task uses. <code>Duplicate</code> copies a group, and <code>Delete group</code> removes it.</p>
 <h2 id="regions">Regions</h2>
-<p>Spawn points, goals, wander and seat areas, queue exits and circle centres are <strong>regions</strong>: circles <code>{x, z, r}</code> or rectangles <code>{x, z, w, d}</code> (centre, width along x, depth along z), in metres. Add <code>"level": -1</code> for a region on another floor. In the People and Robots windows, <code>Pick</code> lets you click the centre in the view. Fields update live, and the region is drawn while its group or robot is open (View → Spawn and goal regions).</p>
-<p>A group without a <code>spawn</code> starts anywhere free on level 0, and a <code>goto</code> or <code>flow</code> group without a <code>goal</code> walks to a random point there.</p>
+<p>Spawn points, goals, wander and seat areas, queue exits and circle centres are <strong>regions</strong>. A region is a circle <code>{x, z, r}</code> or a rectangle <code>{x, z, w, d}</code> in metres, where <code>w</code> is the width along x and <code>d</code> the depth along z around the centre. Add <code>"level": -1</code> for a region on another floor. In the People and Robots windows, <code>Pick</code> lets you click the centre in the view. The fields update live, and the region is drawn while its group or robot is open (View → Spawn and goal regions).</p>
+<p>A group without a <code>spawn</code> starts anywhere free on level 0. Similarly, a <code>goto</code> or <code>flow</code> group without a <code>goal</code> walks to a random point on that level.</p>
 <h2 id="human-behaviour-model">Human behaviour model</h2>
-<p>People follow the social force model (Helbing and Molnár):</p>
-<figure><img loading="lazy" alt="The forces on a walking person" src="img/social-force.svg" /><figcaption>The social force model: one pull towards the path, pushes from people, robots and walls, and cohesion with the walking group</figcaption></figure>
+<p>People follow the social force model of Helbing and Molnár, as shown below.</p>
+<figure><img loading="lazy" alt="The forces on a walking person" src="img/social-force.svg" /><figcaption>In the social force model, one force pulls the person towards the path, and other forces push them away from people, robots and walls and keep the walking group together</figcaption></figure>
 <ul>
-<li>They are drawn toward the next point of an A* path at their preferred speed.</li>
-<li>They are pushed away from other people, from robots (scaled by awareness) and from walls.</li>
-<li>They step aside laterally when something approaches head-on, keeping right.</li>
-<li>Group members stay together.</li>
+<li>They are drawn towards the next point of an A* path at their preferred speed.</li>
+<li>They are pushed away from other people, from robots (scaled by their awareness) and from walls.</li>
+<li>They step aside when something approaches head-on, and they keep right.</li>
+<li>The members of a group stay together.</li>
 </ul>
-<p>Bodies never overlap. Heads turn toward robots within about 4.5 m, and people in conversations nod and shake their heads. How the bodies are animated is in <a href="characters.html">Characters and animation</a>.</p>
+<p>Bodies never overlap. Heads turn towards robots within about 4.5 m, and people in conversations nod and shake their heads. <a href="characters.html">Characters and animation</a> explains how the bodies are animated.</p>
 <h2 id="people-helping-a-robot">People helping a robot</h2>
-<p>Besides holding doors (<a href="worlds.html#people-holding-doors">People holding doors</a>, <code>/door/hold</code>), a person can be asked from ROS, on <code>/humans/task</code>, to do something for a robot, as if they had agreed to help:</p>
+<p>People can hold doors for a robot (<a href="worlds.html#people-holding-doors">People holding doors</a>, <code>/door/hold</code>). Further, a person can be asked from ROS on <code>/humans/task</code> to do something for a robot, as if they had agreed to help.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -337,17 +337,17 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>follow</code></td>
-<td>Walks behind the robot, <code>dist</code> (1.4 m) back, across floors too</td>
-<td><code>stop</code>, <code>timeout</code> (600 s; 0: never), the robot leaving the scene, or another task for them, including holding a door</td>
+<td>The person walks behind the robot at <code>dist</code> (1.4 m), also across floors.</td>
+<td>It ends with <code>stop</code>, after <code>timeout</code> (600 s, or never with 0), when the robot leaves the scene, or when the person gets another task, including holding a door.</td>
 </tr>
 <tr>
 <td><code>lift</code></td>
-<td>Walks to the buttons of the elevator nearest the robot, calls the car to their floor, and once the robot is in the car, sends it to <code>to</code> (default: the floor of the robot's goal; with none, they leave once the car is there with its doors open). With <code>follow</code>, they first walk behind the robot until it is within 3 m of that elevator</td>
-<td>Done, or after <code>timeout</code> (90 s, counted from when they go to the buttons)</td>
+<td>The person walks to the buttons of the elevator nearest the robot and calls the car to their floor. Once the robot is in the car, they send it to <code>to</code>, which is the floor of the robot's goal by default. If the robot has no goal, they leave once the car is there with its doors open. With <code>follow</code>, they first walk behind the robot until it is within 3 m of that elevator.</td>
+<td>It ends when the person is done, or after <code>timeout</code> (90 s, counted from when they go to the buttons).</td>
 </tr>
 <tr>
 <td><code>stop</code></td>
-<td>Stops following or helping with the elevator, and lets go of a door they hold</td>
+<td>The person stops following or helping with the elevator, and lets go of a door they hold.</td>
 <td></td>
 </tr>
 </tbody>
@@ -359,12 +359,12 @@ ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </s
 </code></pre></div>
 
 <h3 id="who-answers-a-robot">Who answers a robot</h3>
-<p>A robot asking for help speaks to the people in the room it is in. When it stands at a door (within 1 m of it, or within 2.5 m and facing it), it speaks to the room behind that door instead: of the two spaces the door joins, the smaller one, so a robot in the corridor facing an office door asks the people in the office, and a robot inside the office facing out asks the people inside. Rooms are the walkable areas of a floor cut at every door, whether the door is open or shut. This applies to <code>nearest</code> in <a href="conversations.html#starting-a-conversation">conversations</a> and to the people who help a robot at an elevator. People behind a wall never answer, however close they are.</p>
-<p>A request belongs to the room it was made in. A robot that leaves that room before the person has come to talk ends the conversation, and asking again elsewhere starts a new one with someone in the new room (see <a href="conversations.html#how-a-conversation-goes">How a conversation goes</a>). Nobody from the earlier room answers, and a late answer for the earlier request is refused.</p>
-<p>Someone seated gets up. Someone queuing, in a conversation, in an elevator or already helping is busy and refuses; end a conversation (<code>/interaction/end</code>) before asking its person. When they are done they go back to what they were doing, walking around walls and furniture and over the stairs; someone who was seated goes back to their seat and stands beside it. The same holds for a person named in <code>/door/hold</code>.</p>
+<p>A robot that asks for help speaks to the people in the room it is in. However, when it stands at a door (within 1 m of it, or within 2.5 m and facing it), it speaks to the room behind that door instead. Of the two spaces that the door joins, this is the smaller one. Hence, a robot in the corridor that faces an office door asks the people in the office, and a robot inside the office that faces out asks the people inside. Rooms are the walkable areas of a floor cut at every door, whether the door is open or shut. This rule applies to <code>nearest</code> in <a href="conversations.html#starting-a-conversation">conversations</a> and to the people who help a robot at an elevator. People behind a wall never answer, however close they are.</p>
+<p>A request belongs to the room in which it was made. If a robot leaves that room before the person has come to talk, the conversation ends. Asking again elsewhere starts a new conversation with someone in the new room (see <a href="conversations.html#how-a-conversation-goes">How a conversation goes</a>). Nobody from the earlier room answers, and a late answer to the earlier request is refused.</p>
+<p>Someone who is seated gets up to help. However, someone who is queuing, in a conversation, in an elevator or already helping is busy and refuses. Therefore, end a conversation (<code>/interaction/end</code>) before asking its person. When people are done, they go back to what they were doing, and they walk around walls and furniture and over the stairs to get there. Someone who was seated goes back to their seat and stands beside it. The same holds for a person named in <code>/door/hold</code>.</p>
 <h2 id="other-floors-stairs-and-elevators">Other floors, stairs and elevators</h2>
-<p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, a region with a <code>level</code> puts people on that floor, and a goal on another floor sends them over the stairs (they don't take elevators). A person on one floor ignores everyone on the others.</p>
-<p>People who walk past a robot that cannot press elevator buttons (<code>"autoLift": "ask"</code>) may stop to help it if they are in the robot's room (see <a href="#who-answers-a-robot">Who answers a robot</a>): answer, walk to the buttons, call the car and send it, then carry on. Only people walking about on their own help, not those seated, in a conversation, queuing, on their phone, children, or in a walking group. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</p>
+<p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, a region with a <code>level</code> puts people on that floor. A goal on another floor sends them over the stairs, because people don't take elevators. A person on one floor ignores everyone on the other floors.</p>
+<p>People who walk past a robot that cannot press elevator buttons (<code>"autoLift": "ask"</code>) may stop to help it, if they are in the robot's room (see <a href="#who-answers-a-robot">Who answers a robot</a>). They answer, walk to the buttons, call the car and send it, and then carry on. Only people who walk about on their own help. People who are seated, in a conversation, queuing or on their phone don't help, and neither do children or people in a walking group. <a href="robots.html#robots-and-elevators">Robots and elevators</a> explains the robot's side.</p>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="results.html"><small>Previous</small>Results and metrics</a><a class="next" href="robots.html"><small>Next</small>Robots</a></nav>
 </main>
 </div>

@@ -19,14 +19,15 @@ import { CANON, PARENT, HEIGHT, frames, strideSpeed, gesture } from './motion.js
 import { instantiate, spinWheels, modelMeta } from './urdf.js';
 import { worldObject } from './world.js';
 import { initMaterials, MAT, makeObstacle, makeRobot, makeChair, liftCar, stairFlight } from './props.js';
-import { inRects, subtractRects, SLAB, floorOf, stairU, stairSteps, stairTread, boundary, WALL_T } from './env.js';
+import { inRects, subtractRects, SLAB, floorOf, stairU, stairSteps, stairTread, boundary, WALL_T, DOOR_SWING } from './env.js';
 import { sensorWorld, cameraIntrinsics, toWorld, lidarGrid } from './sensors.js';
 
 // Scratch vectors, quaternions and matrices reused every frame, so the per-frame code allocates nothing.
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qh = new THREE.Quaternion();
 const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3(), _ve = new THREE.Vector3();
 const _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3(), _r5 = new THREE.Vector3(), _r6 = new THREE.Vector3();
 const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
+const _gAt = new THREE.Vector3(), _gK = new THREE.Vector3(), _gP = new THREE.Vector3();   // a grip being tried (see _holdHand)
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3();
 
 // People's bones work out their world matrices on demand while people are posed (Renderer.update). The poses laid over
@@ -1220,6 +1221,9 @@ export class Renderer {
     }
     // the arms' rest pose, captured before any clip moves them (see _wave and typing in _overlay)
     const armRest = arms ? { l: this._armRest(holder, arms.l, by('middle_01_l')), r: this._armRest(holder, arms.r, by('middle_01_r')) } : null;
+    // the fingers (not the thumb) in their rest pose, straight, for gripping a door's handle (see _holdHand)
+    const fingers = arms ? Object.fromEntries(['l', 'r'].map(sd => [sd, ['index', 'middle', 'ring', 'pinky']
+      .map(f => [1, 2, 3].map(i => by(`${f}_0${i}_${sd}`))).filter(c => c.every(Boolean)).map(c => c.map(b => [b, b.quaternion.clone()]))])) : null;
     // the legs, for walking on stairs (see _stairPose): bones and their rest pose, with the feet flat
     const leg = sd => [by('thigh_' + sd), by('calf_' + sd), by('foot_' + sd)];
     const legs = [leg('l'), leg('r')].every(c => c.every(Boolean)) && by('ball_l') && by('ball_r') ? this._legRest(holder, { l: leg('l'), r: leg('r') }, { l: by('ball_l'), r: by('ball_r') }, by('ball_leaf_l')) : null;
@@ -1252,7 +1256,7 @@ export class Renderer {
       o.frustumCulled = true;
     });
     return { holder, root, mixer, A, base, k, head, neck, arm: phone ? arm : null, pose, headRest, still, speed: 0, gaze: 0, gest: { agree: 0, shake: 0 }, gestT: 0, phone, owned,
-      arms, spine, box, walker, typing, stoop, seated, sit, armRest, extra, child: cat === 'child', t: hue * 50, talkW: 0, waveW: 0, typeW: typing ? 1 : 0, canWave: !!arms && !phone && !box && !walker,
+      arms, spine, box, walker, typing, stoop, seated, sit, armRest, extra, child: cat === 'child', t: hue * 50, talkW: 0, waveW: 0, doorW: 0, doorAt: new THREE.Vector3(), doorK: new THREE.Vector3(), doorP: new THREE.Vector3(), doorArm: null, fingers, typeW: typing ? 1 : 0, canWave: !!arms && !phone && !box && !walker,
       legs, stairDir: 0, stairDrop: 0, stairLook: 0, stairAlign: 0, stairStill: 0, railW: 0, railK: null,
       palm: arms ? { l: by('middle_01_l'), r: by('middle_01_r') } : null, tips: arms ? { l: by('middle_03_l'), r: by('middle_03_r') } : null, thighs: { l: [by('thigh_l'), by('calf_l')], r: [by('thigh_r'), by('calf_r')] } };
   }
@@ -1347,7 +1351,83 @@ export class Renderer {
     }
     if (av.seated && av.arms && av.typeW < 0.99) this._seatedHands(av, F);
     if (waving) this._wave(av);
+    else if (av.canWave) this._holdHand(h, av, dt);
   }
+
+  // Holding a door open (sim.holdDoor): a hand grips the leaf's handle on the holder's side and follows the leaf as
+  // drawn while it swings. The handle is props.js door's: on glass a vertical bar 12 cm from the free edge, 5 cm off
+  // the leaf (gripped where it is within reach, 0.65 to 1.25 m up), on wood a lever 14 cm from the edge at 1 m. The
+  // grip is a power grip: the palm against the handle, the fingers curled round it, the thumb up along a bar or beside
+  // a lever. It reaches out as they open the door, stays while they stand by it (not while they walk to their spot),
+  // and lets go when they release the door or when the handle is out of reach.
+  _holdHand(h, av, dt) {
+    const HD = h.holdDoor, m = HD && this.doorMeshes.get(HD.d.id), H = av.holder, up = _vc.set(0, 1, 0);
+    let want = 0;
+    // (holding: at their spot, not while they walk to a new one after the opening was changed)
+    // (and, to take hold, stopped and turned the way they will face, so the arm does not reach round behind them)
+    const turned = h.faceYaw == null || Math.abs(Math.atan2(Math.sin(h.faceYaw - h.yaw), Math.cos(h.faceYaw - h.yaw))) < 0.35;
+    const atSpot = HD?.spot && Math.hypot(HD.spot[0] - h.x, HD.spot[1] - h.z) < 0.25 && (av.doorW > 0.3 || turned && Math.hypot(h.vx, h.vz) < 0.2);
+    // (moving the door by hand, they keep hold of it throughout)
+    if (m && (HD.phase === 'open' || HD.phase === 'release' || (HD.phase === 'hold' || HD.phase === 'place') && (atSpot || HD.move))) {
+      const d = HD.d, L = HD.leaf, k = m.userData.k ?? d.open ?? 0, phi = k * DOOR_SWING, zs = d.swing === 'front' ? 1 : -1, glass = d.style === 'glass';
+      const ux = -L.side * Math.cos(phi), uz = zs * Math.sin(phi), hx0 = L.side * d.w / 2;   // the leaf from its hinge
+      const a = (d.rot || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), dx = h.x - d.x, dz = h.z - d.z;
+      const hx = dx * c - dz * sn, hz = dx * sn + dz * c;
+      const side = Math.sign((hx - hx0) * uz - hz * ux) || 1;   // their side of the leaf
+      const e = L.w - (glass ? 0.13 : 0.15), off = glass ? 0.05 : 0.04, gx = hx0 + ux * e + side * uz * off, gz = uz * e - side * ux * off;
+      const world = (lx, lz) => [lx * c + lz * sn, -lx * sn + lz * c];
+      const [nx, nz] = world(side * uz, -side * ux), [Ux, Uz] = world(ux, uz);   // out of the leaf towards them; along it
+      const tall = av.k * av.base.height, y0 = H.getWorldPosition(_t1).y, B = _t2, D = _t5;
+      if (glass) D.set(0, 1, 0); else D.set(Ux, 0, Uz);   // the handle's axis
+      const hs = glass ? [Math.min(1.0, 0.57 * tall), Math.min(1.12, 0.64 * tall), Math.min(1.25, 0.71 * tall)].map(y => Math.max(0.65, y)) : [1.0];
+      // the wrist for a grip on the handle at height y, with that hand. The wrist is straight: the knuckles (K) go on
+      // along the forearm (found from where the elbow goes), and the handle lies across the palm (P: the way the palm
+      // faces), slanting as in a power grip.
+      const grip = (arm, y) => {
+        const [ua, fa, hand] = av.arms[arm], S = ua.getWorldPosition(_t3), R0 = av.armRest[arm], sg = arm === 'l' ? 1 : -1;
+        const a = S.distanceTo(fa.getWorldPosition(_t4)), b = _t4.distanceTo(hand.getWorldPosition(_t1));
+        B.set(d.x + gx * c + gz * sn, y0 + y, d.z - gx * sn + gz * c);
+        const palm = hand.getWorldPosition(_t4).distanceTo(av.palm[arm].getWorldPosition(_t1)) * 0.75, K = _gK, P = _gP, At = _gAt;
+        K.subVectors(B, S).normalize();
+        for (let it = 0; it < 3; it++) {
+          P.crossVectors(D, K); if (P.lengthSq() < 1e-6) P.set(-K.z, 0, K.x); P.normalize();
+          if (glass ? (arm === 'l' ? -1 : 1) * _t4.crossVectors(K, P).y < 0 : P.y > 0) P.negate();   // thumb up; palm on top of a lever
+          At.copy(B).addScaledVector(K, -palm).addScaledVector(P, -0.032);
+          const E = this._elbow(S, a, b, At, _t1.set(sg * 0.8, -1, -0.4).normalize().applyQuaternion(H.quaternion));
+          K.subVectors(At, E).normalize();   // the forearm
+        }
+        P.addScaledVector(K, -K.dot(P)).normalize();
+        // within reach, and not behind the shoulder (a hand on it stays a little longer)
+        const on = av.doorW > 0.3, inFront = H.worldToLocal(_t1.copy(At)).z - H.worldToLocal(_t4.copy(S)).z > (on ? -0.12 : 0.02);
+        return inFront && S.distanceTo(At) < (on ? 1.03 : 0.98) * (R0.a + R0.b);
+      };
+      // as low as reaches (a change of height is eased, below); while they move the door, at the height it has
+      let gy = null;
+      const pick = arm => [...(HD.move && av.doorW > 0.3 && av.doorY != null ? [av.doorY] : []), ...hs].some(y => grip(arm, gy = y));
+      // the hand the simulation says they hold it with; else the one on the handle's side (kept once it is on the door)
+      const arm = HD.hand ? (HD.hand > 0 ? 'r' : 'l') : av.doorW > 0.02 && av.doorArm ? av.doorArm : (H.worldToLocal(_t1.set(d.x + gx * c + gz * sn, y0 + 1, d.z - gx * sn + gz * c)).x > 0 ? 'l' : 'r');
+      if (av.palm?.[arm] && pick(arm)) {   // the grip found: taken at once by a free hand, eased towards by one on the handle
+        // (the same height while they move the door: the hand moves with the handle)
+        const same = gy === av.doorY; av.doorY = gy;
+        want = 1; const f = av.doorW < 0.05 || av.doorArm !== arm || same && HD.move ? 1 : Math.min(1, dt * 10);
+        av.doorArm = arm; av.doorAt.lerp(_gAt, f); av.doorK.lerp(_gK, f).normalize(); av.doorP.lerp(_gP, f).normalize();
+      }
+    }
+    av.doorW += (want - av.doorW) * Math.min(1, dt * 4);
+    if (av.doorW < 0.02 || !av.doorArm) return;
+    const sd = av.doorArm, sg = sd === 'l' ? 1 : -1, q = H.quaternion, w = av.doorW, [ua, fa, hand] = av.arms[sd], R0 = av.armRest[sd];
+    this._reach(ua, fa, hand, _t4.copy(av.doorAt), _r5.set(sg * 0.8, -1, -0.4).normalize().applyQuaternion(q), w);   // the elbow out and down
+    if (!R0.mH) return;
+    const qi = _qh.copy(q).invert();
+    this._orient(H, hand, R0.qH, R0.mH, _t1.copy(av.doorK).applyQuaternion(qi), _t2.copy(av.doorP).applyQuaternion(qi), up, w);
+    // the fingers curl round the handle, towards the palm: about K x P
+    const A = _t3.crossVectors(av.doorK, av.doorP).normalize();
+    for (const chain of av.fingers?.[sd] || []) chain.forEach(([b, q0], i) => {
+      b.quaternion.slerp(q0, w); b.updateMatrixWorld(true);
+      this._turn(b, _qc.setFromAxisAngle(A, [1.35, 1.5, 1.0][i] * w));
+    });
+  }
+
 
   // Sits a person on their seat: poses them in their seated clip, finds the underside of their hips on the skinned
   // mesh and puts it on the seat (seat.seatY), the hips over the middle of the seat. Works for any body size. Also
@@ -1458,6 +1538,13 @@ export class Renderer {
     hand.quaternion.slerp(R0.hand, w); hand.updateMatrixWorld(true);
   }
 
+  // Where _reach puts the elbow for a wrist at T: shoulder S, upper arm a, forearm b, bending towards `pole` (world).
+  _elbow(S, a, b, T, pole) {
+    const u = _r6.subVectors(T, S), L = Math.min(u.length(), (a + b) * 0.999); u.normalize();
+    const x = (a * a - b * b + L * L) / (2 * L), r = Math.sqrt(Math.max(0, a * a - x * x));
+    const p = pole.addScaledVector(u, -u.dot(pole)).normalize();
+    return _r5.copy(S).addScaledVector(u, x).addScaledVector(p, r);
+  }
   // Puts a hand's wrist on a point (world) by two-bone IK of upper arm and forearm, the elbow bending towards `pole`.
   // w < 1 blends from the animated pose (raising or lowering a hand).
   _reach(ua, fa, hand, target, pole, w = 1) {
@@ -1804,7 +1891,9 @@ export class Renderer {
       av.talkW += ((A.speak && sim.speaking(h) ? 1 : 0) - av.talkW) * Math.min(1, dt * 4);
       A.idle?.setEffectiveWeight((1 - move) * (1 - av.talkW)); A.speak?.setEffectiveWeight((1 - move) * av.talkW); A.walk?.setEffectiveWeight(move * (1 - run));
       A.run?.setEffectiveWeight(move * run * (1 - fast)); A.fast?.setEffectiveWeight(move * run * fast);
-      if (A.walk) A.walk.timeScale = clamp(s / (av.base.walkSpeed * av.k), 0.45, 1.8);
+      // (someone stepping back while they face one way, as a door holder pulling the door open: the walk played backwards)
+      const back = h.faceLock && sp > 0.05 && h.vx * Math.sin(h.yaw) + h.vz * Math.cos(h.yaw) < -0.4 * sp;
+      if (A.walk) A.walk.timeScale = clamp(s / (av.base.walkSpeed * av.k), 0.45, 1.8) * (back ? -1 : 1);
       if (A.run) A.run.timeScale = clamp(s / (av.base.runSpeed * av.k), 0.6, 1.5);
       if (A.fast) A.fast.timeScale = clamp(s / (av.base.fastSpeed * av.k), 0.6, 1.5);
       const stair = this._stairState(h, av, x, z, h.vx, h.vz, dt);   // on stairs: the walk clip follows the steps

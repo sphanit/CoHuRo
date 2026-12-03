@@ -32,8 +32,8 @@ Published (first robot in the scenario = root namespace, others under /<id>/):
   [/<id>]/joint_states      sensor_msgs/JointState       wheel joints of URDF robots
   /sim/metrics, /sim/status, /sim/notes   std_msgs/String (JSON)
   /door/state               std_msgs/String (JSON)       every door: id, label, level, x, y (map), open (0 shut to 1 wide
-                                                         open), state (closed | partial | open), holder, robot, waiting
-                                                         (robots stopped at it); latched, on change
+                                                         open), percent (0 to 100), state (closed | partial | open), holder,
+                                                         robot, waiting (robots stopped at it); latched, on change
 
 Subscribed:
   [/<id>]/cmd_vel           geometry_msgs/Twist (or TwistStamped with cmd_vel_stamped:=true)
@@ -41,8 +41,8 @@ Subscribed:
   [/<id>]/plan              nav_msgs/Path                drawn in the simulator for external robots
   /sim/control              std_msgs/String  "play" | "pause" | "reset" | "load <key>" | "speed <x>" | "seed <n>"
                                              | "pose_robot <id>|auto|none"
-                                             | "door <id> open|close|toggle|partial|<0 to 1>" | "lift <id> <level>|open|close"
-  /door/hold                std_msgs/String  "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>]"
+                                             | "door <id> open|close|toggle|partial|<0 to 1>|<n>%" | "lift <id> <level>|open|close"
+  /door/hold                std_msgs/String  "<door> [full|partial|<0 to 1>|<n>%|release] [robot <id>] [human <id>] [group <id>]"
                                              or JSON: someone opens the door and holds it for the robot (sent again:
                                              changes how far it is held open; "release": lets go)
   /humans/task              std_msgs/String  "<person> follow [<robot>] [<dist>]" | "<person> lift [<robot>] [<level>]"
@@ -1249,7 +1249,7 @@ class CohuroBridge(Node):
 
     # ---------------------------------------------------------------- from ROS
     # /sim/control "command [value]" is passed to the page as is (play, pause, reset, speed <x>, load <key>, seed <n>,
-    # door <id> open|close|toggle|partial|<0 to 1>, lift <id> <level>|open|close). "pose_robot <id>|auto|none" is for
+    # door <id> open|close|toggle|partial|<0 to 1>|<n>%, lift <id> <level>|open|close). "pose_robot <id>|auto|none" is for
     # the bridge itself: which robot is on /robot_pose.
     def _on_control(self, msg):
         parts = msg.data.strip().split(None, 1)

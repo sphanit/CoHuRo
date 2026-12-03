@@ -7,7 +7,7 @@
 //   node tools/bench_sensors.mjs                          # INRIA (Shelfy: 2 lidars 2D, a Mid-360, RGB-D), lidars only
 //   IMAGES=raw node tools/bench_sensors.mjs               # with raw colour and depth images subscribed (or jpeg, all)
 //   RATE=60 node tools/bench_sensors.mjs                  # every sensor at 60 Hz (overload)
-//   GPU=nvidia SECS=30 node tools/bench_sensors.mjs ros_nav2
+//   GPU=default SECS=30 node tools/bench_sensors.mjs ros_nav2   # the GPU Chrome picks (default: NVIDIA if any)
 //   WEB=/path/to/another/web node tools/bench_sensors.mjs # another copy of the page (an earlier commit, to compare)
 //   GPU_RAYS=0 node tools/bench_sensors.mjs               # lidar rays resolved on the page instead of the GPU
 //   LAZY_BONES=0 node tools/bench_sensors.mjs             # people's bone matrices recomputed at every question
@@ -20,17 +20,17 @@
 // Needs Node 22+, Google Chrome or Chromium, and the workspace built and ROS 2 sourced (ros2 run cohuro_bridge bridge).
 // Uses ROS_DOMAIN_ID 77 on this computer only unless ROS_DOMAIN_ID is set, so it does not disturb a running system.
 import { mkdtemp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { chromeGpu, findChrome } from './chrome_gpu.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = resolve(process.env.WEB || join(HERE, '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web'));
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), SECS = +(process.env.SECS || 15), QUALITY = process.env.QUALITY || 'medium';
-const GPU = process.env.GPU || 'default', IMAGES = process.env.IMAGES || 'none', RATE = +(process.env.RATE || 0);
+const IMAGES = process.env.IMAGES || 'none', RATE = +(process.env.RATE || 0);
 const key = process.argv[2] || 'inria_c104';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -56,12 +56,10 @@ for (let i = 0; ; i++) {
   await sleep(250);
 }
 
-// ---- headless Chrome on the chosen GPU (same as tools/bench_render.mjs)
-const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
+// ---- headless Chrome on the chosen GPU (GPU=auto | nvidia | default | swiftshader, see chrome_gpu.mjs)
+const chrome = findChrome();
 const prof = await mkdtemp(join(tmpdir(), 'cohuro-sensors-'));
-const env = { ...process.env };
-if (GPU === 'nvidia') Object.assign(env, { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __VK_LAYER_NV_optimus: 'NVIDIA_only' });
-const gpuFlags = GPU === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'];
+const { env, flags: gpuFlags } = chromeGpu('default');
 const proc = start(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, ...gpuFlags,
   '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env });
 const wsUrl = await new Promise((ok, bad) => {

@@ -235,9 +235,9 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="4">Part 4 · Robots and ROS 2</p>
 <h1 id="ros-2">ROS 2</h1>
-<p>The <code>cohuro_bridge</code> package connects the simulator page to ROS 2 (Humble and Jazzy). The bridge node serves the page, talks to it over a WebSocket, and turns the simulation into ordinary ROS 2 topics: Nav2, RViz, <code>ros2 bag</code> and your own nodes see robots with odometry, TF and sensors, and people as ground truth. See <a href="getting-started.html#how-it-fits-together">How it fits together</a> for the picture.</p>
+<p>The <code>cohuro_bridge</code> package connects the simulator page to ROS 2 (Humble and Jazzy). The bridge node serves the page, talks to it over a WebSocket, and turns the simulation into ordinary ROS 2 topics. Hence, Nav2, RViz, <code>ros2 bag</code> and your own nodes see robots with odometry, TF and sensors, and people as ground truth. <a href="getting-started.html#how-it-fits-together">How it fits together</a> shows the overall picture.</p>
 <h2 id="building-the-package">Building the package</h2>
-<p>Tested on Ubuntu 22.04 with ROS 2 Humble, and Ubuntu 24.04 with ROS 2 Jazzy.</p>
+<p>The package is tested on Ubuntu 22.04 with ROS 2 Humble and on Ubuntu 24.04 with ROS 2 Jazzy.</p>
 <div class="hl"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>HRI_Sim/ros2_ws
 sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>ros-<span class="nv">$ROS_DISTRO</span>-navigation2<span class="w">     </span><span class="c1"># only for nav2.launch.py; the bridge itself needs nothing extra</span>
 rosdep<span class="w"> </span>install<span class="w"> </span>--from-paths<span class="w"> </span>src<span class="w"> </span>--ignore-src<span class="w"> </span>-y<span class="w">  </span><span class="c1"># optional, installs the rest</span>
@@ -245,37 +245,37 @@ colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install
 <span class="nb">source</span><span class="w"> </span>install/setup.bash
 </code></pre></div>
 
-<p>With <code>--symlink-install</code>, edits to the page (<code>web/</code>) show up after a reload; without it, run <code>colcon build</code> again after changing files.</p>
+<p>With <code>--symlink-install</code>, edits to the page (<code>web/</code>) show up after a reload. Without it, run <code>colcon build</code> again after changing files.</p>
 <h2 id="driving-a-robot-yourself">Driving a robot yourself</h2>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>sim.launch.py
 </code></pre></div>
 
-<p>This starts the bridge and RViz, and opens <code>http://localhost:8080/#ros_nav2</code> in your browser (<code>open_browser:=false</code> skips that). The page connects to the bridge by itself, and the play controls show a green <strong>ROS 2</strong> chip.</p>
-<p>In the <strong>ROS 2: Nav2 through a plaza</strong> scenario, robot <code>r1</code> is on the <strong>External (ROS 2 cmd_vel)</strong> planner and waits for velocity commands:</p>
+<p>This command starts the bridge and RViz, and it opens <code>http://localhost:8080/#ros_nav2</code> in your browser (<code>open_browser:=false</code> skips this). On a laptop whose NVIDIA GPU is in PRIME on-demand mode, the page opens in a separate Chrome on the NVIDIA GPU (see <a href="rendering.html#which-gpu-the-browser-uses">Which GPU the browser uses</a>). The page connects to the bridge by itself, and the play controls then show a green <strong>ROS 2</strong> chip.</p>
+<p>In the <strong>ROS 2: Nav2 through a plaza</strong> scenario, the robot <code>r1</code> is on the <strong>External (ROS 2 cmd_vel)</strong> planner and waits for velocity commands, as shown below.</p>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>-r<span class="w"> </span><span class="m">10</span><span class="w"> </span>/cmd_vel<span class="w"> </span>geometry_msgs/msg/Twist<span class="w"> </span><span class="s2">&quot;{linear: {x: 0.5}, angular: {z: 0.2}}&quot;</span>
 <span class="c1"># or the example controller (heads for the scenario goal, avoids lidar returns):</span>
 ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class="w"> </span>reactive_controller<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>use_sim_time:<span class="o">=</span><span class="nb">true</span>
 <span class="c1"># or: ros2 launch cohuro_bridge sim.launch.py controller:=reactive</span>
 </code></pre></div>
 
-<p>Any scenario works: to hand a robot over to ROS, open the <strong>ROS 2</strong> window and click <strong>Let ROS drive this robot</strong>, or set its planner to External in the <strong>Robots</strong> window. The ROS 2 window also lists the topic names of every robot in the current scenario.</p>
+<p>Any scenario works with ROS. To hand a robot over to ROS, open the <strong>ROS 2</strong> window and click <strong>Let ROS drive this robot</strong>, or set its planner to External in the <strong>Robots</strong> window. The ROS 2 window also lists the topic names of every robot in the current scenario.</p>
 <div class="callout important">
 <p class="callout-title">Important</p>
-<p>Only robots on the <strong>External (ROS 2 cmd_vel)</strong> planner follow <code>cmd_vel</code>. A robot on a built-in planner is still published (odometry, sensors), so you can record it or use it as a moving obstacle, but it ignores commands from ROS.</p>
+<p>Only robots on the <strong>External (ROS 2 cmd_vel)</strong> planner follow <code>cmd_vel</code>. The odometry and sensors of a robot on a built-in planner are still published, so that you can record it or use it as a moving obstacle. However, it ignores commands from ROS.</p>
 </div>
 <h2 id="with-nav2">With Nav2</h2>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>launch<span class="w"> </span>cohuro_bridge<span class="w"> </span>nav2.launch.py
 </code></pre></div>
 
-<p>This starts the bridge, RViz, Nav2's planner server, DWB controller, behavior server and BT navigator, and <code>goal_sender</code>. When the scenario starts, <code>goal_sender</code> sends the robot's goal to Nav2. You can also click <strong>2D Goal Pose</strong> in RViz: Nav2 and the simulator both receive it. The trial ends when the robot reaches its goal, and its metrics appear in Results and on <code>/sim/metrics</code>.</p>
+<p>This command starts the bridge, RViz, <code>goal_sender</code> and the parts of Nav2 it needs (the planner server, the DWB controller, the behavior server and the BT navigator). When the scenario starts, <code>goal_sender</code> sends the robot's goal to Nav2. You can also click <strong>2D Goal Pose</strong> in RViz, and then both Nav2 and the simulator receive the goal. The trial ends when the robot reaches its goal, and its metrics appear in Results and on <code>/sim/metrics</code>.</p>
 <ul>
-<li>Other scenarios: <code>ros2 launch cohuro_bridge nav2.launch.py scenario:=doorway</code>, then switch the robot to the External planner in the page.</li>
-<li>Your own Nav2 configuration: <code>params_file:=/path/to/params.yaml</code>.</li>
-<li>Localisation is perfect: the bridge publishes <code>map → odom</code> as identity, so AMCL is not needed. To test your own localisation, start the bridge with <code>publish_map_odom:=false</code>.</li>
+<li>Other scenarios are started with <code>ros2 launch cohuro_bridge nav2.launch.py scenario:=doorway</code>. Then switch the robot to the External planner in the page.</li>
+<li>Your own Nav2 configuration is passed with <code>params_file:=/path/to/params.yaml</code>.</li>
+<li>Localisation is perfect, because the bridge publishes <code>map → odom</code> as the identity. Hence, AMCL is not needed. To test your own localisation, run the bridge with the parameter <code>publish_map_odom</code> set to <code>false</code>.</li>
 </ul>
-<p>Every launch argument and node parameter is in <a href="tools.html#running-the-simulator">Tools reference</a>.</p>
+<p><a href="tools.html#running-the-simulator">Tools reference</a> lists every launch argument and node parameter.</p>
 <h2 id="topics">Topics</h2>
-<p>The first robot in the scenario uses root topics and frames, so Nav2 and RViz defaults work unchanged. Other robots are namespaced by their id: <code>/r2/cmd_vel</code>, frames <code>r2/odom</code> and <code>r2/base_link</code>. Choose a different root robot with <code>root_robot:=r2</code>. In the table, <code>[/id]</code> is that namespace.</p>
+<p>The first robot in the scenario uses the root topics and frames, so that the defaults of Nav2 and RViz work unchanged. The other robots are namespaced by their id, for example <code>/r2/cmd_vel</code> with the frames <code>r2/odom</code> and <code>r2/base_link</code>. A different root robot is chosen with <code>root_robot:=r2</code>. In the table, <code>[/id]</code> stands for that namespace.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -290,19 +290,19 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/clock</code></td>
 <td>rosgraph_msgs/Clock</td>
 <td>sim → ROS</td>
-<td>Simulation time, every simulation step (30 Hz). Run your nodes with <code>use_sim_time:=true</code>.</td>
+<td>Simulation time, published at every simulation step (30 Hz). Run your nodes with <code>use_sim_time:=true</code>.</td>
 </tr>
 <tr>
 <td><code>/tf</code>, <code>/tf_static</code></td>
 <td>tf2_msgs/TFMessage</td>
 <td>sim → ROS</td>
-<td><code>map → odom → base_link</code> for each robot, every simulation step (30 Hz), so every sensor message has a transform at exactly its stamp; static: URDF fixed joints, sensor frames and camera optical frames</td>
+<td><code>/tf</code> carries <code>map → odom → base_link</code> for each robot at every simulation step (30 Hz). Hence, every sensor message has a transform at exactly its stamp. <code>/tf_static</code> carries the fixed joints of URDFs, the sensor frames and the optical frames of cameras.</td>
 </tr>
 <tr>
 <td><code>/map</code></td>
 <td>nav_msgs/OccupancyGrid</td>
 <td>sim → ROS</td>
-<td>Static obstacles, 0.1 m, transient local</td>
+<td>Static obstacles at 0.1 m, transient local</td>
 </tr>
 <tr>
 <td><code>[/id]/odom</code></td>
@@ -314,25 +314,25 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/robot_pose</code></td>
 <td>geometry_msgs/PoseStamped</td>
 <td>sim → ROS</td>
-<td>The pose of one robot in the <code>map</code> frame, with every odometry message. You choose the robot, and only one has the topic at a time (see <a href="#the-pose-of-one-robot">The pose of one robot</a>)</td>
+<td>The pose of one robot in the <code>map</code> frame, published with every odometry message. You choose the robot, and only one robot has the topic at a time (see <a href="#the-pose-of-one-robot">The pose of one robot</a>).</td>
 </tr>
 <tr>
 <td><code>[/id]/scan</code></td>
 <td>sensor_msgs/LaserScan</td>
 <td>sim → ROS</td>
-<td>The robot's 2D lidar. With several, all of them merged into one full circle (see <a href="#robots-with-several-2d-lidars">Robots with several 2D lidars</a>). Default: 360°, 0.5° steps, 12 m, 20 Hz, frame <code>base_scan</code>. Rendered against the 3D scene, so it sees the real shapes of walls, furniture, people's legs and robots</td>
+<td>The robot's 2D lidar. With several 2D lidars, all of them are merged into one full circle (see <a href="#robots-with-several-2d-lidars">Robots with several 2D lidars</a>). By default, it covers 360° in steps of 0.5° up to 12 m at 20 Hz, in the frame <code>base_scan</code>. It is rendered against the 3D scene, so that it sees the real shapes of walls, furniture, people's legs and robots.</td>
 </tr>
 <tr>
 <td><code>[/id]/scan_front</code>, <code>[/id]/scan_back</code></td>
 <td>sensor_msgs/LaserScan</td>
 <td>sim → ROS</td>
-<td>A robot with several 2D lidars: the one furthest forward and the one furthest back, each in its own frame. Any others are on <code>[/id]/&lt;sensor&gt;/scan</code></td>
+<td>For a robot with several 2D lidars, these are the lidar furthest forward and the lidar furthest back, each in its own frame. Any other lidar is on <code>[/id]/&lt;sensor&gt;/scan</code>.</td>
 </tr>
 <tr>
 <td><code>[/id]/&lt;sensor&gt;/points</code></td>
 <td>sensor_msgs/PointCloud2</td>
 <td>sim → ROS</td>
-<td>3D lidars: x, y, z in the sensor frame</td>
+<td>3D lidars, with x, y and z in the sensor frame</td>
 </tr>
 <tr>
 <td><code>[/id]/&lt;sensor&gt;/image_raw</code>, <code>camera_info</code></td>
@@ -350,25 +350,25 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>[/id]/&lt;sensor&gt;/color/...</code>, <code>depth/...</code></td>
 <td>sensor_msgs/Image, CameraInfo</td>
 <td>sim → ROS</td>
-<td>RGB-D cameras: <code>image_raw</code> (<code>rgb8</code>, and <code>32FC1</code> depth in metres) and <code>camera_info</code>, in the camera's optical frame</td>
+<td>RGB-D cameras, with <code>image_raw</code> (<code>rgb8</code>, and <code>32FC1</code> depth in metres) and <code>camera_info</code> in the optical frame of the camera</td>
 </tr>
 <tr>
 <td><code>[/id]/sim_goal</code></td>
 <td>geometry_msgs/PoseStamped</td>
 <td>sim → ROS</td>
-<td>The robot's goal, transient local. Only for robots with the <code>external</code> planner. Its heading is the one given on <code>goal_pose</code>; for a goal without one (the scenario's, a click), it faces the way the robot arrives, from where it was when the goal was set</td>
+<td>The robot's goal, transient local, only for robots with the <code>external</code> planner. Its heading is the one given on <code>goal_pose</code>. A goal without a heading (from the scenario, or from a click) faces the way in which the robot arrives, from where it was when the goal was set.</td>
 </tr>
 <tr>
 <td><code>[/id]/joint_states</code></td>
 <td>sensor_msgs/JointState</td>
 <td>sim → ROS</td>
-<td>Wheel joints of URDF robots, so <code>robot_state_publisher</code> can build the TF tree</td>
+<td>Wheel joints of URDF robots, so that <code>robot_state_publisher</code> can build the TF tree</td>
 </tr>
 <tr>
 <td><code>/humans/markers</code></td>
 <td>visualization_msgs/MarkerArray</td>
 <td>sim → ROS</td>
-<td>Bodies, ids, velocity arrows</td>
+<td>Bodies, ids and velocity arrows</td>
 </tr>
 <tr>
 <td><code>/humans/poses</code></td>
@@ -380,103 +380,103 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/humans/state</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>id, x, y, yaw, vx, vy, group per person: ground truth for prediction models</td>
+<td>id, x, y, yaw, vx, vy and group for each person, as ground truth for prediction models</td>
 </tr>
 <tr>
 <td><code>/sim/metrics</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>Min gap, proxemic-zone times, contacts, freezing, time to goal, path length (1 Hz)</td>
+<td>Minimum gap, times in the proxemic zones, contacts, freezing, time to goal and path length (1 Hz)</td>
 </tr>
 <tr>
 <td><code>/sim/status</code>, <code>/sim/notes</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>Scenario name, seed and naming; scripted notes</td>
+<td>The scenario name, seed and naming, and the scripted notes</td>
 </tr>
 <tr>
 <td><code>/door/state</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>Every door: <code>id</code>, <code>label</code>, <code>level</code>, <code>x</code>, <code>y</code> (the doorway's centre, map frame), <code>open</code> (0 closed to 1 wide open), <code>state</code> (<code>closed</code>, <code>partial</code>, <code>open</code>), while someone holds it <code>holder</code>, <code>robot</code>, <code>phase</code>, and <code>waiting</code>: the robots stopped in front of it. Latched; published on every change</td>
+<td>It lists every door with <code>id</code>, <code>label</code>, <code>level</code>, <code>x</code> and <code>y</code> (the centre of the doorway in the map frame), <code>open</code> (0 closed to 1 wide open), <code>percent</code> (0 to 100) and <code>state</code> (<code>closed</code>, <code>partial</code>, <code>open</code>). While someone holds the door, it also has <code>holder</code>, <code>robot</code> and <code>phase</code>. <code>waiting</code> lists the robots stopped in front of the door. It is latched and published on every change.</td>
 </tr>
 <tr>
 <td><code>[/id]/cmd_vel</code></td>
 <td>geometry_msgs/Twist</td>
 <td>ROS → sim</td>
-<td>Only used by robots on the External planner. Commands older than 0.5 s (sim time) stop the robot. <code>cmd_vel_stamped:=true</code> for TwistStamped.</td>
+<td>It is used only by robots on the External planner. Commands older than 0.5 s (simulation time) stop the robot. Use <code>cmd_vel_stamped:=true</code> for TwistStamped.</td>
 </tr>
 <tr>
 <td><code>[/id]/goal_pose</code></td>
 <td>geometry_msgs/PoseStamped</td>
 <td>ROS → sim</td>
-<td>Sets the robot's goal (RViz 2D Goal Pose). Position and heading go to Nav2 on <code>sim_goal</code>; an orientation left all zeros counts as no heading. Height (<code>z</code>) is ignored: the robot stays on its floor</td>
+<td>It sets the robot's goal (the 2D Goal Pose of RViz). The position and heading go to Nav2 on <code>sim_goal</code>, and an orientation left all zeros counts as no heading. The height (<code>z</code>) is ignored, so that the robot stays on its floor.</td>
 </tr>
 <tr>
 <td><code>[/id]/plan</code></td>
 <td>nav_msgs/Path</td>
 <td>ROS → sim</td>
-<td>Drawn in the 3D view for external robots</td>
+<td>It is drawn in the 3D view for external robots.</td>
 </tr>
 <tr>
 <td><code>/sim/control</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td><code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;scenario key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>, <code>pose_robot &lt;id&gt;\|auto\|none</code>, <code>door &lt;id&gt; open\|close\|toggle\|partial\|&lt;0 to 1&gt;</code>, <code>lift &lt;id&gt; &lt;level&gt;\|open\|close\|toggle</code></td>
+<td><code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;scenario key&gt;</code>, <code>speed &lt;x&gt;</code>, <code>seed &lt;n&gt;</code>, <code>pose_robot &lt;id&gt;\|auto\|none</code>, <code>door &lt;id&gt; open\|close\|toggle\|partial\|&lt;0 to 1&gt;\|&lt;n&gt;%</code> and <code>lift &lt;id&gt; &lt;level&gt;\|open\|close\|toggle</code></td>
 </tr>
 <tr>
 <td><code>/door/hold</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>A person opens a door and holds it for a robot: <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;] [follow]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door being held, it changes how far it is held open; <code>release</code> lets go</td>
+<td>A person opens a door and holds it for a robot. The message is <code>&lt;door&gt; [full\|partial\|&lt;0 to 1&gt;\|&lt;n&gt;%\|release] [robot &lt;id&gt;] [human &lt;id&gt;] [group &lt;id&gt;] [follow]</code>, or JSON with the fields of the <a href="worlds.html#people-holding-doors"><code>holdDoor</code> event</a>. Sent again for a door that is being held, it changes how far the door is held open, and <code>release</code> lets go. An opening above 1 (<code>60</code>) is read as per cent.</td>
 </tr>
 <tr>
 <td><code>/humans/task</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>One person does something for a robot, as if they had agreed to help: <code>&lt;person&gt; follow [&lt;robot&gt;] [&lt;dist&gt;]</code> (walks behind it, 1.4 m back), <code>&lt;person&gt; lift [&lt;robot&gt;] [&lt;level&gt;] [follow]</code> (calls the elevator nearest the robot to its floor and, once the robot is in, sends it to <code>&lt;level&gt;</code>, by default the floor of the robot's goal; with <code>follow</code>, walks behind the robot to the elevator first), <code>&lt;person&gt; stop</code> (stops, and lets go of a door they hold). JSON: <code>{human, task, robot, dist, lift, to, follow, timeout, say}</code>. The robot defaults to the one nearest the person. See <a href="people.html#people-helping-a-robot">People helping a robot</a></td>
+<td>One person does something for a robot, as if they had agreed to help. <code>&lt;person&gt; follow [&lt;robot&gt;] [&lt;dist&gt;]</code> makes them walk behind it, 1.4 m back. <code>&lt;person&gt; lift [&lt;robot&gt;] [&lt;level&gt;] [follow]</code> makes them call the elevator nearest the robot to its floor, and send it to <code>&lt;level&gt;</code> once the robot is in (by default the floor of the robot's goal). With <code>follow</code>, they first walk behind the robot to the elevator. <code>&lt;person&gt; stop</code> makes them stop and let go of a door they hold. In JSON, the message is <code>{human, task, robot, dist, lift, to, follow, timeout, say}</code>. By default, the robot is the one nearest the person. See <a href="people.html#people-helping-a-robot">People helping a robot</a>.</td>
 </tr>
 <tr>
 <td><code>/sim/scenario</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>A full scenario JSON (copy one from the Script window)</td>
+<td>A full scenario JSON, which you can copy from the Script window</td>
 </tr>
 <tr>
 <td><code>/robot_description</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>URDF (transient local). Becomes a robot body in the page; <code>package://</code> meshes are served by the bridge from <code>/pkg/&lt;package&gt;/</code></td>
+<td>A URDF (transient local), which becomes a robot body in the page. The bridge serves its <code>package://</code> meshes from <code>/pkg/&lt;package&gt;/</code>.</td>
 </tr>
 <tr>
 <td><code>[/id]/audio</code>, <code>/humans/&lt;person&gt;/audio</code></td>
 <td>std_msgs/UInt8MultiArray</td>
 <td>both</td>
-<td>What the robot / person says, as audio: a whole WAV, MP3, OGG or FLAC file per message, or raw 16-bit PCM (<code>audio_rate</code>, <code>audio_channels</code>). Published to it: played on the speakers. Published by the bridge: text to speech of scripted lines (WAV)</td>
+<td>What the robot or person says, as audio. Each message is a whole WAV, MP3, OGG or FLAC file, or raw 16-bit PCM (<code>audio_rate</code>, <code>audio_channels</code>). Audio published to it is played on the speakers, and the bridge publishes the text to speech of scripted lines (WAV) on it.</td>
 </tr>
 <tr>
 <td><code>[/id]/audio_text</code>, <code>/humans/&lt;person&gt;/audio_text</code></td>
 <td>std_msgs/String</td>
 <td>both</td>
-<td>What the robot / person says, as text. Published to it: shown above them. Published by the bridge: scripted lines and lines typed in the page. Person ids use <code>_</code> for other characters: <code>walkers-3</code> → <code>/humans/walkers_3/...</code></td>
+<td>What the robot or person says, as text. Text published to it is shown above them, and the bridge publishes the scripted lines and the lines typed in the page on it. Person ids use <code>_</code> for other characters, so that <code>walkers-3</code> becomes <code>/humans/walkers_3/...</code>.</td>
 </tr>
 <tr>
 <td><code>/interaction/start</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>Start a conversation: <code>r1 guest-1</code> (the robot asks), <code>guest-1 r1</code> (the person calls the robot), <code>r1</code> (nearest free person in the robot's room, see <a href="people.html#who-answers-a-robot">Who answers a robot</a>), or JSON <code>{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}</code>. A robot already in a conversation leaves it for the new one</td>
+<td>It starts a conversation. <code>r1 guest-1</code> means that the robot asks, <code>guest-1 r1</code> means that the person calls the robot, and <code>r1</code> alone picks the nearest free person in the robot's room (see <a href="people.html#who-answers-a-robot">Who answers a robot</a>). JSON takes <code>{robot, human, group, initiator, respond, accept, dialogue, decline, timeout}</code>. A robot that is already in a conversation leaves it for the new one.</td>
 </tr>
 <tr>
 <td><code>/interaction/response</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>A person's answer to a robot that asked: <code>guest-1 accept</code> / <code>guest-1 decline</code>, or <code>{human, accept}</code></td>
+<td>A person's answer to a robot that asked, as <code>guest-1 accept</code>, <code>guest-1 decline</code> or <code>{human, accept}</code></td>
 </tr>
 <tr>
 <td><code>/interaction/end</code></td>
 <td>std_msgs/String</td>
 <td>ROS → sim</td>
-<td>End a conversation: its id (<code>c2</code>), a robot or person id, or <code>all</code>. A robot that gives up on a request ends it here; one that drives away before they talk ends it by itself (see <a href="conversations.html#how-a-conversation-goes">How a conversation goes</a>)</td>
+<td>It ends a conversation, given by its id (<code>c2</code>), by a robot or person id, or by <code>all</code>. A robot that gives up on a request ends it here. A robot that drives away before they talk ends it by itself (see <a href="conversations.html#how-a-conversation-goes">How a conversation goes</a>).</td>
 </tr>
 <tr>
 <td><code>/interaction/state</code></td>
@@ -488,14 +488,14 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <td><code>/sim/speech</code></td>
 <td>std_msgs/String (JSON)</td>
 <td>sim → ROS</td>
-<td>Every line anyone says: speaker, text, source (<code>script</code>, <code>gui</code>, <code>ros</code>), conversation</td>
+<td>Every line that anyone says, with the speaker, the text, the source (<code>script</code>, <code>gui</code>, <code>ros</code>) and the conversation</td>
 </tr>
 </tbody>
 </table></div>
-<p>Sensors and their topics are described in <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>, speech and conversations in <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a>.</p>
+<p><a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a> describes the sensors and their topics, and <a href="conversations.html#speech-and-conversation-topics">Speech and conversation topics</a> describes speech and conversations.</p>
 <h2 id="the-pose-of-one-robot">The pose of one robot</h2>
-<p><code>/robot_pose</code> is a single topic, never namespaced, with the true pose of one robot in the <code>map</code> frame (<code>geometry_msgs/PoseStamped</code>), published with each odometry message and stamped like it. It is for nodes that want a pose without reading TF: a logger, a planner of your own, a people-aware controller.</p>
-<p>Any robot can have it, on a built-in planner or driven by ROS, and only one does at a time: choosing a robot takes the topic from the one that had it. By default it is the robot on the root topics. Choose another in any of these ways, also while the simulation runs:</p>
+<p><code>/robot_pose</code> is a single topic that is never namespaced. It carries the true pose of one robot in the <code>map</code> frame (<code>geometry_msgs/PoseStamped</code>), and it is published with each odometry message and stamped like it. It is meant for nodes that want a pose without reading TF, such as a logger, a planner of your own or a people-aware controller.</p>
+<p>Any robot can have this topic, whether it is on a built-in planner or driven by ROS. However, only one robot has it at a time, so choosing a robot takes the topic from the one that had it. By default, it is the robot on the root topics. You can choose another robot in any of the following ways, also while the simulation runs.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -506,7 +506,7 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 <tbody>
 <tr>
 <td>The page</td>
-<td><strong>Publish /robot_pose for this robot</strong> in the robot's card, in the <strong>Robots</strong> window (row <strong>ROS pose topic</strong>) or the <strong>ROS 2</strong> window. The robot that has the topic shows <strong>Stop publishing /robot_pose</strong>, and its card in the ROS 2 window lists the topic. Without a connection to the bridge the button is greyed out and says why</td>
+<td>Click <strong>Publish /robot_pose for this robot</strong> in the robot's card, either in the <strong>Robots</strong> window (row <strong>ROS pose topic</strong>) or in the <strong>ROS 2</strong> window. The robot that has the topic shows <strong>Stop publishing /robot_pose</strong>, and its card in the ROS 2 window lists the topic. Without a connection to the bridge, the button is greyed out and says why.</td>
 </tr>
 <tr>
 <td><code>/sim/control</code></td>
@@ -514,18 +514,18 @@ ros2<span class="w"> </span>run<span class="w"> </span>cohuro_bridge<span class=
 </tr>
 <tr>
 <td>Parameter</td>
-<td><code>ros2 param set /cohuro_bridge pose_robot r2</code>, or at start: <code>ros2 launch cohuro_bridge sim.launch.py pose_robot:=r2</code></td>
+<td><code>ros2 param set /cohuro_bridge pose_robot r2</code>, or <code>ros2 launch cohuro_bridge sim.launch.py pose_robot:=r2</code> at start</td>
 </tr>
 </tbody>
 </table></div>
-<p>The value is a robot id, <code>auto</code> (the robot on the root topics) or <code>none</code> (no robot: nothing is published). All three ways set the same choice, so <code>ros2 param get /cohuro_bridge pose_robot</code> always shows it, and <code>/sim/status</code> has the robot now on the topic as <code>pose_robot</code>.</p>
-<p>The choice is kept when you restart or load another scenario. If that scenario has no robot with the chosen id, nothing is published on <code>/robot_pose</code> (the bridge logs a warning) until a scenario has that robot again.</p>
+<p>The value is a robot id, <code>auto</code> (the robot on the root topics) or <code>none</code> (no robot, so nothing is published). All three ways set the same choice. Hence, <code>ros2 param get /cohuro_bridge pose_robot</code> always shows it, and <code>/sim/status</code> gives the robot currently on the topic as <code>pose_robot</code>.</p>
+<p>The choice is kept when you restart or load another scenario. If that scenario has no robot with the chosen id, nothing is published on <code>/robot_pose</code> until a scenario has that robot again, and the bridge logs a warning.</p>
 <h2 id="frames-and-coordinates">Frames and coordinates</h2>
 <ul>
-<li><strong>TF</strong>: <code>map → odom → base frame</code> for every robot. For URDF robots the base frame is the URDF's root link (<code>base_footprint</code> for TurtleBot3); run <code>robot_state_publisher</code> with the same URDF to get the full tree and the robot model in RViz. The bridge also publishes the URDF's fixed joints and every sensor frame on <code>/tf_static</code>.</li>
-<li><strong>Coordinates</strong> follow REP-103 (x forward, y left, z up). The page's x / z map to ROS as <code>X = x</code>, <code>Y = -z</code>, <code>yaw_ROS = yaw_sim - 90°</code>; everything published is already converted (see <a href="scenario-files.html#coordinates">Coordinates</a>).</li>
-<li><strong>Time</strong>: <code>/clock</code> is simulation time. Run your nodes with <code>use_sim_time:=true</code>.</li>
-<li><strong>Floors</strong>: <code>/map</code> is the occupancy of floor 0, and poses are 2D, so a robot on another floor appears at its x, y on the same map.</li>
+<li><strong>TF.</strong> Every robot has <code>map → odom → base frame</code>. For URDF robots, the base frame is the root link of the URDF (<code>base_footprint</code> for TurtleBot3). Run <code>robot_state_publisher</code> with the same URDF to get the full tree and the robot model in RViz. The bridge also publishes the fixed joints of the URDF and every sensor frame on <code>/tf_static</code>.</li>
+<li><strong>Coordinates</strong> follow REP-103, in which x points forward, y to the left and z up. The page's x and z map to ROS as <code>X = x</code>, <code>Y = -z</code> and <code>yaw_ROS = yaw_sim - 90°</code>. Everything published is already converted (see <a href="scenario-files.html#coordinates">Coordinates</a>).</li>
+<li><strong>Time.</strong> <code>/clock</code> is the simulation time, so run your nodes with <code>use_sim_time:=true</code>.</li>
+<li><strong>Floors.</strong> <code>/map</code> is the occupancy of floor 0, and poses are 2D. Hence, a robot on another floor appears at its x, y on the same map.</li>
 </ul>
 <h2 id="scripting-experiments-from-ros">Scripting experiments from ROS</h2>
 <div class="hl"><pre><span></span><code>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;load crowd&#39;}&quot;</span>
@@ -533,36 +533,44 @@ ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </s
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;pose_robot r2&#39;}&quot;</span><span class="w">     </span><span class="c1"># r2&#39;s pose on /robot_pose</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;door R7 open&#39;}&quot;</span><span class="w">      </span><span class="c1"># worlds with doors</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;door R7 partial&#39;}&quot;</span><span class="w">   </span><span class="c1"># part open (or a number, 0 to 1)</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;door R7 60%&#39;}&quot;</span><span class="w">       </span><span class="c1"># 60% open</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door partial robot r1&#39;}&quot;</span><span class="w">   </span><span class="c1"># someone holds it part open</span>
-ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door full&#39;}&quot;</span><span class="w">   </span><span class="c1"># ... now wide open</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door 70%&#39;}&quot;</span><span class="w">   </span><span class="c1"># ... held 70% open</span>
+ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/door/hold<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;corridor_door full&#39;}&quot;</span><span class="w">   </span><span class="c1"># ... wide open</span>
 ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>/door/state
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/control<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;lift lift -1&#39;}&quot;</span><span class="w">      </span><span class="c1"># call or send an elevator to level -1</span>
 ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/sim/scenario<span class="w"> </span>std_msgs/msg/String<span class="w"> </span><span class="s2">&quot;{data: &#39;</span><span class="k">$(</span>cat<span class="w"> </span>my_scenario.json<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;\n&#39;</span><span class="k">)</span><span class="s2">&#39;}&quot;</span>
 ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </span>/tf<span class="w"> </span>/odom<span class="w"> </span>/scan<span class="w"> </span>/humans/state<span class="w"> </span>/sim/metrics<span class="w"> </span>/cmd_vel<span class="w"> </span>/clock
 </code></pre></div>
 
-<p><code>/sim/control</code> takes <code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code> (0.1 to 8), <code>seed &lt;n&gt;</code>, <code>pose_robot &lt;id&gt;|auto|none</code> (see <a href="#the-pose-of-one-robot">The pose of one robot</a>), <code>door &lt;id&gt; open|close|toggle|partial|&lt;0 to 1&gt;</code> and <code>lift &lt;id&gt; &lt;level&gt;|open|close|toggle</code>, with door and elevator ids as in the scenario (<code>R3</code>, <code>lift</code>). <code>/door/hold</code> has a person open a door and hold it for a robot (see <a href="worlds.html#people-holding-doors">People holding doors</a>), and switches between part and wide open while they hold it. Conversations are started and answered on their own topics; <code>tools/ros/talk_test.py</code> runs a whole one (see <a href="conversations.html#conversation-events">Conversation events</a>).</p>
-<h2 id="switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</h2>
-<p>You can change the world, load another scenario or restart at any time; ROS follows along:</p>
+<p><code>/sim/control</code> takes the following commands.</p>
 <ul>
-<li>The bridge republishes <code>/map</code> (latched) and <code>map → odom</code>, and Nav2's global costmap picks up the new map, including a new size.</li>
-<li>Each restart begins a new <strong>trial</strong>. The simulator clock restarts at 0, but ROS time (<code>/clock</code>, all stamps) carries on from where it was, so TF buffers, Nav2 and <code>ros2 bag</code> never see time go backwards. <code>/sim/status</code> reports the current <code>time_offset</code> (ROS time = simulator time + offset).</li>
-<li>The scenario goal is published again on <code>sim_goal</code>, even if it is the same point. <code>goal_sender</code> cancels Nav2's goal from the previous trial, clears both costmaps (so obstacles from the previous world don't linger), waits 1 s of sim time for the costmaps to catch up with the robot's new start pose (<code>settle_time</code>) and sends the new goal. A goal given during a trial preempts the running one.</li>
-<li><code>sim_goal</code> is only published for robots ROS drives (<code>external</code> planner). In a scenario where the built-in planner drives the robot, Nav2 stays idle instead of chasing a robot that ignores its <code>/cmd_vel</code>.</li>
-<li>Laser scans are published one state update (one simulation step, 33 ms) after the TF for their stamp. Nav2's costmaps then transform each scan at once. Without this, a costmap could get stuck on an old robot pose after a while, showing as <code>Failed to make progress</code>, <code>Controller patience exceeded</code> or <code>extrapolation into the past</code> errors.</li>
-<li>Robots keep their settings when only the world changes. A robot standing inside a wall in the new world is moved to the nearest free spot. Robots that ROS should drive must use the <code>external</code> planner in the new scenario too.</li>
-<li>A page that connects while a trial is running (a reconnect, or <strong>Connect</strong> in the ROS 2 window) continues ROS time 1 s later, so <code>/clock</code> does not jump ahead by the simulator's time.</li>
+<li><code>play</code>, <code>pause</code>, <code>reset</code>, <code>load &lt;key&gt;</code>, <code>speed &lt;x&gt;</code> (0.1 to 8) and <code>seed &lt;n&gt;</code> control the run.</li>
+<li><code>pose_robot &lt;id&gt;|auto|none</code> chooses the robot on <code>/robot_pose</code> (see <a href="#the-pose-of-one-robot">The pose of one robot</a>).</li>
+<li><code>door &lt;id&gt; open|close|toggle|partial|&lt;0 to 1&gt;|&lt;n&gt;%</code> and <code>lift &lt;id&gt; &lt;level&gt;|open|close|toggle</code> operate doors and elevators, with the ids used in the scenario (<code>R3</code>, <code>lift</code>).</li>
+</ul>
+<p><code>/door/hold</code> makes a person open a door and hold it for a robot (see <a href="worlds.html#people-holding-doors">People holding doors</a>). While they hold it, the same topic changes how far they hold it open (<code>partial</code>, <code>full</code>, 0 to 1, or a percentage). Conversations are started and answered on their own topics, and <code>tools/ros/talk_test.py</code> runs a whole conversation (see <a href="conversations.html#conversation-events">Conversation events</a>).</p>
+<h2 id="switching-worlds-or-scenarios-while-connected">Switching worlds or scenarios while connected</h2>
+<p>You can change the world, load another scenario or restart at any time, and ROS follows along as described below.</p>
+<ul>
+<li>The bridge republishes <code>/map</code> (latched) and <code>map → odom</code>, and the global costmap of Nav2 picks up the new map, including a new size.</li>
+<li>Each restart begins a new <strong>trial</strong>. The simulator clock restarts at 0, but ROS time (<code>/clock</code> and all stamps) carries on from where it was. Therefore, TF buffers, Nav2 and <code>ros2 bag</code> never see time go backwards. <code>/sim/status</code> reports the current <code>time_offset</code>, so that ROS time equals the simulator time plus this offset.</li>
+<li>The scenario goal is published again on <code>sim_goal</code>, even if it is the same point. <code>goal_sender</code> then cancels the Nav2 goal of the previous trial and clears both costmaps, so that obstacles from the previous world don't linger. It waits 1 s of simulation time for the costmaps to catch up with the robot's new start pose (<code>settle_time</code>), and then sends the new goal. A goal given during a trial preempts the running one.</li>
+<li><code>sim_goal</code> is published only for robots that ROS drives (<code>external</code> planner). In a scenario where the built-in planner drives the robot, Nav2 therefore stays idle instead of chasing a robot that ignores its <code>/cmd_vel</code>.</li>
+<li>Laser scans are published one state update (one simulation step of 33 ms) after the TF for their stamp. Hence, the costmaps of Nav2 can transform each scan at once. Without this delay, a costmap could get stuck on an old robot pose after a while, which shows as <code>Failed to make progress</code>, <code>Controller patience exceeded</code> or <code>extrapolation into the past</code> errors.</li>
+<li>Robots keep their settings when only the world changes. A robot that stands inside a wall in the new world is moved to the nearest free spot. Note that robots that ROS should drive must use the <code>external</code> planner in the new scenario too.</li>
+<li>A page that connects while a trial is running (after a reconnect, or with <strong>Connect</strong> in the ROS 2 window) continues ROS time 1 s later. Hence, <code>/clock</code> does not jump ahead by the simulator's time.</li>
 </ul>
 <h2 id="changing-a-robot-while-connected">Changing a robot while connected</h2>
-<p>You can change a robot's <strong>Body</strong> or sensors at any time, also while Nav2 or your own node is driving it. Like any edit, this starts a new trial (see above), and:</p>
+<p>You can change the <strong>Body</strong> or the sensors of a robot at any time, also while Nav2 or your own node is driving it. Like any edit, this starts a new trial (see above), and the following holds.</p>
 <ul>
-<li><strong>Topics stay up.</strong> <code>cmd_vel</code>, <code>odom</code>, <code>/robot_pose</code>, <code>goal_pose</code> and every sensor topic the new body also has keep their publishers and subscriptions, so nodes stay connected and no command is lost. Only sensor topics that come or go are created or removed.</li>
-<li><strong>The base frame follows the body.</strong> A TurtleBot3 or Shelfy has <code>base_footprint</code> as its root link, so <code>odom → base_footprint → base_link</code>. Nav2's <code>robot_base_frame: base_link</code> keeps working.</li>
-<li><strong><code>/scan</code> keeps running.</strong> With a robot that has several 2D lidars, like Shelfy, <code>/scan</code> is all of them merged, so the RViz config and Nav2 parameters work unchanged and see all around.</li>
-<li><strong>Nav2's footprint does not follow the body.</strong> <code>robot_radius</code> in <code>nav2_params.yaml</code> is fixed, so give it your robot's size with <code>params_file:=...</code>.</li>
+<li><strong>Topics stay up.</strong> <code>cmd_vel</code>, <code>odom</code>, <code>/robot_pose</code>, <code>goal_pose</code> and every sensor topic that the new body also has keep their publishers and subscriptions. Therefore, nodes stay connected and no command is lost. Only the sensor topics that come or go are created or removed.</li>
+<li><strong>The base frame follows the body.</strong> A TurtleBot3 or Shelfy has <code>base_footprint</code> as its root link, which gives <code>odom → base_footprint → base_link</code>. The setting <code>robot_base_frame: base_link</code> of Nav2 keeps working.</li>
+<li><strong><code>/scan</code> keeps running.</strong> With a robot that has several 2D lidars, like Shelfy, <code>/scan</code> is all of them merged. Hence, the RViz config and the Nav2 parameters work unchanged and see all around.</li>
+<li><strong>The footprint of Nav2 does not follow the body.</strong> <code>robot_radius</code> in <code>nav2_params.yaml</code> is fixed, so give it the size of your robot with <code>params_file:=...</code>.</li>
 </ul>
 <h2 id="robots-with-several-2d-lidars">Robots with several 2D lidars</h2>
-<p>With two or more 2D lidars, a robot publishes:</p>
+<p>A robot with two or more 2D lidars publishes the following topics.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -574,7 +582,7 @@ ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </
 <tbody>
 <tr>
 <td><code>scan_front</code></td>
-<td>The lidar furthest forward (largest <code>x</code> of its mount)</td>
+<td>The lidar furthest forward (the largest <code>x</code> of its mount)</td>
 <td>Its own</td>
 </tr>
 <tr>
@@ -589,27 +597,27 @@ ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </
 </tr>
 <tr>
 <td><code>scan</code></td>
-<td>All of them merged</td>
-<td>The URDF's merged-scan frame, else <code>scan_merged</code></td>
+<td>All lidars merged</td>
+<td>The merged-scan frame of the URDF, or otherwise <code>scan_merged</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>The merged <code>scan</code> is a full circle, as fine as the finest lidar, at the rate of the fastest. Shelfy's two 270° TiMs give 1080 rays at 20 Hz, covering all directions.</p>
+<p>The merged <code>scan</code> is a full circle. It is as fine as the finest lidar and comes at the rate of the fastest one. For example, the two 270° TiMs of Shelfy give 1080 rays at 20 Hz, which cover all directions.</p>
 <ul>
-<li><strong>Frame:</strong> a link with <code>virtual</code> or <code>merged</code> and <code>laser</code>, <code>lidar</code> or <code>scan</code> in its name, like <code>virtual_base_laser_link</code>, if the URDF has one. Otherwise the bridge adds <code>scan_merged</code>, above the base frame at the lidars' mean height.</li>
-<li><strong>Mounts and movement:</strong> every ray is placed in the world with the pose its lidar had when it measured, so tilted or upside-down lidars and the robot's movement between sweeps are taken into account.</li>
-<li><strong>Directions:</strong> per direction the nearest return wins. <code>inf</code> means rays went that way and hit nothing. <code>NaN</code> means no lidar can see that way, so a costmap does not take a blind spot for free space.</li>
-<li><strong>Range:</strong> ranges are measured from the merged frame, so <code>range_max</code> is the largest lidar range plus the distance of that lidar from the frame.</li>
-<li><strong>Your own <code>scan</code>:</strong> a sensor with <code>topicOverride: "scan"</code> keeps that topic, and no merged scan is published.</li>
+<li><strong>Frame.</strong> If the URDF has a link with <code>virtual</code> or <code>merged</code> and <code>laser</code>, <code>lidar</code> or <code>scan</code> in its name, like <code>virtual_base_laser_link</code>, the merged scan uses it. Otherwise, the bridge adds <code>scan_merged</code> above the base frame, at the mean height of the lidars.</li>
+<li><strong>Mounts and movement.</strong> Every ray is placed in the world with the pose that its lidar had when it measured. Hence, tilted or upside-down lidars and the movement of the robot between sweeps are taken into account.</li>
+<li><strong>Directions.</strong> In each direction, the nearest return wins. <code>inf</code> means that rays went that way and hit nothing. <code>NaN</code> means that no lidar can see that way, so that a costmap does not take a blind spot for free space.</li>
+<li><strong>Range.</strong> Ranges are measured from the merged frame. Therefore, <code>range_max</code> is the largest range of the lidars plus the distance of that lidar from the frame.</li>
+<li><strong>Your own <code>scan</code>.</strong> A sensor with <code>topicOverride: "scan"</code> keeps that topic, and then no merged scan is published.</li>
 </ul>
 <h2 id="when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</h2>
-<p><code>/clock</code>, <code>/tf</code>, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over: they go out at once while less than 4 MB is waiting in the connection, and beyond that one frame per sensor stream waits to be sent, and a newer frame replaces it. So on a slow link ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.</p>
-<p>On the ROS side, images and point clouds are published by a node of their own, <code>cohuro_bridge_sensors</code>, which has its own DDS participant, so subscribing to them does not disturb <code>/tf</code>.</p>
-<p>The ROS 2 window shows <strong>sensor frames dropped</strong> when this happens. Lower <code>rate</code>, <code>width</code> and <code>height</code> in the Sensors card if you need every frame.</p>
+<p><code>/clock</code>, <code>/tf</code>, odometry, 2D scans, people and goals always go first. Point clouds and images only use what is left over. They go out at once while less than 4 MB is waiting in the connection. Beyond that, one frame per sensor stream waits to be sent, and a newer frame replaces it. Hence, on a slow link, ROS gets fewer point clouds and images, but they stay recent and time keeps running. While more than 4 MB is waiting, cameras are not captured at all, which also gives the page its frame rate back.</p>
+<p>On the ROS side, images and point clouds are published by a node of their own, <code>cohuro_bridge_sensors</code>. This node has its own DDS participant, so that subscribing to them does not disturb <code>/tf</code>.</p>
+<p>The ROS 2 window shows <strong>sensor frames dropped</strong> when this happens. If you need every frame, lower <code>rate</code>, <code>width</code> and <code>height</code> in the Sensors card.</p>
 <h2 id="running-on-past-the-end-and-in-the-background">Running on past the end, and in the background</h2>
 <ul>
-<li>While ROS is connected, a trial that reaches its end (duration, goal reached or a scripted <code>end</code>) adds its metrics to Results and then <strong>keeps running</strong> instead of pausing. Without ROS it pauses.</li>
-<li>The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised, sensors included: lidars and cameras still render on the GPU at their rates, so scans, point clouds and images look the same as with the window open. Only the view on screen stops until you come back. If your browser still slows it down, start it with <code>--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows</code> (Chrome/Chromium).</li>
+<li>While ROS is connected, a trial that reaches its end (its duration, its goal or a scripted <code>end</code>) adds its metrics to Results and then <strong>keeps running</strong> instead of pausing. Without ROS, it pauses.</li>
+<li>The simulation and the ROS stream keep going when the browser tab is in the background or the window is minimised, and this includes the sensors. Lidars and cameras still render on the GPU at their rates, so that scans, point clouds and images look the same as with the window open. Only the view on screen stops until you come back. If your browser still slows the page down, start it with <code>--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows</code> (Chrome or Chromium).</li>
 </ul>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="urdf-robots.html"><small>Previous</small>URDF robots</a><a class="next" href="characters.html"><small>Next</small>Characters and animation</a></nav>
 </main>

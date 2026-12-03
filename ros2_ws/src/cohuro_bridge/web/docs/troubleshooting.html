@@ -235,7 +235,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="5">Part 5 · Going further</p>
 <h1 id="troubleshooting">Troubleshooting</h1>
-<p>Common problems, by topic. If yours isn't here, the browser's console (F12) and the bridge's log usually say what went wrong.</p>
+<p>This page lists common problems by topic. If your problem isn't here, the browser's console (F12) and the bridge's log usually say what went wrong.</p>
 <h2 id="display-and-speed">Display and speed</h2>
 <div class="table"><table>
 <thead>
@@ -247,23 +247,27 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td>Black or empty view</td>
-<td>Use a browser with WebGL 2 and hardware acceleration. Try <code>View → Render quality → Low</code>.</td>
+<td>Use a browser with WebGL 2 and hardware acceleration, and try <code>View → Render quality → Low</code>.</td>
 </tr>
 <tr>
 <td>Slow on a laptop</td>
-<td>Check the GPU the page uses (View → Render quality, see <a href="rendering.html">Rendering speed</a>), then Low quality, fewer people, and keep the tab visible.</td>
+<td>Check the GPU that the page uses in View → Render quality (see <a href="rendering.html">Rendering speed</a>). Then try Low quality and fewer people, and keep the tab visible.</td>
 </tr>
 <tr>
-<td>The page slows down with Sensor rays on or ROS connected</td>
-<td>Every lidar sweep renders the scene once per 90° of its field of view, and every camera image once (twice for RGB-D). Lower <code>rate</code> or <code>samples</code> in the Sensors card, switch off sensors you don't need, or use Render quality Low.</td>
+<td>View → Render quality names the integrated GPU (Intel, AMD) on a laptop with an NVIDIA GPU</td>
+<td>The laptop is in PRIME on-demand mode, and the page was opened in the desktop's browser. Start the page with <code>python3 serve.py</code> or <code>ros2 launch cohuro_bridge sim.launch.py</code>, which open it in a separate Chrome on the NVIDIA GPU. Then close any other tab with the page. See <a href="rendering.html#which-gpu-the-browser-uses">Which GPU the browser uses</a>.</td>
+</tr>
+<tr>
+<td>The page slows down with Sensor rays on or with ROS connected</td>
+<td>Every lidar sweep renders the scene once per 90° of its field of view, and every camera image renders it once (twice for RGB-D). Lower <code>rate</code> or <code>samples</code> in the Sensors card, switch off the sensors you don't need, or use Render quality Low.</td>
 </tr>
 <tr>
 <td>The follow camera flashes, or shows the inside of a wall</td>
-<td>It keeps out of walls, door frames, glass walls and furniture taller than 1.2 m, and rides inside elevator cars. Geometry it does not know about (a world mesh, a very thin obstacle) can still get between it and the robot: use the orbit or POV camera there.</td>
+<td>The camera keeps out of walls, door frames, glass walls and furniture taller than 1.2 m, and it rides inside elevator cars. However, geometry it does not know about (a world mesh, a very thin obstacle) can still get between it and the robot. In such places, use the orbit or POV camera.</td>
 </tr>
 <tr>
 <td>Camera images arrive slowly</td>
-<td>Each image is an extra render of the scene. Lower the image size or rate in the Sensors card, switch off cameras you don't need, or use Render quality Low.</td>
+<td>Each image is an extra render of the scene. Lower the image size or the rate in the Sensors card, switch off the cameras you don't need, or use Render quality Low.</td>
 </tr>
 </tbody>
 </table></div>
@@ -278,23 +282,23 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td>People vanish, or appear out of nowhere</td>
-<td>They reached the end of a <code>flow</code>, or of a <code>goto</code> with <code>then: "loop"</code> or <code>"despawn"</code>: put those goals and spawns at the edges of the world or at exits, or use <code>then: "return"</code> (see <a href="people.html#tasks">People</a>).</td>
+<td>They reached the end of a <code>flow</code>, or of a <code>goto</code> with <code>then: "loop"</code> or <code>"despawn"</code>. Put those goals and spawns at the edges of the world or at exits, or use <code>then: "return"</code> (see <a href="people.html#tasks">People</a>).</td>
 </tr>
 <tr>
 <td>A robot waits at an elevator for ever</td>
-<td>Robots on wheels don't press elevator buttons unless told to. Operate the elevator from View → Doors and elevators, or give the robot <code>"autoLift": true</code> or <code>"ask"</code> (see <a href="robots.html#robots-and-elevators">Robots and elevators</a>). With <code>"ask"</code>, someone walking about has to come within <code>liftHelp.range</code> (6 m).</td>
+<td>Robots on wheels don't press elevator buttons unless they are told to. Operate the elevator from View → Doors and elevators, or give the robot <code>"autoLift": true</code> or <code>"ask"</code> (see <a href="robots.html#robots-and-elevators">Robots and elevators</a>). With <code>"ask"</code>, someone walking about has to come within <code>liftHelp.range</code> (6 m).</td>
 </tr>
 <tr>
 <td>A robot keeps turning on the spot, or stops in a narrow place</td>
-<td>Check the passage is wider than the robot's footprint plus about 0.2 m, and that no conversation circle, queue or standing group blocks it: the global planner treats those as obstacles. <code>node tools/check_sim.mjs &lt;scenario&gt;</code> finds robots that get stuck (see <a href="extending.html#checking-scenarios">Checking scenarios</a>).</td>
+<td>Check that the passage is wider than the robot's footprint plus about 0.2 m. Also check that no conversation circle, queue or standing group blocks it, because the global planner treats those as obstacles. <code>node tools/check_sim.mjs &lt;scenario&gt;</code> finds robots that get stuck (see <a href="extending.html#checking-scenarios">Checking scenarios</a>).</td>
 </tr>
 <tr>
 <td>A patrol robot never reaches a waypoint</td>
-<td>The waypoint may be inside furniture: it is moved to the nearest free spot, which can be a narrow gap. Move the waypoint to open floor.</td>
+<td>The waypoint may be inside furniture. In this case, it is moved to the nearest free spot, which can be a narrow gap. Move the waypoint to open floor.</td>
 </tr>
 <tr>
 <td>A conversation stays in <code>Coming together</code></td>
-<td>The robot cannot reach the person (a seated person with no free floor beside them), or an external robot is not being driven there. It gives up after <code>joinTimeout</code>; <code>/interaction/state</code> reports <code>failed</code>.</td>
+<td>The robot cannot reach the person (for example a seated person with no free floor beside them), or an external robot is not being driven there. The robot gives up after <code>joinTimeout</code>, and <code>/interaction/state</code> then reports <code>failed</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -309,23 +313,23 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td>A URDF robot shows as a small black base</td>
-<td>Its model could not be loaded. Re-import it (imports live in one browser), or add it to <code>robots/index.json</code>.</td>
+<td>Its model could not be loaded. Import it again (imports live in one browser), or add it to <code>robots/index.json</code>.</td>
 </tr>
 <tr>
-<td>URDF imported but meshes are missing</td>
-<td>The note lists the missing files. Pick the whole description package folder, so <code>package://</code> paths can be matched.</td>
+<td>The URDF is imported but meshes are missing</td>
+<td>The note lists the missing files. Pick the whole description package folder, so that the <code>package://</code> paths can be matched.</td>
 </tr>
 <tr>
-<td>Robot floats or sinks</td>
-<td>The lowest part of the model is placed on the floor. Check the URDF has no stray geometry below the wheels.</td>
+<td>The robot floats or sinks</td>
+<td>The lowest part of the model is placed on the floor. Check that the URDF has no stray geometry below the wheels.</td>
 </tr>
 <tr>
 <td>xacro warning</td>
-<td>Expand it with <code>xacro file.urdf.xacro &gt; file.urdf</code> and import the result.</td>
+<td>Expand the file with <code>xacro file.urdf.xacro &gt; file.urdf</code> and import the result.</td>
 </tr>
 <tr>
 <td>A sensor of a URDF robot was not found, or has the wrong type</td>
-<td>Look at <strong>Robot bodies</strong> in the Robots window: it lists what was found. Name the link after the sensor (<code>front_laser_link</code>, <code>velodyne</code>, <code>camera_link</code>...), add a Gazebo <code>&lt;sensor&gt;</code> block, or add and edit it in the robot's Sensors card.</td>
+<td>Look at <strong>Robot bodies</strong> in the Robots window, which lists what was found. Name the link after the sensor (<code>front_laser_link</code>, <code>velodyne</code>, <code>camera_link</code> and so on), add a Gazebo <code>&lt;sensor&gt;</code> block, or add and edit the sensor in the robot's Sensors card.</td>
 </tr>
 </tbody>
 </table></div>
@@ -339,16 +343,16 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </thead>
 <tbody>
 <tr>
-<td>World mesh is huge, tiny or on its side</td>
+<td>The world mesh is huge, tiny or on its side</td>
 <td>Adjust <code>Scale</code> (0.001 for millimetres) and <code>Z is up</code> in the World window.</td>
 </tr>
 <tr>
 <td>People walk through parts of a mesh</td>
-<td>Only geometry between 0.1 m and 1.8 m above the floor is an obstacle. Very thin or open geometry (glass, railings drawn as lines) may need a <code>wall</code> obstacle added.</td>
+<td>Only the geometry between 0.1 m and 1.8 m above the floor is an obstacle. Very thin or open geometry (glass, or railings drawn as lines) may need an added <code>wall</code> obstacle.</td>
 </tr>
 <tr>
 <td>Two rooms of a custom layout are joined where they should not be</td>
-<td>Rectangles that touch join. Leave a gap of at least 0.2 m (the wall) between them (see <a href="worlds.html#the-walkable-area-walk">The walkable area</a>).</td>
+<td>Rectangles that touch are joined. Leave a gap of at least 0.2 m between them for the wall (see <a href="worlds.html#the-walkable-area-walk">The walkable area</a>).</td>
 </tr>
 </tbody>
 </table></div>
@@ -362,16 +366,16 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </thead>
 <tbody>
 <tr>
-<td>No speech sound, the sound button is amber</td>
-<td>The browser waits for a click or key press on the page before it plays sound. Click anywhere in the page.</td>
+<td>There is no speech sound, and the sound button is amber</td>
+<td>The browser waits for a click or a key press on the page before it plays sound. Click anywhere in the page.</td>
 </tr>
 <tr>
 <td>Scripted lines are shown but not spoken</td>
-<td>No text-to-speech engine: <code>python3 tools/tts/setup_piper.py</code> (or <code>sudo apt install espeak-ng</code>), then restart <code>serve.py</code> or the bridge. The bridge log and the Talk window say which engine is used.</td>
+<td>No text-to-speech engine is installed. Run <code>python3 tools/tts/setup_piper.py</code> (or <code>sudo apt install espeak-ng</code>), and then restart <code>serve.py</code> or the bridge. The bridge log and the Talk window say which engine is used.</td>
 </tr>
 <tr>
 <td>Audio sent on an <code>audio</code> topic is not played</td>
-<td>Check that the sound button is on and the page has had a click. Send a whole WAV/MP3/OGG file per message, or raw 16-bit PCM at the bridge's <code>audio_rate</code>. The browser console shows <code>Audio could not be decoded</code> for other formats.</td>
+<td>Check that the sound button is on and that the page has had a click. Send a whole WAV, MP3 or OGG file per message, or raw 16-bit PCM at the bridge's <code>audio_rate</code>. For other formats, the browser console shows <code>Audio could not be decoded</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -386,7 +390,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td>"Cannot reach ws://localhost:9095"</td>
-<td>The bridge log should say <code>Waiting for the simulator on ws://localhost:9095 (listening on ...)</code>, and logs every connection attempt (<code>Simulator page connected</code>, or <code>Rejected a connection ...</code> with the reason). Opening <code>http://localhost:9095</code> in a browser should show a short message from the bridge; if it doesn't, something else uses the port or blocks it: <code>ss -ltnp \| grep 9095</code> shows which process.</td>
+<td>The bridge log should say <code>Waiting for the simulator on ws://localhost:9095 (listening on ...)</code>. It also logs every connection attempt as <code>Simulator page connected</code>, or as <code>Rejected a connection ...</code> with the reason. Opening <code>http://localhost:9095</code> in a browser should show a short message from the bridge. If it doesn't, something else uses the port or blocks it, and <code>ss -ltnp \| grep 9095</code> shows which process.</td>
 </tr>
 <tr>
 <td>The page stays on "Not connected"</td>
@@ -398,35 +402,23 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td>RViz or Nav2 falls behind the page, or looks stuck, with a robot that has cameras</td>
-<td>Update and rebuild the package (<code>colcon build</code>), then reload the page: images used to hold back <code>/clock</code> and <code>/tf</code>. If ROS still can't keep up, the ROS 2 window shows <strong>sensor frames dropped</strong>; lower <code>rate</code>, <code>width</code> or <code>height</code> in the Sensors card. See <a href="ros2.html#when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</a>.</td>
+<td>When ROS can't keep up with the images, the ROS 2 window shows <strong>sensor frames dropped</strong>. Lower <code>rate</code>, <code>width</code> or <code>height</code> in the Sensors card, or switch off the cameras that nobody subscribes to. See <a href="ros2.html#when-there-is-more-sensor-data-than-the-link-can-carry">When there is more sensor data than the link can carry</a>.</td>
 </tr>
 <tr>
-<td>The RViz Lidar display or Nav2 shows no scans after changing to a robot with two 2D lidars</td>
-<td>Rebuild the package: <code>/scan</code> is now all the robot's 2D lidars merged. See <a href="ros2.html#robots-with-several-2d-lidars">Robots with several 2D lidars</a>.</td>
-</tr>
-<tr>
-<td><code>/tf</code> stops for up to 3 s and comes in a burst (<code>Message Filter dropping message</code> in Nav2) while something subscribes to images or point clouds</td>
-<td>Update and rebuild the package: images and point clouds now have their own DDS participant.</td>
-</tr>
-<tr>
-<td>Nav2 never starts, stuck on <code>Configuring planner_server</code> (<code>failed to send response to /planner_server/change_state</code>)</td>
-<td>Nav2's own start-up, before the simulator is involved. Seen about once in 15 launches on Humble. Stop the launch and start it again.</td>
+<td>Nav2 never starts and is stuck on <code>Configuring planner_server</code> (<code>failed to send response to /planner_server/change_state</code>)</td>
+<td>This happens in the start-up of Nav2 itself, before the simulator is involved. It was seen about once in 15 launches on Humble. Stop the launch and start it again.</td>
 </tr>
 <tr>
 <td><code>ros2 topic hz</code> shows 3 to 12 Hz on a camera's <code>image_raw</code></td>
-<td><code>ros2 topic hz</code> loses raw images (it subscribes best effort) and can't keep up with them. Measure <code>image_raw/compressed</code> instead, which comes at the same rate, or use a reliable subscriber. See <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>.</td>
+<td><code>ros2 topic hz</code> subscribes best effort, so it loses raw images and can't keep up with them. Measure <code>image_raw/compressed</code> instead, which comes at the same rate, or use a reliable subscriber. See <a href="sensors.html#sensors-on-ros-2">Sensors on ROS 2</a>.</td>
 </tr>
 <tr>
-<td>Sensors come at less than their rate in wall-clock time, <code>/clock</code> runs slower than real time, and the clock shows e.g. <code>· 0.8×</code></td>
-<td>The computer can't render all the sensors in real time (on most computers the CPU, not the GPU, is the limit): sensors keep their rate in simulation time and the simulation slows down instead, while the view keeps about 10 frames a second. Check that the browser uses the fast GPU (on a laptop with two, the discrete one), or lower <code>rate</code>, <code>samples</code> or image sizes in the Sensors card. See <a href="rendering.html#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a>.</td>
-</tr>
-<tr>
-<td>RViz or the image topics stop while the browser window is minimised, and RViz stays stuck after it is restored</td>
-<td>Update and rebuild the package, then reload the page: sensors now keep rendering on the GPU while the page is hidden.</td>
+<td>Sensors come at less than their rate in wall-clock time, <code>/clock</code> runs slower than real time, and the clock shows for example <code>· 0.8×</code></td>
+<td>The computer can't render all the sensors in real time, and on most computers the CPU is the limit rather than the GPU. Sensors then keep their rate in simulation time, and the simulation slows down instead, while the view keeps about 10 frames a second. Check that the browser uses the fast GPU, which is the discrete one on a laptop with two (see <a href="rendering.html#which-gpu-the-browser-uses">Which GPU the browser uses</a>). Otherwise, lower <code>rate</code>, <code>samples</code> or the image sizes in the Sensors card. See <a href="rendering.html#with-ros-2-and-many-sensors">With ROS 2 and many sensors</a>.</td>
 </tr>
 <tr>
 <td><code>colcon build</code> fails with <code>[Errno 17] File exists: '.../build/cohuro_bridge/...' -&gt; '.../install/cohuro_bridge/...'</code></td>
-<td>The package was once built without <code>--symlink-install</code>, which copies the files, and a symlink build can't replace those copies. Remove the package's build and install folders, then build again: <code>rm -rf build/cohuro_bridge install/cohuro_bridge &amp;&amp; colcon build --symlink-install</code>. Until then the bridge serves the old copies of the page.</td>
+<td>The package was once built without <code>--symlink-install</code>, which copies the files, and a symlink build can't replace those copies. Remove the build and install folders of the package and build again with <code>rm -rf build/cohuro_bridge install/cohuro_bridge &amp;&amp; colcon build --symlink-install</code>. Until then, the bridge serves the old copies of the page.</td>
 </tr>
 <tr>
 <td><code>rviz2: symbol lookup error ... /snap/core20/...libpthread</code></td>
@@ -438,20 +430,20 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td>The map is not shown in RViz</td>
-<td>The Map display's durability must be <em>Transient Local</em> (set in <code>rviz/cohuro.rviz</code>).</td>
+<td>The durability of the Map display must be <em>Transient Local</em>, which is set in <code>rviz/cohuro.rviz</code>.</td>
 </tr>
 <tr>
 <td>Nav2 fails to start on Jazzy or newer</td>
-<td>Check the planner plugin name in your parameters (<code>nav2_navfn_planner::NavfnPlanner</code>). <code>nav2.launch.py</code> rewrites it for the bundled file.</td>
+<td>Check the name of the planner plugin in your parameters (<code>nav2_navfn_planner::NavfnPlanner</code>). <code>nav2.launch.py</code> rewrites it for the bundled file.</td>
 </tr>
 <tr>
-<td><code>/humans/&lt;id&gt;/...</code> topics missing</td>
-<td>Ids are converted to ROS names (<code>walkers-3</code> → <code>walkers_3</code>). The bridge has them only while that person is in the scenario, and not with <code>human_topics:=false</code>.</td>
+<td><code>/humans/&lt;id&gt;/...</code> topics are missing</td>
+<td>Ids are converted to ROS names, so that <code>walkers-3</code> becomes <code>walkers_3</code>. The bridge has these topics only while that person is in the scenario, and not with <code>human_topics:=false</code>.</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="credits">Credits</h2>
-<p>three.js (MIT); urdf-loader by Garrett Johnson (Apache-2.0); TurtleBot3 description by ROBOTIS (Apache-2.0); characters made from MakeHuman assets (CC0); animations from the Universal Animation Library by Quaternius (CC0); HDR skies and the wood floor from Poly Haven (CC0). Details and links are in <code>THIRD_PARTY_NOTICES.md</code> in the repository's root folder.</p>
+<p>The simulator uses three.js (MIT), urdf-loader by Garrett Johnson (Apache-2.0) and the TurtleBot3 description by ROBOTIS (Apache-2.0). The characters are made from MakeHuman assets (CC0), and the animations come from the Universal Animation Library by Quaternius (CC0). The HDR skies and the wood floor come from Poly Haven (CC0). <code>THIRD_PARTY_NOTICES.md</code> in the repository's root folder has the details and links.</p>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="tools.html"><small>Previous</small>Tools reference</a><span></span></nav>
 </main>
 </div>

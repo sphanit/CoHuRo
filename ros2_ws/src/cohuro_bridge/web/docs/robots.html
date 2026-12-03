@@ -235,9 +235,9 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="3">Part 3 · Building scenarios</p>
 <h1 id="robots">Robots</h1>
-<p>The <strong>Robots</strong> window lists the robots in the scenario. Add one with <code>+ Add robot</code> and click the floor, or use <code>Add to scenario</code> on a body in <strong>Robot bodies</strong>.</p>
+<p>The <strong>Robots</strong> window lists the robots in the scenario. To add a robot, use <code>+ Add robot</code> and click the floor, or use <code>Add to scenario</code> on a body in <strong>Robot bodies</strong>.</p>
 <h2 id="bodies">Bodies</h2>
-<p>Built-in bodies:</p>
+<p>The simulator has the following built-in bodies.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -269,10 +269,10 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 </tbody>
 </table></div>
-<p>Any URDF robot can be added as a body too (see <a href="urdf-robots.html">URDF robots</a>). Bodies affect looks, footprint and default speed. Motion is always a differential-drive unicycle with acceleration limits.</p>
+<p>Any URDF robot can also be added as a body (see <a href="urdf-robots.html">URDF robots</a>). The body sets the looks, the footprint and the default speed. However, the motion is always that of a differential-drive unicycle with acceleration limits.</p>
 <h2 id="planners">Planners</h2>
-<p>Every simulation step, each robot goes through the same five steps. Only step 4, the local planner, changes with the planner you choose:</p>
-<figure><img loading="lazy" alt="How a robot moves, every simulation step" src="img/robot-pipeline.svg" /><figcaption>From task to motion: goal, global A* path, lookahead point, local planner, drive</figcaption></figure>
+<p>At every simulation step, each robot goes through the same five steps, as shown below. Only step 4, the local planner, changes with the planner you choose.</p>
+<figure><img loading="lazy" alt="How a robot moves, every simulation step" src="img/robot-pipeline.svg" /><figcaption>From task to motion, the robot goes from its goal to a global A* path, a lookahead point, the local planner and the drive</figcaption></figure>
 <div class="table"><table>
 <thead>
 <tr>
@@ -283,31 +283,31 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>dwa_social</code></td>
-<td>Dynamic window approach that scores trajectories against predicted people, using an asymmetric personal-space cost (larger in front of fast walkers, larger on their right, so it keeps right). It avoids conversation circles and keeps clear of walls.</td>
+<td>This dynamic window approach scores trajectories against the predicted motion of people. It uses an asymmetric personal-space cost, which is larger in front of fast walkers and on their right, so that the robot keeps right. It avoids conversation circles and keeps clear of walls.</td>
 </tr>
 <tr>
 <td><code>social_force</code></td>
-<td>The robot is a social-force agent: pulled along its path, pushed away from people (where they are now and where they will be in 0.8 s), other robots and walls. The pushes are tuned for robots of about 1 m/s and scaled down for slower ones, so a slow robot isn't turned away from every doorway.</td>
+<td>The robot is a social-force agent. It is pulled along its path and pushed away from people (where they are now and where they will be in 0.8 s), other robots and walls. The pushes are tuned for robots of about 1 m/s and scaled down for slower ones, so that a slow robot isn't turned away from every doorway.</td>
 </tr>
 <tr>
 <td><code>stop_wait</code></td>
-<td>Follows the path and stops whenever someone is within the comfort distance in front</td>
+<td>The robot follows the path and stops whenever someone is within the comfort distance in front of it.</td>
 </tr>
 <tr>
 <td><code>naive</code></td>
-<td>Pure path following, ignoring people. A baseline.</td>
+<td>The robot follows the path and ignores people. It serves as a baseline.</td>
 </tr>
 <tr>
 <td><code>external</code></td>
-<td>Driven by <code>/cmd_vel</code> from ROS 2 (Nav2 or your node). Stops if commands are older than 0.5 s of sim time.</td>
+<td>The robot is driven by <code>/cmd_vel</code> from ROS 2 (Nav2 or your own node). It stops if the commands are older than 0.5 s of simulation time.</td>
 </tr>
 </tbody>
 </table></div>
-<p>Every planner except <code>naive</code> follows an A* global path that treats standing people, conversation circles, queues and parked robots as temporary obstacles. The path is planned again every 2.5 s, and after 3 s without moving. A robot on <code>dwa_social</code> or <code>social_force</code> that is still stuck after that (about 6 s), for example face to face with someone in a doorway who is waiting for it, or pressed into a corner, backs off for 1.5 s, unless someone is right behind it, to let the other one pass.</p>
-<figure><img loading="lazy" alt="Proxemic zones and the social DWA planner" src="img/social-dwa.svg" /><figcaption>Left: the proxemic zones the metrics use. Right: social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way</figcaption></figure>
+<p>Every planner except <code>naive</code> follows an A* global path, which treats standing people, conversation circles, queues and parked robots as temporary obstacles. The path is planned again every 2.5 s, and also after 3 s without moving. A robot on <code>dwa_social</code> or <code>social_force</code> can still be stuck after that (about 6 s), for example when it faces someone in a doorway who is waiting for it, or when it is pressed into a corner. In this case, it backs off for 1.5 s to let the other one pass, unless someone is right behind it.</p>
+<figure><img loading="lazy" alt="Proxemic zones and the social DWA planner" src="img/social-dwa.svg" /><figcaption>On the left are the proxemic zones that the metrics use. On the right, social DWA rolls out candidate motions and drives the cheapest one that keeps out of people's way</figcaption></figure>
 <div class="callout tip">
 <p class="callout-title">Tip</p>
-<p>All planners share the same drive step and acceleration limits, so a batch comparison in <a href="results.html">Results</a> compares only how they decide. The planner code is in <code>Sim._plan()</code> in <code>web/js/sim.js</code>.</p>
+<p>All planners share the same drive step and acceleration limits, so that a batch comparison in <a href="results.html">Results</a> compares only how they decide. The planner code is in <code>Sim._plan()</code> in <code>web/js/sim.js</code>.</p>
 </div>
 <h2 id="tasks">Tasks</h2>
 <div class="table"><table>
@@ -321,46 +321,46 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>goto</code></td>
-<td>Drive to <code>goal</code></td>
-<td><code>then</code>: <code>stop</code> (default; ends the trial when every robot has arrived), <code>return</code> (shuttle between start and goal), <code>random</code> (new random goal)</td>
+<td>The robot drives to <code>goal</code>.</td>
+<td><code>then</code> is <code>stop</code> (the default, which ends the trial when every robot has arrived), <code>return</code> (the robot shuttles between start and goal) or <code>random</code> (the robot picks a new random goal).</td>
 </tr>
 <tr>
 <td><code>patrol</code></td>
-<td>Loop over <code>waypoints</code></td>
-<td>Draw them with the tool</td>
+<td>The robot loops over its <code>waypoints</code>.</td>
+<td>Draw the waypoints with the tool.</td>
 </tr>
 <tr>
 <td><code>random</code></td>
-<td>Roam random goals</td>
+<td>The robot roams between random goals.</td>
 <td><code>area</code> (optional)</td>
 </tr>
 <tr>
 <td><code>follow</code></td>
-<td>Follow a person at <code>followDist</code> (1.3 m), matching their speed</td>
-<td><code>target</code> (person id, e.g. <code>lead-1</code>)</td>
+<td>The robot follows a person at <code>followDist</code> (1.3 m) and matches their speed.</td>
+<td><code>target</code> is the person's id, for example <code>lead-1</code>.</td>
 </tr>
 <tr>
 <td><code>guide</code></td>
-<td>Lead a person to <code>goal</code>: slow down when they are more than 2.6 m behind, wait when more than 4 m</td>
+<td>The robot leads a person to <code>goal</code>. It slows down when the person is more than 2.6 m behind, and it waits when they are more than 4 m behind.</td>
 <td><code>target</code></td>
 </tr>
 <tr>
 <td><code>idle</code></td>
-<td>Stay put</td>
+<td>The robot stays where it is.</td>
 <td></td>
 </tr>
 </tbody>
 </table></div>
-<p>A goal on another floor is reached by the stairs (the humanoid) or by elevator (robots on wheels), below.</p>
+<p>A goal on another floor is reached by the stairs (the humanoid) or by an elevator (robots on wheels), as explained below.</p>
 <h2 id="robots-and-elevators">Robots and elevators</h2>
-<p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, only the humanoid body, or a robot with <code>"stairs": true</code>, climbs stairs. Robots on wheels plan on a map where the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors:</p>
+<p>In a world with <a href="worlds.html#several-floors-stairs-and-elevators">several floors</a>, only the humanoid body or a robot with <code>"stairs": true</code> climbs stairs. Robots on wheels plan on a map in which the flights are blocked. When their goal is on another floor, they take an elevator that serves both floors in the following steps.</p>
 <ol>
-<li>drive to the landing in front of its doors and wait there;</li>
-<li>drive in once the car stands at their floor with its doors open;</li>
-<li>wait in the car until it is sent to the goal's floor, and ride;</li>
-<li>get out and go on.</li>
+<li>The robot drives to the landing in front of the elevator doors and waits there.</li>
+<li>It drives in once the car stands at its floor with the doors open.</li>
+<li>It waits in the car until the car is sent to the goal's floor, and rides with it.</li>
+<li>It gets out and goes on.</li>
 </ol>
-<p>Who presses the buttons is up to the scenario, with the robot's <code>autoLift</code>:</p>
+<p>The scenario decides who presses the buttons, using the robot's <code>autoLift</code>.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -371,28 +371,28 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>false</code> (default)</td>
-<td>Presses nothing. Someone else calls the car and sends it: a <a href="scenario-files.html#events">script event</a> (for example the <code>waitingLift</code> trigger with a <code>lift</code> action), <code>/sim/control</code> from ROS, or the View → Doors and elevators window.</td>
+<td>The robot presses nothing, and something else calls the car and sends it. This can be a <a href="scenario-files.html#events">script event</a> (for example the <code>waitingLift</code> trigger with a <code>lift</code> action), <code>/sim/control</code> from ROS, or the View → Doors and elevators window.</td>
 </tr>
 <tr>
 <td><code>true</code></td>
-<td>Calls the car and sends it to its goal's floor itself, as a robot connected to the building's elevator system would.</td>
+<td>The robot calls the car and sends it to its goal's floor itself, as a robot connected to the building's elevator system would do.</td>
 </tr>
 <tr>
 <td><code>"ask"</code></td>
-<td>Asks the people around it, out loud. Waiting at the landing it asks someone to call the elevator, in the car to press its floor. The nearest person walking about within 6 m answers ("Sure, I will get it for you."), walks to the buttons beside the doors, calls the car, and once the robot is in, sends it to the robot's floor; the robot thanks them. With nobody around it asks again every 15 s, and as soon as someone comes within range.</td>
+<td>The robot asks the people around it out loud. While it waits at the landing, it asks someone to call the elevator, and in the car it asks someone to press its floor. The nearest person walking about within 6 m answers ("Sure, I will get it for you."), walks to the buttons beside the doors and calls the car. Once the robot is inside, the person sends the car to the robot's floor, and the robot thanks them. If nobody is around, the robot asks again every 15 s and as soon as someone comes within range.</td>
 </tr>
 </tbody>
 </table></div>
-<p>With <code>"ask"</code>, <code>liftHelp</code> changes how it asks: <code>{ "range": 6, "every": 15, "ask": "…", "send": "…", "reply": "…", "thanks": "…" }</code> (the distance in metres, the seconds between requests, and the lines the robot and its helper say). Who can help is described in <a href="people.html#other-floors-stairs-and-elevators">People</a>.</p>
-<p>A robot whose way is through a closed door, or one too little open for it, drives up to the door and waits there until it opens enough; people can be scripted to hold it open (see <a href="worlds.html#obstacles">Robots at closed doors</a> and <a href="worlds.html#people-holding-doors">People holding doors</a>).</p>
-<p>Without an elevator that serves both floors, the robot waits. Time spent waiting for an elevator doesn't count as frozen in the <a href="results.html#metrics">metrics</a>. The <a href="worlds.html#the-inria-world">INRIA scenario</a> uses <code>"ask"</code>.</p>
+<p>With <code>"ask"</code>, the field <code>liftHelp</code> changes how the robot asks, for example <code>{ "range": 6, "every": 15, "ask": "…", "send": "…", "reply": "…", "thanks": "…" }</code>. It holds the distance in metres, the seconds between requests, and the lines that the robot and its helper say. <a href="people.html#other-floors-stairs-and-elevators">People</a> describes who can help.</p>
+<p>A robot whose way goes through a closed door, or through a door that is too little open for it, drives up to the door and waits there until it opens enough. People can be scripted to hold such a door open (see <a href="worlds.html#obstacles">Robots at closed doors</a> and <a href="worlds.html#people-holding-doors">People holding doors</a>).</p>
+<p>Without an elevator that serves both floors, the robot waits. The time spent waiting for an elevator doesn't count as frozen in the <a href="results.html#metrics">metrics</a>. The <a href="worlds.html#the-inria-world">INRIA scenario</a> uses <code>"ask"</code>.</p>
 <h2 id="tuning">Tuning</h2>
 <ul>
-<li><strong>Max speed</strong>, <strong>comfort distance</strong> (the personal-space radius used by the social planners) and <strong>social weight</strong> (how strongly people's space counts against reaching the goal quickly).</li>
-<li><strong>Start</strong> pose (x, z, yaw in degrees) and <strong>goal</strong> can be picked in the view.</li>
-<li>In the scenario file only: <code>maxAccel</code> (0.8 m/s²) and <code>maxTurn</code> (1.6 rad/s), <code>radius</code> (footprint override), <code>stairs</code> (whether it climbs stairs), and <code>autoLift</code> and <code>liftHelp</code> (elevators, above). See <a href="scenario-files.html#fields-of-robots">Fields of <code>robots[]</code></a>.</li>
+<li><strong>Max speed</strong>, <strong>comfort distance</strong> and <strong>social weight</strong> are set in the robot card. The comfort distance is the personal-space radius used by the social planners. The social weight sets how strongly people's space counts against reaching the goal quickly.</li>
+<li>The <strong>start</strong> pose (x, z and the yaw in degrees) and the <strong>goal</strong> can be picked in the view.</li>
+<li>Some settings exist only in the scenario file. These are <code>maxAccel</code> (0.8 m/s²), <code>maxTurn</code> (1.6 rad/s), <code>radius</code> (which overrides the footprint), <code>stairs</code> (whether the robot climbs stairs), and <code>autoLift</code> and <code>liftHelp</code> for elevators (see above). <a href="scenario-files.html#fields-of-robots">Fields of <code>robots[]</code></a> describes them.</li>
 </ul>
-<p>The robot card also has its <a href="sensors.html#editing-sensors">Sensors</a>, its <a href="conversations.html#conversation-settings-in-the-editors">conversation settings</a>, <code>Chase cam</code> and <code>Delete robot</code>.</p>
+<p>The robot card also has the robot's <a href="sensors.html#editing-sensors">Sensors</a>, its <a href="conversations.html#conversation-settings-in-the-editors">conversation settings</a>, <code>Chase cam</code> and <code>Delete robot</code>.</p>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="people.html"><small>Previous</small>People</a><a class="next" href="sensors.html"><small>Next</small>Sensors</a></nav>
 </main>
 </div>

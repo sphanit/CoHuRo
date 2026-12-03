@@ -235,49 +235,61 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="5">Part 5 · Going further</p>
 <h1 id="characters-and-animation">Characters and animation</h1>
-<p>This page is about the people's bodies: what the characters are, how they are animated, and how to add your own. Their behaviour (where they walk, what tasks they do) is in <a href="people.html">People</a>.</p>
+<p>This page is about the bodies of the people. It explains what the characters are, how they are animated and how to add your own. Their behaviour, such as where they walk and which tasks they do, is described in <a href="people.html">People</a>.</p>
 <h2 id="the-built-in-characters">The built-in characters</h2>
 <ul>
-<li><strong>Who</strong>: seven men, seven women, four children and four older people (two of the men and two of the women are older too), plus a mannequin. Two are higher-detail "hero" characters (<code>man_hero</code>, <code>woman_hero</code>).</li>
-<li><strong>Made from</strong>: MakeHuman's CC0 assets (body shapes, skins, hair, clothes with normal maps, shoes), generated in Blender with the MPFB extension and rigged on the skeleton of the Universal Animation Library (Quaternius, CC0).</li>
-<li><strong>Size</strong>: men are about 1.76 m tall and women about 1.64 m (older people 5 cm less, children their own height of 1.1 to 1.25 m), each varied a little.</li>
-<li><strong>Who gets which</strong>: a group's <code>Appearance</code> picks the category; within it, each person's body is picked by their random tint, so a scenario always looks the same.</li>
+<li><strong>Who.</strong> There are seven men, seven women, four children and four older people, plus a mannequin. Two of the men and two of the women are also older. Two characters have a higher level of detail, and they are called the "hero" characters (<code>man_hero</code>, <code>woman_hero</code>).</li>
+<li><strong>Made from.</strong> The characters are made from the CC0 assets of MakeHuman (body shapes, skins, hair, clothes with normal maps and shoes). They are generated in Blender with the MPFB extension and rigged on the skeleton of the Universal Animation Library (Quaternius, CC0).</li>
+<li><strong>Size.</strong> Men are about 1.76 m tall and women about 1.64 m, and each person varies a little. Older people are 5 cm shorter, and children have their own height of 1.1 to 1.25 m.</li>
+<li><strong>Who gets which.</strong> The <code>Appearance</code> of a group picks the category. Within the category, each person's body is picked by their random tint, so that a scenario always looks the same.</li>
 </ul>
 <p>The characters are listed in <code>tools/people/people.json</code> and built by <code>tools/people/build_people.sh</code> (see <a href="#adding-your-own-characters">Adding your own characters</a>).</p>
 <h2 id="how-they-move">How they move</h2>
 <ul>
-<li><strong>Walking</strong> uses the animation library's clips (a formal walk for the suited characters); <strong>sitting</strong> (idle, and talking at a table) is the library's too.</li>
-<li><strong>Standing, talking, jogging and running</strong> are this project's own clips (<code>tools/people/make_clips.py</code>), keyed on the same skeleton: planted feet that roll from heel to toe and are reached by inverse kinematics, so they don't slide; weight shifting from leg to leg while standing, with hand gestures, nods and glances in conversation; a forward lean, flight phase and counter-rotating chest when running.</li>
-<li><strong>Speed</strong>: people blend from walking to jogging above about 1.75 m/s and to a full run above about 3 m/s. Every clip plays at the speed its feet were made for, scaled to the person's size and pace.</li>
-<li><strong>Laid over the clips</strong> is this project's procedural motion (<code>web/js/motion.js</code> and <code>web/js/render.js</code>, the hands placed by two-bone inverse kinematics): nods and head shakes, looking at robots, holding a phone, carrying a box, pushing a walking frame and typing. Older people walk with a slight stoop.</li>
-<li><strong>On stairs</strong> people step from tread to tread. Each foot is put on its own tread by inverse kinematics, flat while it carries weight and rolling onto its ball as it pushes off. Going up, a swinging foot lifts before it moves forward (clearing the step's edge); going down, it moves forward before it drops. The walk clip is kept in step with the feet so the arms swing with them, the body is lowered when a leg would otherwise have to stretch too far, and people lean into the climb, look down at the steps and hold the rail when it is within reach.</li>
-<li><strong>Seated</strong> people are fitted to their seat from their own body: the renderer poses them in the seated clip, finds the underside of their hips on the mesh and puts it on the seat, with the hips over its middle. This works for any body size, including characters you add. Their hands stay on top of their thighs rather than inside them, and above the desk or table in front of them; forearms rest on the surface at the depth of the sleeve. People at a desk type with the keyboard within easy reach, and stop typing while they speak. Seats at round tables are as far from the table's edge as desk chairs are from the desk (21 cm).</li>
-<li><strong>Waving</strong>: calling a robot over, the right hand waves beside the head with the palm forward. The arm is posed from its rest pose with a fixed elbow direction, so the hand never flips over.</li>
+<li><strong>Walking</strong> uses the clips of the animation library, with a formal walk for the characters in suits. <strong>Sitting</strong> (idle, and talking at a table) also comes from the library.</li>
+<li><strong>Standing, talking, jogging and running</strong> are this project's own clips (<code>tools/people/make_clips.py</code>), keyed on the same skeleton. The feet are planted, roll from heel to toe and are reached by inverse kinematics, so that they don't slide. While standing, people shift their weight from leg to leg, and in conversations they also make hand gestures, nod and glance. When running, they lean forward, have a flight phase and counter-rotate the chest.</li>
+<li><strong>Speed.</strong> People blend from walking to jogging above about 1.75 m/s, and to a full run above about 3 m/s. Every clip plays at the speed for which its feet were made, scaled to the person's size and pace.</li>
+<li><strong>Procedural motion</strong> is laid over the clips (<code>web/js/motion.js</code> and <code>web/js/render.js</code>), and the hands are placed by two-bone inverse kinematics. It adds nods and head shakes, looking at robots, holding a phone, carrying a box, pushing a walking frame and typing. Older people also walk with a slight stoop.</li>
+<li><strong>On stairs</strong>, people step from tread to tread.</li>
+<li>Each foot is put on its own tread by inverse kinematics. It stays flat while it carries weight and rolls onto its ball as it pushes off.</li>
+<li>When going up, a swinging foot lifts before it moves forward, so that it clears the edge of the step. When going down, it moves forward before it drops.</li>
+<li>The walk clip is kept in step with the feet, so that the arms swing with them. The body is lowered when a leg would otherwise have to stretch too far.</li>
+<li>People lean into the climb, look down at the steps and hold the rail when it is within reach.</li>
+<li><strong>Seated</strong> people are fitted to their seat from their own body.</li>
+<li>The renderer poses them in the seated clip, finds the underside of their hips on the mesh and puts it on the seat, with the hips over its middle. This works for any body size, including the characters you add.</li>
+<li>Their hands stay on top of their thighs rather than inside them, and above the desk or table in front of them. Their forearms rest on the surface at the depth of the sleeve.</li>
+<li>People at a desk type with the keyboard within easy reach, and they stop typing while they speak.</li>
+<li>Seats at round tables are as far from the edge of the table as desk chairs are from the desk (21 cm).</li>
+<li><strong>Waving.</strong> When a person calls a robot over, the right hand waves beside the head with the palm forward. The arm is posed from its rest pose with a fixed elbow direction, so that the hand never flips over.</li>
 </ul>
-<p>The clips come from the library's <code>UAL1_Standard.glb</code> (<a href="https://quaternius.itch.io/universal-animation-library">download the library</a>): <code>UAL=/path/to/UAL1_Standard.glb tools/people/build_people.sh</code> cuts <code>web/assets/anim/ual.glb</code> again, and <code>python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/cohuro_bridge/web/assets/anim/stand_run.glb</code> rebuilds the project's own clips. The numbers of those clips, such as stride, lean and arm swing, are at the bottom of <code>make_clips.py</code>.</p>
+<p>The clips come from the library's <code>UAL1_Standard.glb</code> (<a href="https://quaternius.itch.io/universal-animation-library">download the library</a>). <code>UAL=/path/to/UAL1_Standard.glb tools/people/build_people.sh</code> cuts <code>web/assets/anim/ual.glb</code> again, and <code>python3 tools/people/make_clips.py tools/people/ual_skeleton.glb ros2_ws/src/cohuro_bridge/web/assets/anim/stand_run.glb</code> rebuilds the project's own clips. The numbers of those clips, such as the stride, the lean and the arm swing, are at the bottom of <code>make_clips.py</code>.</p>
 <h2 id="how-they-look">How they look</h2>
 <ul>
-<li><strong>Baked texture work</strong>, done in Blender with Cycles on the finished figure: ambient occlusion (eye sockets and eyelids, under collars and hems, between the fingers), the hair's colour on the scalp under it, skin pores, fine creases and roughness, and detailed eyes with natural iris colours. The hero characters add 2K textures and a subdivided body and clothes.</li>
-<li><strong>Skin</strong> is shaded in the browser with a soft, reddish fall-off of light past the shadow line (an approximation of light scattering under the skin).</li>
-<li><strong>Hair</strong> is drawn as a cut-out that writes depth (so its cards hide each other correctly), plus a blended pass for its soft edges.</li>
-<li><strong>Clothing colours</strong> differ per person, picked from a palette of everyday colours by their random tint. The main top, a second top (a shirt under a jacket) and the trousers or skirt each change colour, keeping the fabric's shading, weave and folds; prints, piping, buttons and a white shirt under a jacket keep theirs. About a third keep the outfit's own colours, and a matching top and bottom (a suit) stay matched. The palettes are <code>CLOTH</code> in <code>web/js/render.js</code>.</li>
+<li><strong>Baked textures</strong> are made in Blender with Cycles on the finished figure. They add ambient occlusion in the eye sockets and eyelids, under collars and hems, and between the fingers. They also add the colour of the hair on the scalp under it, skin pores, fine creases and roughness, and detailed eyes with natural iris colours. The hero characters also have 2K textures and a subdivided body and clothes.</li>
+<li><strong>Skin</strong> is shaded in the browser with a soft, reddish fall-off of light past the shadow line. This approximates the scattering of light under the skin.</li>
+<li><strong>Hair</strong> is drawn as a cut-out that writes depth, so that its cards hide each other correctly. A second, blended pass draws its soft edges.</li>
+<li><strong>Clothing colours</strong> differ from person to person, and they are picked from a palette of everyday colours by the person's random tint.</li>
+<li>The main top, a second top (a shirt under a jacket) and the trousers or skirt each change colour, while the fabric keeps its shading, weave and folds.</li>
+<li>Prints, piping, buttons and a white shirt under a jacket keep their own colours.</li>
+<li>About a third of the people keep the outfit's own colours, and a matching top and bottom (a suit) stay matched.</li>
+<li>The palettes are <code>CLOTH</code> in <code>web/js/render.js</code>.</li>
 </ul>
 <h2 id="adding-your-own-characters">Adding your own characters</h2>
-<p>New characters are made the same way as the built-in ones: with MPFB (MakeHuman for Blender), described by an entry in <code>tools/people/people.json</code> and built by <code>tools/people/build_people.sh</code>. The build puts them on the animation library's skeleton, so they walk, jog, run, stand, talk and sit like everyone else, and get the same baked textures, seat fitting and clothing colours.</p>
-<p><strong>1. Install the tools</strong> (once): Blender 4.2 or newer with the <a href="https://extensions.blender.org/add-ons/mpfb/">MPFB extension</a>, and the <a href="http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/">MakeHuman system asset pack</a> (CC0) copied into MPFB's user data folder; MPFB's preferences in Blender show where that folder is. The build also needs Python 3 with numpy.</p>
+<p>New characters are made in the same way as the built-in ones. They are designed with MPFB (MakeHuman for Blender), described by an entry in <code>tools/people/people.json</code>, and built by <code>tools/people/build_people.sh</code>. The build puts them on the skeleton of the animation library, so that they walk, jog, run, stand, talk and sit like everyone else. They also get the same baked textures, seat fitting and clothing colours.</p>
+<p><strong>1. Install the tools once.</strong> You need Blender 4.2 or newer with the <a href="https://extensions.blender.org/add-ons/mpfb/">MPFB extension</a>. Further, copy the <a href="http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/">MakeHuman system asset pack</a> (CC0) into the user data folder of MPFB, which is shown in the MPFB preferences in Blender. The build also needs Python 3 with numpy.</p>
 <p><strong>2. Design the character in MPFB and save it.</strong></p>
 <ul>
-<li>In Blender, create a human with MPFB and shape it: the macro sliders (gender, age, muscle, weight, height, proportions, ethnicity), any detail sliders (face, nose, torso…), a skin, an eye colour (an eye material), eyebrows, eyelashes, hair and clothes.</li>
-<li>In MPFB's sidebar tab, open <strong>Manage save files → Human save files</strong>, type a name without spaces and click <strong>Save new presets</strong>. MPFB writes <code>human.&lt;name&gt;.json</code> to its config folder (on Linux <code>~/.config/blender/&lt;version&gt;/extensions/.user/user_default/mpfb/config/</code>).</li>
+<li>In Blender, create a human with MPFB and shape it. Set the macro sliders (gender, age, muscle, weight, height, proportions, ethnicity) and any detail sliders (face, nose, torso and so on). Then choose a skin, an eye colour (an eye material), eyebrows, eyelashes, hair and clothes.</li>
+<li>In the sidebar tab of MPFB, open <strong>Manage save files → Human save files</strong>, type a name without spaces and click <strong>Save new presets</strong>. MPFB writes <code>human.&lt;name&gt;.json</code> to its config folder, which on Linux is <code>~/.config/blender/&lt;version&gt;/extensions/.user/user_default/mpfb/config/</code>.</li>
 <li>Copy that file next to <code>people.json</code>, for example into <code>tools/people/saved/</code>.</li>
 </ul>
-<p>A <code>.mhm</code> file saved by the MakeHuman 1.x desktop program works the same way.</p>
-<p><strong>3. Add an entry to <code>tools/people/people.json</code></strong> that points at the file:</p>
+<p>A <code>.mhm</code> file saved by the MakeHuman 1.x desktop program works in the same way.</p>
+<p><strong>3. Add an entry to <code>tools/people/people.json</code></strong> that points at the file, as follows.</p>
 <div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;woman_nurse&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;category&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;woman&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;from&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;saved/human.nurse.json&quot;</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
 
-<p>The build reads the sliders and assets from the file. Fields you give in the entry win over the file's, so you can still add <code>hero</code>, <code>edit</code> or <code>formal</code>, or change one thing (<code>"eyes": "blue"</code>); <code>macro</code> is merged slider by slider.</p>
-<p>You can also skip the saved file and write every field yourself:</p>
+<p>The build reads the sliders and assets from the file. The fields you give in the entry win over those of the file. Hence, you can still add <code>hero</code>, <code>edit</code> or <code>formal</code>, or change one thing such as <code>"eyes": "blue"</code>. The <code>macro</code> field is merged slider by slider.</p>
+<p>You can also skip the saved file and write every field yourself, as in this example.</p>
 <div class="hl"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;woman_nurse&quot;</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">&quot;category&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;woman&quot;</span><span class="p">,</span>
@@ -290,18 +302,18 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <span class="p">}</span>
 </code></pre></div>
 
-<p>An asset's name is its folder in MPFB's user data folder, for example <code>hair/ponytail01</code> → <code>"ponytail01"</code>.</p>
-<p><strong>4. Build it</strong>, with the entry's key (or no key to rebuild every character):</p>
+<p>The name of an asset is its folder in the user data folder of MPFB. For example, <code>hair/ponytail01</code> is named <code>"ponytail01"</code>.</p>
+<p><strong>4. Build the character</strong> with the key of its entry. Without a key, every character is rebuilt.</p>
 <div class="hl"><pre><span></span><code><span class="nv">BLENDER</span><span class="o">=</span>/path/to/blender<span class="w"> </span>tools/people/build_people.sh<span class="w"> </span>woman_nurse
 </code></pre></div>
 
 <p>This writes <code>web/assets/people/woman_nurse.glb</code> and rewrites <code>web/assets/people/index.json</code> from the whole of <code>people.json</code>.</p>
-<p><strong>5. Reload the page.</strong> People whose <code>Appearance</code> matches the character's <code>category</code> can now be drawn with it.</p>
+<p><strong>5. Reload the page.</strong> People whose <code>Appearance</code> matches the <code>category</code> of the character can now be drawn with it.</p>
 <div class="callout tip">
 <p class="callout-title">Tip</p>
-<p>With the ROS 2 launch, run <code>colcon build</code> before reloading, so the new file is installed.</p>
+<p>With the ROS 2 launch, run <code>colcon build</code> before reloading, so that the new file is installed.</p>
 </div>
-<p>What a saved file brings with it:</p>
+<p>The table below shows what a saved file brings with it.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -328,12 +340,12 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 </tbody>
 </table></div>
-<p>Assets are matched to MPFB's data folder by their UUID, then by name, so MakeHuman's names (<code>HighPolyEyes</code>, <code>Eyelashes01</code>) are found too. The skeleton is always the one the simulator needs.</p>
+<p>Assets are matched to the data folder of MPFB by their UUID first and then by their name. Therefore, the names used by MakeHuman (<code>HighPolyEyes</code>, <code>Eyelashes01</code>) are found too. The skeleton is always the one the simulator needs.</p>
 <div class="callout note">
 <p class="callout-title">Note</p>
-<p>When something can't be used (an asset, skin or detail slider that isn't installed, a body proxy, procedural eyes), the build prints a <code>NOTE</code> line naming it and leaves it out. A file without a skin needs <code>"skin"</code> in the entry: MakeHuman's default skin is not one of the asset pack's.</p>
+<p>When something can't be used, the build prints a <code>NOTE</code> line that names it and leaves it out. This happens with an asset, a skin or a detail slider that isn't installed, with a body proxy and with procedural eyes. A file without a skin needs <code>"skin"</code> in the entry, because the default skin of MakeHuman is not part of the asset pack.</p>
 </div>
-<p>Fields of a <code>people.json</code> entry:</p>
+<p>The fields of a <code>people.json</code> entry are listed below.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -346,42 +358,42 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>key</code></td>
 <td>(required)</td>
-<td>File name of the character (<code>&lt;key&gt;.glb</code>), and the name to build it by</td>
+<td>File name of the character (<code>&lt;key&gt;.glb</code>), which is also the name used to build it</td>
 </tr>
 <tr>
 <td><code>from</code></td>
 <td></td>
-<td>A character saved by MPFB (<code>human.&lt;name&gt;.json</code>) or MakeHuman (<code>.mhm</code>), relative to <code>people.json</code>. Fills in every field below that the entry doesn't give.</td>
+<td>A character saved by MPFB (<code>human.&lt;name&gt;.json</code>) or by MakeHuman (<code>.mhm</code>), relative to <code>people.json</code>. It fills in every field below that the entry doesn't give.</td>
 </tr>
 <tr>
 <td><code>category</code></td>
 <td>(required)</td>
-<td><code>man</code>, <code>woman</code>, <code>child</code>, <code>elder</code> or <code>mannequin</code>, or a list (<code>["man", "elder"]</code>): which <code>Appearance</code> settings pick it. <code>Mixed</code> draws from men, women, older people and mannequins; <code>Families</code> from men, women and children.</td>
+<td>It is <code>man</code>, <code>woman</code>, <code>child</code>, <code>elder</code> or <code>mannequin</code>, or a list such as <code>["man", "elder"]</code>. It decides which <code>Appearance</code> settings pick the character. <code>Mixed</code> draws from men, women, older people and mannequins, and <code>Families</code> draws from men, women and children.</td>
 </tr>
 <tr>
 <td><code>macro</code></td>
 <td>all 0.5</td>
-<td>MPFB's macro sliders, 0 to 1: <code>gender</code> (0 female, 1 male), <code>age</code> (0.5 is a young adult, 1 the oldest), <code>weight</code>, <code>muscle</code>, <code>height</code>, <code>proportions</code>, <code>cupsize</code>, <code>firmness</code>, and <code>race</code> with weights for <code>african</code>, <code>asian</code> and <code>caucasian</code> (default a third each)</td>
+<td>The macro sliders of MPFB, from 0 to 1. They are <code>gender</code> (0 is female, 1 is male), <code>age</code> (0.5 is a young adult, 1 the oldest), <code>weight</code>, <code>muscle</code>, <code>height</code>, <code>proportions</code>, <code>cupsize</code> and <code>firmness</code>. Further, <code>race</code> has weights for <code>african</code>, <code>asian</code> and <code>caucasian</code> (a third each by default).</td>
 </tr>
 <tr>
 <td><code>skin</code></td>
 <td>(required, or from <code>from</code>)</td>
-<td>Skin asset, from <code>skins/</code>: its folder name, or its path inside <code>skins/</code> when the file is named differently</td>
+<td>Skin asset from <code>skins/</code>. It is the folder name, or the path inside <code>skins/</code> when the file is named differently.</td>
 </tr>
 <tr>
 <td><code>targets</code></td>
 <td>none</td>
-<td>MakeHuman's detail sliders: <code>[{"target": "nose-scale-horiz-incr", "value": 0.5}, ...]</code>, named as the files in MPFB's <code>data/targets/</code> folder without <code>.target.gz</code> (<code>nose/nose-scale-horiz-incr.target.gz</code> → <code>nose-scale-horiz-incr</code>)</td>
+<td>The detail sliders of MakeHuman, such as <code>[{"target": "nose-scale-horiz-incr", "value": 0.5}, ...]</code>. They are named after the files in the <code>data/targets/</code> folder of MPFB without <code>.target.gz</code>, so that <code>nose/nose-scale-horiz-incr.target.gz</code> becomes <code>nose-scale-horiz-incr</code>.</td>
 </tr>
 <tr>
 <td><code>skin_mix</code></td>
 <td></td>
-<td>Other skins blended in: <code>[["middleage_african_female", 0.3], ...]</code>, for a tone between the stock ones</td>
+<td>Other skins blended in, such as <code>[["middleage_african_female", 0.3], ...]</code>, for a tone between the stock skins</td>
 </tr>
 <tr>
 <td><code>eyes</code></td>
 <td><code>brown</code></td>
-<td>Eye colour: an eye material from <code>eyes/materials/</code> (<code>blue</code>, <code>brownlight</code>…); <code>brown</code> and <code>green</code> are toned-down versions made by the build</td>
+<td>The eye colour is an eye material from <code>eyes/materials/</code> (<code>blue</code>, <code>brownlight</code> and so on). <code>brown</code> and <code>green</code> are toned-down versions made by the build.</td>
 </tr>
 <tr>
 <td><code>eyebrows</code>, <code>eyelashes</code></td>
@@ -396,32 +408,32 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>clothes</code></td>
 <td>none</td>
-<td>Assets from <code>clothes/</code>, shoes included, in the order they are put on</td>
+<td>Assets from <code>clothes/</code>, shoes included, in the order in which they are put on</td>
 </tr>
 <tr>
 <td><code>formal</code></td>
 <td>false</td>
-<td>Walks with the library's formal walk (the suited characters)</td>
+<td>The character walks with the formal walk of the library, as the characters in suits do.</td>
 </tr>
 <tr>
 <td><code>hero</code></td>
 <td>false</td>
-<td>2K textures and a subdivided body and clothes, about 9 MB instead of 3 MB</td>
+<td>The character gets 2K textures and a subdivided body and clothes, and its file grows from about 3 MB to about 9 MB.</td>
 </tr>
 <tr>
 <td><code>edit</code></td>
 <td></td>
-<td>Repaint textures, per asset name: cover a printed logo (<code>patch</code>), recolour pieces of clothing (<code>recolor</code>), tint hair or irises (<code>tint</code>, <code>tint_colour</code>), grey hair (<code>grey</code>). <code>edit_pixels</code> in <code>tools/people/blender_people.py</code> describes each option.</td>
+<td>It repaints textures per asset name. It can cover a printed logo (<code>patch</code>), recolour pieces of clothing (<code>recolor</code>), tint hair or irises (<code>tint</code>, <code>tint_colour</code>) and grey the hair (<code>grey</code>). <code>edit_pixels</code> in <code>tools/people/blender_people.py</code> describes each option.</td>
 </tr>
 <tr>
 <td><code>plain</code>, <code>proxy</code></td>
 <td></td>
-<td>Used by the mannequin: one flat colour instead of a skin, and a low-poly proxy mesh from <code>proxymeshes/</code> instead of the detailed body</td>
+<td>The mannequin uses them. It gets one flat colour instead of a skin, and a low-poly proxy mesh from <code>proxymeshes/</code> instead of the detailed body.</td>
 </tr>
 </tbody>
 </table></div>
-<p>Within a category, each person's body is picked by their random tint, which comes from a random stream separate from the simulation. Adding a character can change who wears which body, but never trajectories or metrics.</p>
-<p>Assets from the MakeHuman system pack are CC0. If you use assets from elsewhere, check their licences before you share the characters.</p>
+<p>Within a category, each person's body is picked by their random tint, which comes from a random stream separate from the simulation. Therefore, adding a character can change who wears which body, but it never changes trajectories or metrics.</p>
+<p>The assets from the MakeHuman system pack are CC0. If you use assets from elsewhere, check their licences before you share the characters.</p>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="ros2.html"><small>Previous</small>ROS 2</a><a class="next" href="rendering.html"><small>Next</small>Rendering speed</a></nav>
 </main>
 </div>

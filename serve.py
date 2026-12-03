@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Serve the simulator page without ROS:  python3 serve.py  then open http://localhost:8080
+"""Serve the simulator page without ROS, and open it:  python3 serve.py  (http://localhost:8080)
 
-Usage: python3 serve.py [port]
-Works with any Python 3.7+; no packages to install. Scripted dialogue lines are spoken with a text-to-speech
-engine on this machine when there is one (sudo apt install espeak-ng), else with the browser's voices.
+Usage: python3 serve.py [port] [--browser auto|nvidia|default|none]
+Works with any Python 3.7+; no packages to install. The page opens on the NVIDIA GPU when the desktop runs on another
+one (a laptop in PRIME on-demand mode), in a Chrome of its own; else in the default browser (see
+cohuro_bridge/browser.py). Scripted dialogue lines are spoken with a text-to-speech engine on this machine when there
+is one (sudo apt install espeak-ng), else with the browser's voices.
 """
 import http.server
 import importlib.util
@@ -11,18 +13,34 @@ import os
 import socket
 import sys
 import threading
-import webbrowser
 
 # HERE: the project folder. ROOT: the simulator page (the ROS package's web folder, served here without ROS).
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'ros2_ws', 'src', 'cohuro_bridge', 'web')
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+PKG = os.path.join(HERE, 'ros2_ws', 'src', 'cohuro_bridge', 'cohuro_bridge')
 
 
-def load_tts():
-    """The bridge's text-to-speech module (it does not need ROS), or None."""
+def args(argv):
+    """[port] [--browser auto|nvidia|default|none] -> (port, browser mode)."""
+    port, mode, rest = 8080, 'auto', list(argv)
+    while rest:
+        a = rest.pop(0)
+        if a.startswith('--browser'):
+            mode = a.split('=', 1)[1] if '=' in a else (rest.pop(0) if rest else 'auto')
+        elif a.isdigit():
+            port = int(a)
+        else:
+            sys.exit(f'Unknown argument "{a}". Usage: python3 serve.py [port] [--browser auto|nvidia|default|none]')
+    return port, mode
+
+
+PORT, BROWSER = args(sys.argv[1:])
+
+
+def load(name, file):
+    """A module of the bridge's package that does not need ROS, or None."""
     try:
-        spec = importlib.util.spec_from_file_location('cohuro_tts', os.path.join(HERE, 'ros2_ws', 'src', 'cohuro_bridge', 'cohuro_bridge', 'tts.py'))
+        spec = importlib.util.spec_from_file_location(name, os.path.join(PKG, file))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
@@ -31,7 +49,9 @@ def load_tts():
 
 
 # /tts answers come from the same module the ROS bridge uses, so voices sound the same with and without ROS.
-TTS = load_tts()
+TTS = load('cohuro_tts', 'tts.py')
+# Which browser, on which GPU: the same choice as the launch file's browser argument.
+BROWSER_MOD = load('cohuro_browser', 'browser.py')
 
 
 # Second server on the IPv6 loopback (::1), next to the IPv4 one.
@@ -88,11 +108,18 @@ if __name__ == '__main__':
     if eng == 'piper':
         threading.Thread(target=TTS.warm_up, daemon=True).start()
     print('To connect it to ROS 2, run the bridge instead: ros2 launch cohuro_bridge sim.launch.py')
-    try:
+    chrome = None
+    if BROWSER_MOD:
+        chrome, note = BROWSER_MOD.open_page(url, BROWSER)
+        if note:
+            print(note)
+    elif BROWSER != 'none':
+        import webbrowser
         webbrowser.open(url)
-    except Exception:
-        pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print('\nStopped.')
+    finally:
+        if chrome and chrome.poll() is None:   # the page's own Chrome (on the NVIDIA GPU) closes with the server
+            chrome.terminate()

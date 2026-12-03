@@ -234,53 +234,53 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="home">
 <p><img loading="lazy" src="../assets/logo.svg" alt="CoHuRo logo" width="72" align="right"></p>
 <h1 id="cohuro-documentation">CoHuRo documentation</h1>
-<p>CoHuRo is a browser-based simulator for humans and robots sharing space, for human–robot interaction during navigation:</p>
+<p>CoHuRo is a browser-based simulator for humans and robots that share the same space. It is made for studying human-robot interaction during navigation, and it simulates the following.</p>
 <ul>
-<li><strong>people</strong> walking, queuing, chatting, sitting and climbing stairs, driven by a social force model;</li>
-<li><strong>robots</strong> with built-in social navigation planners, or driven by your own controller or Nav2 through ROS 2;</li>
-<li><strong>conversations</strong> between robots and people, scripted with text to speech or driven from ROS;</li>
-<li><strong>worlds</strong> from built-in places, your own floor plans with several floors, or imported 3D scans;</li>
-<li><strong>sensors</strong> (2D and 3D lidars, RGB and RGB-D cameras) and <strong>social navigation metrics</strong>.</li>
+<li><strong>People</strong> walk, queue, chat, sit and climb stairs, and a social force model drives them.</li>
+<li><strong>Robots</strong> use built-in social navigation planners, or they are driven by your own controller or by Nav2 through ROS 2.</li>
+<li><strong>Conversations</strong> between robots and people are scripted with text to speech or driven from ROS.</li>
+<li><strong>Worlds</strong> come from built-in places, from your own floor plans with several floors, or from imported 3D scans.</li>
+<li><strong>Sensors</strong> (2D and 3D lidars, RGB and RGB-D cameras) and <strong>social navigation metrics</strong> measure what happens.</li>
 </ul>
-<figure class="hero"><img alt="The Busy plaza scenario: pedestrians, a conversation circle and two robots" src="img/hero.jpg" /><figcaption>The Busy plaza scenario: pedestrians, a conversation circle and two robots with different planners</figcaption></figure>
-<div class="gallery"><figure><img loading="lazy" src="img/office.jpg" alt="Open-plan office: people working seated at their desks"><figcaption>Open-plan office: people working seated at their desks</figcaption></figure><figure><img loading="lazy" src="img/station.jpg" alt="Station concourse: travellers, benches and a delivery robot"><figcaption>Station concourse: travellers, benches and a delivery robot</figcaption></figure><figure><img loading="lazy" src="img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble"><figcaption>A robot and a visitor in conversation, with a speech bubble</figcaption></figure></div>
+<figure class="hero"><img alt="The Busy plaza scenario with pedestrians, a conversation circle and two robots" src="img/hero.jpg" /><figcaption>The Busy plaza scenario with pedestrians, a conversation circle and two robots that use different planners</figcaption></figure>
+<div class="gallery"><figure><img loading="lazy" src="img/office.jpg" alt="Open-plan office with people working seated at their desks"><figcaption>Open-plan office with people working seated at their desks</figcaption></figure><figure><img loading="lazy" src="img/station.jpg" alt="Station concourse with travellers, benches and a delivery robot"><figcaption>Station concourse with travellers, benches and a delivery robot</figcaption></figure><figure><img loading="lazy" src="img/talk.jpg" alt="A robot and a visitor in conversation, with a speech bubble"><figcaption>A robot and a visitor in conversation, with a speech bubble</figcaption></figure></div>
 
-<p>The guide is in five parts. Read the first two to run and watch scenarios, the third to build your own, and the last two when you connect ROS 2 or change the code.</p>
+<p>The guide has five parts. The first two parts show how to run and watch scenarios, and the third shows how to build your own. The last two parts are useful when you connect ROS 2 or change the code.</p>
 <h2 id="start-here">🚀 Start here</h2>
 <ul>
-<li><a href="getting-started.html">Getting started</a>Run it with or without ROS 2, a first tour, how the page and ROS 2 connect, and the terms used in this guide.</li>
+<li><a href="getting-started.html">Getting started</a> explains how to run the simulator with or without ROS 2. It gives a first tour, shows how the page and ROS 2 connect, and defines the terms used in this guide.</li>
 </ul>
 <h2 id="using-the-simulator">🖥️ Using the simulator</h2>
 <ul>
-<li><a href="interface.html">The interface</a>Menus, windows, selecting and inspecting, cameras, the View menu and keyboard shortcuts.</li>
-<li><a href="scenarios.html">Running scenarios</a>The built-in experiments and the settings every scenario has.</li>
-<li><a href="results.html">Results and metrics</a>What is measured, batch comparisons of planners, and exports.</li>
+<li><a href="interface.html">The interface</a> describes the menus, the windows, selecting and inspecting, the cameras, the View menu and the keyboard shortcuts.</li>
+<li><a href="scenarios.html">Running scenarios</a> presents the built-in experiments and the settings that every scenario has.</li>
+<li><a href="results.html">Results and metrics</a> explains what is measured, how to compare planners in batches, and how to export the results.</li>
 </ul>
 <h2 id="building-scenarios">🧩 Building scenarios</h2>
 <ul>
-<li><a href="people.html">People</a>Groups, their tasks and settings, regions, and how people move.</li>
-<li><a href="robots.html">Robots</a>Bodies, planners, tasks and tuning.</li>
-<li><a href="sensors.html">Sensors</a>2D and 3D lidars, RGB and RGB-D cameras, found in URDFs, edited, simulated and published.</li>
-<li><a href="conversations.html">Conversations and speech</a>Robots and people talking, dialogues, text to speech, and their ROS topics.</li>
-<li><a href="worlds.html">Worlds</a>Built-in places, obstacles and doors, your own floor plans (<code>walk</code>), several floors with stairs and elevators, imported meshes.</li>
-<li><a href="scenario-files.html">Scenario files</a>The JSON format, field by field, and scripted events.</li>
+<li><a href="people.html">People</a> covers groups, their tasks and settings, regions, and how people move.</li>
+<li><a href="robots.html">Robots</a> covers robot bodies, planners, tasks and tuning.</li>
+<li><a href="sensors.html">Sensors</a> covers 2D and 3D lidars and RGB and RGB-D cameras. It explains how they are found in URDFs, edited, simulated and published.</li>
+<li><a href="conversations.html">Conversations and speech</a> explains how robots and people talk, and covers dialogues, text to speech and their ROS topics.</li>
+<li><a href="worlds.html">Worlds</a> covers built-in places, obstacles and doors, your own floor plans (<code>walk</code>), several floors with stairs and elevators, and imported meshes.</li>
+<li><a href="scenario-files.html">Scenario files</a> describes the JSON format field by field, together with the scripted events.</li>
 </ul>
 <h2 id="robots-and-ros-2">🔌 Robots and ROS 2</h2>
 <ul>
-<li><a href="urdf-robots.html">URDF robots</a>Import any robot described in URDF, in the page, into the library or from ROS.</li>
-<li><a href="ros2.html">ROS 2</a>The bridge, Nav2, topics and frames, and switching trials while connected.</li>
+<li><a href="urdf-robots.html">URDF robots</a> shows how to import any robot described in URDF, either in the page, into the library or from ROS.</li>
+<li><a href="ros2.html">ROS 2</a> covers the bridge, Nav2, topics and frames, and switching trials while ROS is connected.</li>
 </ul>
 <h2 id="going-further">🛠️ Going further</h2>
 <ul>
-<li><a href="characters.html">Characters and animation</a>The people's bodies, how they move and look, and adding your own characters.</li>
-<li><a href="rendering.html">Rendering speed</a>Frame rate, the GPU, and what to do when it is slow.</li>
-<li><a href="extending.html">Extending the code</a>Where things are, adding planners, tasks, obstacles and places, running headless.</li>
-<li><a href="tools.html">Tools reference</a>Every script, ROS node and launch file, with its options.</li>
-<li><a href="troubleshooting.html">Troubleshooting</a>Common problems and their fixes.</li>
+<li><a href="characters.html">Characters and animation</a> explains the people's bodies, how they move and look, and how to add your own characters.</li>
+<li><a href="rendering.html">Rendering speed</a> covers the frame rate, the GPU, and what to do when the page is slow.</li>
+<li><a href="extending.html">Extending the code</a> shows where things are in the code and how to add planners, tasks, obstacles and places. It also explains how to run the simulator headless.</li>
+<li><a href="tools.html">Tools reference</a> lists every script, ROS node and launch file together with its options.</li>
+<li><a href="troubleshooting.html">Troubleshooting</a> lists common problems and their fixes.</li>
 </ul>
 <div class="callout tip">
 <p class="callout-title">Tip</p>
-<p>Looking for one field of a scenario file, such as <code>walk</code>, <code>autoLift</code> or <code>delay</code>? <a href="scenario-files.html">Scenario files</a> lists every one, with links to the pages that explain them. The search box in the sidebar of the in-app documentation searches every page.</p>
+<p>Are you looking for one field of a scenario file, such as <code>walk</code>, <code>autoLift</code> or <code>delay</code>? <a href="scenario-files.html">Scenario files</a> lists every field and links to the pages that explain it. The search box in the sidebar of the in-app documentation searches every page.</p>
 </div>
 <nav class="pager" aria-label="Previous and next page"><span></span><a class="next" href="getting-started.html"><small>Next</small>Getting started</a></nav>
 </main>

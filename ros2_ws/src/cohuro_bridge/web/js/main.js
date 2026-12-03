@@ -715,7 +715,7 @@ function paneScript() {
   scenario.events.forEach((e, i) => p.append(h('div', { class: 'ev' }, h('span', { title: eventText(e) }, eventText(e)), h('button', { class: 'btn sm danger', onclick: () => { scenario.events.splice(i, 1); changed(true); } }, '×'))));
   // The "Add event" form's current values; sync() shows only the fields the chosen trigger and action use.
   const ne = { trig: 't', tval: 5, act: 'note', target: '', text: 'Something happens', x: 0, z: 0, speed: 0.5, task: 'wander', person: 'nearest', init: 'robot', dlg: '', liftTo: 'robot', delay: 0,
-    door: sim?.doors[0]?.id || '', dopen: 'full' };
+    door: sim?.doors[0]?.id || '', dopen: 'full', dpct: 50 };
   const targets = { '': '—', ...Object.fromEntries(scenario.robots.map(r => ['robot:' + r.id, 'robot ' + r.id])), ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'group ' + g.id])) };
   const persons = { nearest: 'Nearest person', ...Object.fromEntries(scenario.humans.map(g => ['group:' + g.id, 'Nearest in group ' + g.id])), ...(sim ? Object.fromEntries(sim.humans.map(x => [x.id, x.id])) : {}) };
   const valLabel = h('span', { class: 'sub' }), txtLabel = h('label', {}, 'Note text');
@@ -723,7 +723,8 @@ function paneScript() {
   const R_lift = row('Elevator to', sel(ne, 'liftTo', { robot: "The robot's floor (call it)", goal: "The robot's goal floor (send it)" }, { onchange: () => {} }));
   const R_val = row('Value', num(ne, 'tval', { step: 0.5, onchange: () => {} }), valLabel);
   const R_door = row('Door', sel(ne, 'door', Object.fromEntries((sim?.doors || []).map(d => [d.id, d.label && d.label !== d.id ? `${d.label} (${d.id})` : d.id])), { onchange: () => {} }));
-  const R_dopen = row('Opening', sel(ne, 'dopen', { full: 'Wide open', partial: 'Part open', close: 'Closed (door only)' }, { onchange: () => {} }));
+  const R_dpct = row('Opening (%)', num(ne, 'dpct', { step: 5, min: 1, max: 100, onchange: () => {} }));
+  const R_dopen = row('Opening', sel(ne, 'dopen', { full: 'Wide open', partial: 'Part open', pct: 'Percentage…', close: 'Closed (door only)' }, { onchange: () => sync() }));
   const R_pt = row('Point (x, z)', num(ne, 'x', { step: 0.5, onchange: () => {} }), num(ne, 'z', { step: 0.5, onchange: () => {} }));
   const R_tgt = row('Target', sel(ne, 'target', targets, { onchange: () => {} }));
   const R_txt = h('div', { class: 'row' }, txtLabel, h('input', { class: 'f', value: ne.text, oninput: e => { ne.text = e.target.value; } }));
@@ -737,6 +738,7 @@ function paneScript() {
     valLabel.textContent = { t: 'seconds', near: 'radius (m)', humanWithin: 'metres', reached: 'goals reached', nearDoor: 'radius (m)' }[ne.trig] || '';
     R_val.hidden = ['liftLanding', 'liftCar', 'waitingDoor'].includes(ne.trig); R_lift.hidden = ne.act !== 'lift';
     R_door.hidden = !['waitingDoor', 'nearDoor'].includes(ne.trig) && !['door', 'holdDoor'].includes(ne.act); R_dopen.hidden = !['door', 'holdDoor'].includes(ne.act);
+    R_dpct.hidden = R_dopen.hidden || ne.dopen !== 'pct';
     R_pt.hidden = !(ne.trig === 'near' || ne.act === 'setGoal');
     R_tgt.hidden = ['note', 'pause', 'end'].includes(ne.act);
     R_txt.hidden = ne.act !== 'note' && ne.act !== 'say'; txtLabel.textContent = ne.act === 'say' ? 'Line' : 'Note text';
@@ -745,7 +747,7 @@ function paneScript() {
   };
   const form = h('div', { class: 'card', style: 'padding:10px;display:grid;gap:8px' },
     h('h3', {}, 'Add event'),
-    row('Trigger', sel(ne, 'trig', TRIGGERS, { onchange: sync })), R_val, R_delay, row('Action', sel(ne, 'act', ACTIONS, { onchange: sync })), R_door, R_dopen, R_pt, R_tgt, R_person, R_init, R_txt, R_spd, R_task, R_lift, R_dlg,
+    row('Trigger', sel(ne, 'trig', TRIGGERS, { onchange: sync })), R_val, R_delay, row('Action', sel(ne, 'act', ACTIONS, { onchange: sync })), R_door, R_dopen, R_dpct, R_pt, R_tgt, R_person, R_init, R_txt, R_spd, R_task, R_lift, R_dlg,
     h('button', { class: 'btn accent', onclick: () => {
       const ev = { do: ne.act };
       const [kind, id] = ne.target.split(':'); const rid = kind === 'robot' ? id : scenario.robots[0]?.id;
@@ -765,7 +767,7 @@ function paneScript() {
       if (ne.act === 'lift') ev.to = ne.liftTo;
       if (ne.act === 'door' || ne.act === 'holdDoor') {
         if (!ne.door) { toast('This world has no doors.'); return; }
-        ev.door = ne.door; ev.open = ne.act === 'holdDoor' && ne.dopen === 'close' ? 'full' : ne.dopen;
+        ev.door = ne.door; ev.open = ne.dopen === 'pct' ? `${Math.min(100, Math.max(1, +ne.dpct || 50))}%` : ne.act === 'holdDoor' && ne.dopen === 'close' ? 'full' : ne.dopen;
       }
       if (ne.act === 'interact') {
         if (ne.person.startsWith('group:')) ev.group = ne.person.slice(6); else if (ne.person !== 'nearest') ev.human = ne.person;
@@ -1242,9 +1244,9 @@ function stepFloor(d) {
   const lv = F.map(f => f.level), i = R.viewLevel == null ? lv.length - 1 : lv.indexOf(R.viewLevel);
   const j = Math.max(0, Math.min(lv.length - 1, i + d)); setFloor(j === lv.length - 1 && d > 0 ? null : lv[j]);
 }
-// The Doors and elevators window: every door with its state, buttons to close it, part-open it or open it wide, and to
-// have someone hold it for a robot (or let go); every elevator with its floor and buttons to call it and to open or
-// close its doors.
+// The Doors and elevators window: every door with its state, buttons to close it, part-open it or open it wide, its
+// opening in per cent, and a button to have someone hold it for a robot (or let go); every elevator with its floor and
+// buttons to call it and to open or close its doors.
 function paneDoors() {
   const p = $('[data-pane="doors"]'); p.replaceChildren();
   if (!sim) return;
@@ -1257,16 +1259,21 @@ function paneDoors() {
         ...[...L.levels].reverse().map(l => h('button', { class: 'btn', disabled: L.target === l && L.phase !== 'idle', onclick: () => { sim.callLift(L.id, l); paneDoors(); } }, lvName(l))),
         h('button', { class: 'btn', disabled: L.phase !== 'idle', onclick: () => { sim.liftDoors(L.id, 'toggle'); paneDoors(); } }, L.open ? 'Close doors' : 'Open doors')));
   }
-  if (sim.doors.length) p.append(h('h4', {}, 'Doors'), h('p', { class: 'sub' }, 'Click a door in the view to open or close it, or use the buttons. A closed door blocks its doorway for people and robots; a part-open one leaves the gap beside its leaf. Hold: the nearest free person opens it wide and holds it for the nearest robot.'));
+  if (sim.doors.length) p.append(h('h4', {}, 'Doors'), h('p', { class: 'sub' }, 'Click a door in the view to open or close it, or use the buttons. A closed door blocks its doorway for people and robots; a part-open one leaves the gap beside its leaf. The % field sets how far it is open. Hold: the nearest free person opens it (as far as it is open now, wide open if shut) and holds it for the nearest robot; changing the opening while it is held moves the holder with it.'));
   for (const st of sim.doorStates()) {
     const set = v => () => { sim.setDoor(st.id, v); paneDoors(); };
-    const hold = () => { const res = sim.holdDoor(st.holder ? { door: st.id, open: 'release' } : { door: st.id, open: 'full' }); if (res.error) toast(`Door not held: ${res.error}`); paneDoors(); };
-    const what = st.state === 'partial' ? `part open (${Math.round(st.open * 100)}%)` : st.state;
+    // (Hold: held as far open as the door is now, or wide open when it is shut)
+    const hold = () => { const res = sim.holdDoor(st.holder ? { door: st.id, open: 'release' } : { door: st.id, open: st.open > 0 ? st.open : 'full' }); if (res.error) toast(`Door not held: ${res.error}`); paneDoors(); };
+    // the opening in per cent: shuts, part-opens or opens the door (a person holding it moves with it; 0 lets go)
+    const pct = h('input', { class: 'f', type: 'number', min: 0, max: 100, step: 5, value: st.percent, style: 'width:64px', title: 'Opening (%)',
+      onchange: e => { const v = Math.min(100, Math.max(0, +e.target.value || 0)); sim.setDoor(st.id, v / 100); paneDoors(); } });
+    const what = st.state === 'partial' ? `part open (${st.percent}%)` : st.state;
     p.append(h('div', { style: 'display:flex;align-items:center;gap:6px;margin:3px 0;flex-wrap:wrap' },
       h('span', { style: 'flex:1;min-width:140px' }, st.label, h('span', { class: 'sub' }, ` · ${st.id}${R.env?.floors?.length > 1 ? ' · ' + lvName(st.level) : ''} · ${what}${st.holder ? ` · held by ${st.holder} for ${st.robot}` : ''}`)),
       h('button', { class: 'btn sm', 'aria-pressed': st.state === 'closed', onclick: set(false) }, 'Close'),
       h('button', { class: 'btn sm', 'aria-pressed': st.state === 'partial', onclick: set('partial') }, 'Partial'),
       h('button', { class: 'btn sm', 'aria-pressed': st.state === 'open', onclick: set(true) }, 'Open'),
+      pct, h('span', { class: 'sub' }, '%'),
       h('button', { class: 'btn sm', onclick: hold }, st.holder ? 'Let go' : 'Hold')));
   }
 }
@@ -1482,7 +1489,7 @@ const ros = new RosLink({
     else if (cmd === 'speed') { speed = Math.max(0.1, Math.min(8, +value || 1)); $('#speedSel').value = String(speed); }
     else if (cmd === 'load') { if (SCENARIOS.find(s => s.key === value)) loadPreset(value); else toast(`ROS asked for unknown scenario "${value}".`); }
     else if (cmd === 'seed') { scenario.seed = +value | 0; rebuild(false).then(renderPanes); }
-    // door <id> [open|close|toggle|partial|full|<0 to 1>]; lift <id> <level> | lift <id> open|close|toggle
+    // door <id> [open|close|toggle|partial|full|<0 to 1>|<n>%]; lift <id> <level> | lift <id> open|close|toggle
     else if (cmd === 'door') { const [id, a = 'toggle'] = String(value || '').split(/\s+/); if (!sim.setDoor(id, a)) toast(`ROS: no door "${id}"`); if (isOpen('doors')) paneDoors(); }
     else if (cmd === 'lift') {
       const [id, a] = String(value || '').split(/\s+/);
@@ -1490,7 +1497,7 @@ const ros = new RosLink({
       if (isOpen('doors')) paneDoors();
     }
   },
-  // /door/hold: "<door> [full|partial|<0 to 1>|release] [robot <id>] [human <id>] [group <id>] [follow]", or JSON with the
+  // /door/hold: "<door> [full|partial|<0 to 1>|<n>%|release] [robot <id>] [human <id>] [group <id>] [follow]", or JSON with the
   // fields of the holdDoor script event
   doorHold: data => {
     let spec = null;
@@ -1601,7 +1608,7 @@ function paneRos() {
       h('div', {}, '/sim/metrics /sim/status /sim/notes'), h('div', {}, '/robot_description ← URDF becomes a robot body'), h('div', {}, '/sim/control ← "play" | "pause" | "reset" | "load <key>" | "pose_robot <id>"'), h('div', {}, '/sim/scenario ← scenario JSON'),
       h('div', {}, '/humans/<person>/audio, audio_text ⇄ speech' + (ros.info && !ros.info.human_topics ? ' (off: human_topics:=false)' : '')),
       h('div', {}, '/interaction/start | response | end ← conversations'), h('div', {}, '/interaction/state  /sim/speech →'),
-      h('div', {}, '/door/hold ← "<door> full | partial | release"'), h('div', {}, '/door/state →'),
+      h('div', {}, '/door/hold ← "<door> full | partial | <n>% | release"'), h('div', {}, '/door/state →'),
       h('div', {}, 'Text to speech: ' + (ros.tts || (ros.connected ? 'none on the bridge' : '–')))),
     h('p', { class: 'note' }, 'The first robot in the scenario uses root topics and frames (/cmd_vel, odom, base_link), so Nav2 and RViz work with their defaults. Other robots are namespaced by id.'),
   ].filter(Boolean));
@@ -1852,7 +1859,7 @@ function loop() {
       'Sensor rates hold in simulation time, and ROS follows /clock. Lower sensor rates, samples or image sizes in the Sensors card, or switch off sensors not needed, to speed it up.' : '';
     updateStatus(); readout();
     if (isOpen('results')) liveTable();
-    if (isOpen('doors') && !document.querySelector('[data-pane="doors"]:hover')) paneDoors();
+    if (isOpen('doors') && !document.querySelector('[data-pane="doors"]:hover') && !document.activeElement?.closest?.('[data-pane="doors"] input')) paneDoors();
     if (talkDirty || isOpen('talk')) { refreshTalk(); talkDirty = false; }
     $('#scenarioSel').value = presetKey || '__custom';
   }

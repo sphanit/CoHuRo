@@ -235,12 +235,12 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <main id="top" class="page">
 <p class="crumb" data-part="3">Part 3 · Building scenarios</p>
 <h1 id="worlds">Worlds</h1>
-<p>Below the scenario settings, the <strong>World</strong> window chooses where the scenario takes place: its <code>Place</code>, lighting, floor material and obstacles. In a scenario file all of this is the <code>env</code> object.</p>
-<p>A world is made of three things:</p>
+<p>Below the scenario settings, the <strong>World</strong> window chooses where the scenario takes place. It sets the <code>Place</code>, the lighting, the floor material and the obstacles. In a scenario file, all of this is the <code>env</code> object.</p>
+<p>A world is made of three parts.</p>
 <ol>
-<li><strong>The walkable area</strong>: where people and robots can be. Everything outside it is solid, and indoor places draw walls along its edge. The built-in places compute it from their options; a custom layout lists it as rectangles in <a href="#the-walkable-area-walk"><code>walk</code></a>.</li>
-<li><strong>Obstacles</strong> standing on it: furniture, columns, partitions, doors (<a href="#obstacles">Obstacles</a>).</li>
-<li><strong>Looks</strong>: lighting, the floor material, a ceiling or open sky, and the decoration of the built-in places (buildings around the plaza, doors along the hallways, the station's departure board).</li>
+<li><strong>The walkable area</strong> is where people and robots can be. Everything outside it is solid, and indoor places draw walls along its edge. The built-in places compute it from their options, and a custom layout lists it as rectangles in <a href="#the-walkable-area-walk"><code>walk</code></a>.</li>
+<li><strong>Obstacles</strong> stand on the walkable area, such as furniture, columns, partitions and doors (<a href="#obstacles">Obstacles</a>).</li>
+<li><strong>The looks</strong> cover the lighting, the floor material, a ceiling or an open sky, and the decoration of the built-in places. Examples of decoration are the buildings around the plaza, the doors along the hallways and the departure board of the station.</li>
 </ol>
 <h2 id="built-in-places">Built-in places</h2>
 <div class="table"><table>
@@ -256,25 +256,25 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td>City plaza</td>
 <td><code>plaza</code></td>
-<td>Size: <code>size</code> [w, d] (default [30, 20] m)</td>
+<td><code>size</code> [w, d] sets the size (30 × 20 m by default).</td>
 <td>Day, sunset, overcast, night (street lamps)</td>
 </tr>
 <tr>
 <td>Hallways</td>
 <td><code>corridor</code></td>
-<td><code>layout</code>: <code>straight</code>, <code>L</code>, <code>T</code>, <code>cross</code>; <code>width</code> (3 m); <code>length</code> (24 m, JSON only)</td>
+<td><code>layout</code> is <code>straight</code>, <code>L</code>, <code>T</code> or <code>cross</code>. <code>width</code> is 3 m by default, and <code>length</code> (24 m) is set only in JSON.</td>
 <td>Bright, warm, dim</td>
 </tr>
 <tr>
 <td>Rooms with doorway</td>
 <td><code>doorway</code></td>
-<td><code>doorWidth</code> (1.2 m): two 9 × 8 m rooms joined by one door</td>
+<td>Two rooms of 9 × 8 m are joined by one door of <code>doorWidth</code> (1.2 m).</td>
 <td>Bright, warm, dim</td>
 </tr>
 <tr>
 <td>Train station hall</td>
 <td><code>station</code></td>
-<td>40 × 24 m, 9 m ceiling</td>
+<td>40 × 24 m with a 9 m ceiling</td>
 <td>Bright, warm, dim</td>
 </tr>
 <tr>
@@ -286,21 +286,21 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td>Warehouse</td>
 <td><code>warehouse</code></td>
-<td>30 × 20 m, 8 m ceiling</td>
+<td>30 × 20 m with an 8 m ceiling</td>
 <td>Bright, warm, dim</td>
 </tr>
 <tr>
 <td>Custom layout / mesh</td>
 <td><code>custom</code></td>
-<td>Your own walkable area, floors and mesh (below)</td>
+<td>Your own walkable area, floors and mesh (see below)</td>
 <td>Indoor or outdoor sets</td>
 </tr>
 </tbody>
 </table></div>
-<p><code>Floor</code> (<code>floor</code>) overrides the floor material: <code>paving</code> (stone), <code>concrete</code>, <code>tiles</code> (polished), <code>vinyl</code>, <code>carpet</code> (tiles) or <code>wood</code> (oak boards). <code>Furniture</code> (<code>props</code>, default true) turns the preset's own furniture on or off; obstacles you add are always kept. <code>Lighting</code> (<code>lighting</code>) is one of the place's moods; the first one listed is the default. Worlds from the library appear in the <code>Place</code> list marked ★ (see <a href="#adding-a-world-to-the-library">Adding a world to the library</a>).</p>
+<p><code>Floor</code> (<code>floor</code>) overrides the floor material. It can be <code>paving</code> (stone), <code>concrete</code>, <code>tiles</code> (polished), <code>vinyl</code>, <code>carpet</code> (tiles) or <code>wood</code> (oak boards). <code>Furniture</code> (<code>props</code>, true by default) turns the furniture of the preset on or off, while the obstacles you add are always kept. <code>Lighting</code> (<code>lighting</code>) is one of the moods of the place, and the first one listed is the default. Worlds from the library appear in the <code>Place</code> list marked with ★ (see <a href="#adding-a-world-to-the-library">Adding a world to the library</a>).</p>
 <h2 id="obstacles">Obstacles</h2>
 <p>Pick a type from the palette in the World window and click the floor to place it. <code>Rotation</code> applies to new placements, and <code>Remove by clicking</code> deletes the nearest obstacle.</p>
-<p>The first edit converts the preset's furniture into an explicit list in the scenario (<code>env.obstacles</code>), so every item can then be moved or deleted.</p>
+<p>The first edit converts the furniture of the preset into an explicit list in the scenario (<code>env.obstacles</code>). After that, every item can be moved or deleted.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -349,7 +349,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><code>lamp</code></td>
-<td>circle r 0.15 (lights up at night)</td>
+<td>circle r 0.15 (it lights up at night)</td>
 <td><code>bin</code></td>
 <td>circle r 0.25</td>
 </tr>
@@ -361,13 +361,13 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 <tr>
 <td><code>glass</code></td>
-<td>2.0 × 0.1 full-height glass wall; <code>"h": 1.1</code> makes a glass balustrade</td>
+<td>2.0 × 0.1 full-height glass wall. With <code>"h": 1.1</code>, it becomes a glass balustrade.</td>
 <td><code>board</code></td>
 <td>1.8 × 0.6 whiteboard on wheels</td>
 </tr>
 <tr>
 <td><code>stairs</code></td>
-<td>1.4 × 4.0 decorative flight rising along its depth; <code>"down": true</code> for a stairwell going down (for stairs people walk, see <a href="#several-floors-stairs-and-elevators">Several floors</a>)</td>
+<td>1.4 × 4.0 decorative flight that rises along its depth. With <code>"down": true</code>, it is a stairwell going down. For stairs that people walk, see <a href="#several-floors-stairs-and-elevators">Several floors</a>.</td>
 <td><code>elevator</code></td>
 <td>2.2 × 2.0 decorative lift doors in a wall block</td>
 </tr>
@@ -375,35 +375,35 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <td><code>kitchen</code></td>
 <td>3.0 × 0.65 kitchenette with a fridge</td>
 <td><code>door</code></td>
-<td>1.0 × 0.12 door that opens and closes (below)</td>
+<td>1.0 × 0.12 door that opens and closes (see below)</td>
 </tr>
 <tr>
 <td><code>workdesk</code></td>
-<td>1.4 × 1.3 one desk and its chair</td>
+<td>1.4 × 1.3, one desk and its chair</td>
 <td><code>cabinet</code></td>
 <td>0.9 × 0.45 tall cabinet</td>
 </tr>
 <tr>
 <td><code>sofa</code></td>
-<td>2.0 × 0.85, seats along it</td>
+<td>2.0 × 0.85, with seats along it</td>
 <td><code>sign</code></td>
-<td>blocks nothing: a <code>label</code> plate on a wall or over a doorway</td>
+<td>It blocks nothing. It is a <code>label</code> plate on a wall or over a doorway.</td>
 </tr>
 </tbody>
 </table></div>
-<p>In JSON: <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>.</p>
+<p>In JSON, an obstacle is written as <code>{ "type": "desk", "x": 2, "z": -3, "rot": 90 }</code>.</p>
 <ul>
-<li><code>x</code>, <code>z</code> are the centre and <code>rot</code> the rotation in degrees. Circles take an optional <code>r</code>; boxes take optional <code>w</code> (along x before rotation) and <code>d</code> (along z).</li>
-<li>Doors, elevators, kitchens, cabinets, sofas and signs face +z before their rotation; <code>door</code>, <code>sign</code> and <code>elevator</code> take a <code>label</code>.</li>
-<li><code>level</code> puts it on another floor (default 0). Obstacles listed under a floor in <code>levels[]</code> get that floor's level.</li>
+<li><code>x</code> and <code>z</code> are the centre, and <code>rot</code> is the rotation in degrees. Circles take an optional <code>r</code>. Boxes take an optional <code>w</code> (along x before rotation) and <code>d</code> (along z).</li>
+<li>Doors, elevators, kitchens, cabinets, sofas and signs face +z before their rotation. <code>door</code>, <code>sign</code> and <code>elevator</code> take a <code>label</code>.</li>
+<li><code>level</code> puts the obstacle on another floor (0 by default). Obstacles listed under a floor in <code>levels[]</code> get the level of that floor.</li>
 <li>An unknown <code>type</code> becomes a <code>pillar</code>.</li>
 </ul>
-<p>People with the <code>sit</code> task can sit at desk pods (4 chairs), work desks (1), round tables (3), benches (one place per 0.6 m) and sofas (one per 0.7 m).</p>
-<p><strong>Doors.</strong> A <code>door</code> stands in a doorway with one or two hinged leaves. It can be closed, part open or wide open, and people and robots replan whenever that changes:</p>
+<p>People with the <code>sit</code> task can sit at desk pods (4 chairs), work desks (1), round tables (3), benches (one place per 0.6 m) and sofas (one place per 0.7 m).</p>
+<p><strong>Doors.</strong> A <code>door</code> stands in a doorway with one or two hinged leaves. It can be closed, part open or wide open, and people and robots replan whenever this changes.</p>
 <ul>
-<li><strong>Closed</strong>: the door blocks the whole doorway.</li>
-<li><strong>Part open</strong>: each leaf that opens stands at its angle and blocks where it stands. The way through is the gap between the leaf's edge and the opposite jamb.</li>
-<li><strong>Wide open</strong>: only a fixed leaf still blocks.</li>
+<li><strong>Closed.</strong> The door blocks the whole doorway.</li>
+<li><strong>Part open.</strong> Each leaf that opens stands at its angle and blocks where it stands. The way through is the gap between the edge of the leaf and the opposite jamb.</li>
+<li><strong>Wide open.</strong> Only a fixed leaf still blocks.</li>
 </ul>
 <div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">4.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-18.15</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.9</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span>
 <span class="p">{</span><span class="w"> </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;x&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">15.2</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;z&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">-11.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;w&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">1.4</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;rot&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;double&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;style&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;glass&quot;</span><span class="p">,</span>
@@ -420,39 +420,39 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>id</code></td>
-<td>Name used to open and close it (the label when not given)</td>
+<td>Name used to open and close the door. Without it, the label is used.</td>
 </tr>
 <tr>
 <td><code>open</code></td>
-<td>How far it is open when the scenario starts: <code>false</code> (default), <code>true</code>, <code>"partial"</code> or a number from 0 (closed) to 1 (wide open)</td>
+<td>How far the door is open when the scenario starts. It is <code>false</code> (the default), <code>true</code>, <code>"partial"</code>, a number from 0 (closed) to 1 (wide open), or a percentage (<code>"60%"</code>, or a number above 1 such as <code>60</code>).</td>
 </tr>
 <tr>
 <td><code>partial</code></td>
-<td>How far <code>"partial"</code> opens it, from 0 to 1 (default 0.5: the leaves at about 43°)</td>
+<td>How far <code>"partial"</code> opens the door, from 0 to 1 or as a percentage such as <code>"35%"</code>. By default it is 0.5, which puts the leaves at about 43°.</td>
 </tr>
 <tr>
 <td><code>double</code></td>
-<td>Two leaves</td>
+<td>The door has two leaves.</td>
 </tr>
 <tr>
 <td><code>fixed</code></td>
-<td>With <code>double</code>: <code>left</code> or <code>right</code> keeps that leaf shut, so only the other one opens</td>
+<td>With <code>double</code>, <code>left</code> or <code>right</code> keeps that leaf shut, so that only the other one opens.</td>
 </tr>
 <tr>
 <td><code>leaf</code></td>
-<td>With <code>fixed</code>: the width of the leaf that opens (default half the door); the fixed leaf fills the rest</td>
+<td>With <code>fixed</code>, this is the width of the leaf that opens (half the door by default). The fixed leaf fills the rest.</td>
 </tr>
 <tr>
 <td><code>hinge</code></td>
-<td>A single leaf's hinge side: <code>left</code> (default) or <code>right</code></td>
+<td>The hinge side of a single leaf, which is <code>left</code> (the default) or <code>right</code></td>
 </tr>
 <tr>
 <td><code>swing</code></td>
-<td><code>back</code> (default): the leaves open away from the door's front; <code>front</code>: towards it</td>
+<td>With <code>back</code> (the default), the leaves open away from the front of the door. With <code>front</code>, they open towards it.</td>
 </tr>
 <tr>
 <td><code>style</code></td>
-<td><code>glass</code> for smoked-glass leaves in an aluminium frame, with a solid dark band across them at 1.1–1.4 m so camera images show at a glance whether the door is shut or open (default wood)</td>
+<td>With <code>glass</code>, the leaves are smoked glass in an aluminium frame, and the default is wood. Glass leaves have a solid dark band across them at 1.1–1.4 m, so that camera images show at a glance whether the door is shut or open.</td>
 </tr>
 <tr>
 <td><code>label</code></td>
@@ -460,23 +460,24 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 </tr>
 </tbody>
 </table></div>
-<p>The front is the side the door faces (+z before its rotation), and left and right are as seen from the front.</p>
-<p>A leaf of width <em>w</em> opened to angle <em>a</em> leaves a gap of about <em>w</em> · sin <em>a</em>, less the leaf's thickness. For example, a 0.9 m door that is half open (<code>"partial"</code>) leaves about 0.5 m. A person fits through that, but most robots need the door nearly wide open. A robot plans with its radius plus 8 cm on each side: the service robot needs about 0.75 m, a 0.76 m wide URDF robot about 0.9 m.</p>
-<p>Give the door a doorway: a rectangle of the walkable area through the wall where the door stands (see <a href="#the-walkable-area-walk">The walkable area</a>). There are several ways to set a door:</p>
+<p>The front is the side that the door faces (+z before its rotation), and left and right are as seen from the front.</p>
+<p>A leaf of width <em>w</em> opened to the angle <em>a</em> leaves a gap of about <em>w</em> · sin <em>a</em>, minus the thickness of the leaf. For example, a 0.9 m door that is half open (<code>"partial"</code>) leaves about 0.5 m. A person fits through that gap, but most robots need the door nearly wide open. A robot plans with its radius plus 8 cm on each side. Hence, the service robot needs about 0.75 m, and a URDF robot 0.76 m wide needs about 0.9 m.</p>
+<p>Give the door a doorway, which is a rectangle of the walkable area through the wall where the door stands (see <a href="#the-walkable-area-walk">The walkable area</a>). A door can be set in the following ways.</p>
 <ul>
-<li><strong>In the page</strong>: View → Doors and elevators (Close, Partial, Open), or click the door to open or close it.</li>
-<li><strong>Script events</strong>: <code>{ "t": 20, "do": "door", "door": "R3", "open": "partial" }</code>.</li>
-<li><strong>ROS</strong>: <code>/sim/control "door R3 partial"</code>.</li>
+<li><strong>In the page</strong>, use View → Doors and elevators (Close, Partial, Open, and a % field for the exact opening), or click the door to open or close it.</li>
+<li><strong>Script events</strong> such as <code>{ "t": 20, "do": "door", "door": "R3", "open": "partial" }</code>, or with <code>"open": "60%"</code>.</li>
+<li><strong>ROS</strong>, with <code>/sim/control "door R3 partial"</code> or <code>/sim/control "door R3 60%"</code>.</li>
 </ul>
-<p>A person can also open a door and hold it for a robot; see <a href="#people-holding-doors">People holding doors</a> below.</p>
-<p><strong>Robots at closed doors.</strong> A robot whose only way to its goal is through a door that is closed, or too little open for it, drives up to that door and waits in front of it. It goes on as soon as the door opens enough. Waiting there doesn't count as frozen in the <a href="results.html#metrics">metrics</a>, and the <code>waitingDoor</code> <a href="scenario-files.html#events">trigger</a> fires once it is there. People don't open doors on their own: a group whose way is through a closed door stays on its side.</p>
+<p>Wherever an opening is given, it can be a percentage, either as <code>"60%"</code> or as a number above 1 (<code>60</code>), which is read as per cent. Numbers from 0 to 1 are fractions of wide open. <code>/door/state</code> reports both values (<code>open</code> and <code>percent</code>).</p>
+<p>A person can also open a door and hold it for a robot, as described in <a href="#people-holding-doors">People holding doors</a> below.</p>
+<p><strong>Robots at closed doors.</strong> A robot whose only way to its goal is through a door that is closed, or too little open for it, drives up to that door and waits in front of it. It goes on as soon as the door opens enough. Waiting there doesn't count as frozen in the <a href="results.html#metrics">metrics</a>, and the <code>waitingDoor</code> <a href="scenario-files.html#events">trigger</a> fires once the robot is there. People don't open doors on their own, so a group whose way goes through a closed door stays on its side.</p>
 <h3 id="people-holding-doors">People holding doors</h3>
-<p>The <code>holdDoor</code> <a href="scenario-files.html#events">script event</a> has a person open a door and hold it for a robot. The person:</p>
+<p>The <code>holdDoor</code> <a href="scenario-files.html#events">script event</a> makes a person open a door and hold it for a robot. The person does the following.</p>
 <ol>
-<li>walks to the door, on their side of it;</li>
-<li>opens it, either wide (<code>"full"</code>, the default), part way (<code>"partial"</code>) or to a number from 0 to 1;</li>
-<li>stands beside the leaf, on the side it swings to and out of the way, facing the robot, and says "After you.";</li>
-<li>lets go once the robot is through: the robot says "Thank you!", and the person closes the door as soon as nobody is in its way and goes back to what they were doing.</li>
+<li>They walk to the door, on their own side of it.</li>
+<li>They open it wide (<code>"full"</code>, the default), part way (<code>"partial"</code>), to a number from 0 to 1, or to a percentage (<code>"35%"</code>).</li>
+<li>They stand by the leaf on the side to which it swings, out of the way, and hold its handle. Where there is room, they stand side-on beside the leaf and face between its edge and the robot. When a wide-open leaf stands close to a wall, they stand just past its edge and face the robot. Then they say "After you.".</li>
+<li>They let go once the robot is through. The robot says "Thank you!", and the person closes the door as soon as nobody is in its way and goes back to what they were doing.</li>
 </ol>
 <div class="hl"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;when&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;waitingDoor&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;do&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;holdDoor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;door&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_door&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;robot&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;r1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;open&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;partial&quot;</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
@@ -491,43 +492,59 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>door</code></td>
-<td>The door's id</td>
+<td>The id of the door</td>
 </tr>
 <tr>
 <td><code>open</code></td>
-<td><code>"full"</code> (default), <code>"partial"</code>, a number from 0 to 1, or <code>"release"</code> (let go now)</td>
+<td>It is <code>"full"</code> (the default), <code>"partial"</code>, a number from 0 to 1, or a percentage (<code>"35%"</code>, or a number above 1). With <code>"release"</code>, the person lets go now.</td>
 </tr>
 <tr>
 <td><code>robot</code></td>
-<td>Who it is held for (default: the robot nearest the door on its floor)</td>
+<td>The robot for which the door is held. By default, it is the robot nearest the door on its floor.</td>
 </tr>
 <tr>
 <td><code>human</code> / <code>group</code></td>
-<td>Who holds it: a person's id, or the member of a group nearest the door. Default: the nearest person walking about within <code>range</code> (15 m) on the door's floor</td>
+<td>The person who holds the door, given as a person's id, or as the member of a group nearest the door. By default, it is the nearest person walking about within <code>range</code> (15 m) on the floor of the door.</td>
 </tr>
 <tr>
 <td><code>release</code></td>
-<td><code>"close"</code> (default): close the door after the robot; <code>"leave"</code>: leave it as it is</td>
+<td>With <code>"close"</code> (the default), the person closes the door after the robot. With <code>"leave"</code>, they leave it as it is.</td>
 </tr>
 <tr>
 <td><code>timeout</code></td>
-<td>Seconds before they give up and let go (default 90)</td>
+<td>Seconds before the person gives up and lets go (90 by default)</td>
 </tr>
 <tr>
 <td><code>follow</code></td>
-<td><code>true</code>: first come to the robot and walk behind it until it is within 3 m of the door, then open it. Someone on the far side of a shut door (in the room the robot asks into) goes straight to the door</td>
+<td>With <code>true</code>, the person first comes to the robot and walks behind it until it is within 3 m of the door, and then opens it. However, someone on the far side of a shut door (in the room into which the robot asks) goes straight to the door.</td>
 </tr>
 <tr>
 <td><code>say</code>, <code>thanks</code></td>
-<td>The holder's line and the robot's (<code>""</code> for none)</td>
+<td>The line of the holder and the line of the robot (<code>""</code> for none)</td>
 </tr>
 </tbody>
 </table></div>
-<p><strong>Switching while held.</strong> A second <code>holdDoor</code> for a door someone is holding changes how far they hold it open. Setting the door directly does the same, for example with View → Doors and elevators or <code>/sim/control "door corridor_door 1"</code>. So a person can hold it part open, too narrow for the robot, and then open it wide while the robot waits.</p>
-<p><strong>When the gap is narrow.</strong> If the gap is too narrow for the person to walk through to the far side, they hold the door from their own side. They cross over once it is opened wider. From ROS the same commands go on <code>/door/hold</code> (see <a href="ros2.html#topics">ROS 2</a>), and <code>/door/state</code> reports every door and who holds it.</p>
+<p><strong>Switching while held.</strong> A second <code>holdDoor</code> for a door that someone is holding changes how far they hold it open. Setting the door directly does the same, for example with the % field in View → Doors and elevators or with <code>/sim/control "door corridor_door 70%"</code>. Shutting the door makes them let go. Hence, a person can hold the door part open, too narrow for the robot, and then open it wide while the robot waits. The person moves the door to the new opening by hand, as follows.</p>
+<ul>
+<li>They keep hold of the handle and face it. To open the door further, they step backwards and pull the leaf with them. To close it, they walk forwards and push it.</li>
+<li>The leaf turns only as far as they have walked, at a walking pace of at most 0.45 m/s at the person. Hence, a move takes one to three seconds.</li>
+<li>When their place at the new opening is past the free edge of the leaf (a door opened wide near a wall), they go round the edge as they go. The leaf never comes into them.</li>
+<li>For the robot, the door opens when the move is over and closes when it starts. Therefore, the robot never plans through a leaf that is still in its way.</li>
+</ul>
+<p>When the person does not have the handle in hand (they are still walking to their place), the door is set at once. If the leaf would then swing through them, they first walk to where they will stand, out of its way, and the door moves once they are clear (after 8 s at the latest). The same happens when someone stands in their way for 3 s while they move the door, but the door then stays where they got it to until they are clear.</p>
+<p><strong>Which hand.</strong> The person holds the handle with the hand on the leaf's side. This is the right hand for a leaf that is hinged on the right as seen from the side to which it swings, and the left hand for a door the other way round. The hand reaches out as they open the door. It grips the handle with a straight wrist and the fingers round it, and it follows the leaf while the leaf swings. They keep hold while they move the door to a new opening. When the door is set without them and they have to stand somewhere else, they let go while they walk there. They take hold again once they have stopped and turned the way they face. The hand comes down when they let go of the door.</p>
+<p><strong>Asking in words.</strong> The robot can also ask the person in its own words. A line of the robot that asks about the door is heard by the person who holds a door for it (or who holds one within 6 m of it). Otherwise, it is heard by the person with whom the robot is talking, once that person has accepted. The person says "Sure." when the line is over, and then does what it asks. The line can come from the Talk window, from ROS speech (<code>audio_text</code>) or from a script. The following lines work, and similar wording works too.</p>
+<ul>
+<li>"Could you open the door fully?", "Please open it all the way." and "Could you keep the door wide open?" make the person open the door wide.</li>
+<li>"Open it to 70 percent." and "Can you hold it at 60%?" make them hold it at that opening.</li>
+<li>"Half open is enough." makes them hold it half open, and "A bit wider, please." opens it 30 percent further.</li>
+<li>"You can let go now." and "Close the door, please." make them say "Okay." and let go.</li>
+</ul>
+<p>A line with a negation in it, such as "No need to open it", asks nothing. A person in a conversation who is asked to open a door holds it while the conversation goes on. Only the text of a line is read, so audio without text asks nothing.</p>
+<p><strong>When the gap is narrow.</strong> If the gap is too narrow for the person to walk through to the far side, they hold the door from their own side. They cross over once it is opened wider. From ROS, the same commands go on <code>/door/hold</code> (see <a href="ros2.html#topics">ROS 2</a>), and <code>/door/state</code> reports every door and who holds it.</p>
 <h2 id="the-walkable-area-walk">The walkable area: <code>walk</code></h2>
-<p>Choose <code>Custom layout / mesh</code> as the <code>Place</code> (<code>"preset": "custom"</code>) to draw your own building. Its floor plan is <code>walk</code>: a list of rectangles whose <strong>union is where people and robots can be</strong>. Everything outside every rectangle is solid: people and robots never go there, planners route around it, lidars see it as a wall, and <code>/map</code> marks it occupied.</p>
-<p>Each rectangle is <code>[x min, z min, x max, z max]</code> in metres (see <a href="scenario-files.html#coordinates">Coordinates</a>). Rectangles that overlap or touch join into one space, so rooms, corridors and L, T or U shapes are built from a few of them:</p>
+<p>Choose <code>Custom layout / mesh</code> as the <code>Place</code> (<code>"preset": "custom"</code>) to draw your own building. Its floor plan is <code>walk</code>, which is a list of rectangles whose <strong>union is where people and robots can be</strong>. Everything outside every rectangle is solid. People and robots never go there, planners route around it, lidars see it as a wall, and <code>/map</code> marks it as occupied.</p>
+<p>Each rectangle is <code>[x min, z min, x max, z max]</code> in metres (see <a href="scenario-files.html#coordinates">Coordinates</a>). Rectangles that overlap or touch join into one space. Hence, rooms, corridors and L, T or U shapes are built from a few rectangles, as in the example below.</p>
 <div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-9</span><span class="p">,</span><span class="w"> </span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mf">-1.5</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">1.5</span><span class="p">]],</span>
@@ -540,19 +557,19 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <span class="p">}</span>
 </code></pre></div>
 
-<p>This is the Robotics lab world (<code>lab_urdf</code> scenario): an 18 × 12 m room, <code>[-9, -6, 9, 6]</code>, with a 3 m wide corridor, <code>[9, -1.5, 15, 1.5]</code>, leaving its east wall.</p>
-<figure><img loading="lazy" alt="The walkable area of a custom layout" src="img/walk.svg" /><figcaption>Left: the two rectangles of walk. Right: their union is the floor, walls run along its outline (none where the corridor meets the room), and everything outside is solid</figcaption></figure>
-<p>How it is used:</p>
+<p>This is the Robotics lab world of the <code>lab_urdf</code> scenario. It is a room of 18 × 12 m (<code>[-9, -6, 9, 6]</code>), with a 3 m wide corridor (<code>[9, -1.5, 15, 1.5]</code>) that leaves its east wall.</p>
+<figure><img loading="lazy" alt="The walkable area of a custom layout" src="img/walk.svg" /><figcaption>On the left are the two rectangles of walk. On the right, their union is the floor, walls run along its outline (except where the corridor meets the room), and everything outside is solid</figcaption></figure>
+<p>The walkable area is used in the following ways.</p>
 <ul>
-<li><strong>Walls</strong> are drawn along the outline of the union (with <code>"walls": true</code>, the default without a mesh). Where two rectangles meet there is no wall, so a corridor opens into a room.</li>
-<li><strong>Two rooms with a wall between them</strong> are two rectangles with a gap, the wall's thickness, between them, joined by a third, narrow rectangle through the gap: the doorway. Put a <a href="#obstacles"><code>door</code></a> in it to open and close it.</li>
-<li><strong>Obstacles</strong> stand on the walkable area and block their footprint. Placing an obstacle outside it has no effect on movement.</li>
-<li><strong>Floors and walls are on a 10 cm grid</strong> for movement and planning, so make passages a little wider than a body (at least about 0.8 m for people, more for robots), and leave gaps of at least 0.2 m between rectangles that should be separated by a wall.</li>
-<li><strong>Stairs and elevator cars</strong> add their own rectangles to the floors they serve; they don't need to be in <code>walk</code> (see <a href="#several-floors-stairs-and-elevators">Several floors</a>).</li>
-<li><strong>Without <code>walk</code></strong>, a custom layout is a 20 × 16 m room (<code>[-10, -8, 10, 8]</code>), or, with a world mesh, the mesh's footprint. With a mesh, <code>walk</code> restricts where people and robots may go inside it, for example to one floor of a scanned building.</li>
-<li><strong>Only custom layouts read <code>walk</code>.</strong> The built-in places compute their own from their options, and switching the <code>Place</code> to a built-in one removes it.</li>
+<li><strong>Walls</strong> are drawn along the outline of the union (with <code>"walls": true</code>, which is the default without a mesh). There is no wall where two rectangles meet, so that a corridor opens into a room.</li>
+<li><strong>Two rooms with a wall between them</strong> are two rectangles with a gap between them as thick as the wall. A third, narrow rectangle through the gap joins them and forms the doorway. Put a <a href="#obstacles"><code>door</code></a> in it to open and close it.</li>
+<li><strong>Obstacles</strong> stand on the walkable area and block their footprint. An obstacle placed outside it has no effect on movement.</li>
+<li><strong>Floors and walls are on a 10 cm grid</strong> for movement and planning. Therefore, make passages a little wider than a body (at least about 0.8 m for people, and more for robots). Further, leave gaps of at least 0.2 m between rectangles that should be separated by a wall.</li>
+<li><strong>Stairs and elevator cars</strong> add their own rectangles to the floors that they serve, so they don't need to be in <code>walk</code> (see <a href="#several-floors-stairs-and-elevators">Several floors</a>).</li>
+<li><strong>Without <code>walk</code></strong>, a custom layout is a room of 20 × 16 m (<code>[-10, -8, 10, 8]</code>), or the footprint of the mesh when there is a world mesh. With a mesh, <code>walk</code> restricts where people and robots may go inside it, for example to one floor of a scanned building.</li>
+<li><strong>Only custom layouts read <code>walk</code>.</strong> The built-in places compute their own walkable area from their options, and switching the <code>Place</code> to a built-in one removes <code>walk</code>.</li>
 </ul>
-<p>In the World window, the <strong>Walkable area</strong> list under <code>Custom layout / mesh</code> is this list: four numbers per rectangle, <code>+ Rectangle</code> to add one (it starts next to the last), <code>×</code> to remove one. The other fields of a custom layout:</p>
+<p>In the World window, the <strong>Walkable area</strong> list under <code>Custom layout / mesh</code> is this list. It has four numbers per rectangle. <code>+ Rectangle</code> adds a rectangle, which starts next to the last one, and <code>×</code> removes one. The other fields of a custom layout are listed below.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -565,42 +582,42 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>walk</code></td>
 <td>a 20 × 16 m room</td>
-<td>Rectangles <code>[x min, z min, x max, z max]</code> in metres. Their union is walkable; everything else is solid.</td>
+<td>Rectangles <code>[x min, z min, x max, z max]</code> in metres. Their union is walkable, and everything else is solid.</td>
 </tr>
 <tr>
 <td><code>walls</code></td>
 <td>true without a mesh</td>
-<td>Draw walls around the walkable area</td>
+<td>Walls are drawn around the walkable area.</td>
 </tr>
 <tr>
 <td><code>outdoor</code></td>
 <td>false</td>
-<td>Sky, sun and city surroundings instead of a ceiling and indoor lights</td>
+<td>The layout gets sky, sun and city surroundings instead of a ceiling and indoor lights.</td>
 </tr>
 <tr>
 <td><code>ceiling</code></td>
 <td>3 (0 outdoors)</td>
-<td>Ceiling height for indoor layouts (m)</td>
+<td>Ceiling height of indoor layouts (m)</td>
 </tr>
 <tr>
 <td><code>model</code></td>
 <td></td>
-<td>A world mesh: see <a href="#importing-a-world-mesh">Importing a world mesh</a></td>
+<td>A world mesh, as described in <a href="#importing-a-world-mesh">Importing a world mesh</a></td>
 </tr>
 <tr>
 <td><code>floor</code>, <code>lighting</code>, <code>obstacles</code></td>
 <td></td>
-<td>As for the built-in places</td>
+<td>They work as for the built-in places.</td>
 </tr>
 <tr>
 <td><code>storey</code>, <code>levelLabel</code>, <code>voids</code>, <code>levels</code>, <code>stairs</code>, <code>lifts</code></td>
 <td></td>
-<td>More floors: see below</td>
+<td>They add more floors, as described below.</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="several-floors-stairs-and-elevators">Several floors, stairs and elevators</h2>
-<p>A custom layout can have more than one floor. The layout's own <code>walk</code>, <code>voids</code> and <code>obstacles</code> are floor 0. <code>levels</code> adds floors above or below it, <code>storey</code> metres apart, each with its own <code>walk</code>. Level -1 is the floor below, 1 the floor above.</p>
+<p>A custom layout can have more than one floor. The layout's own <code>walk</code>, <code>voids</code> and <code>obstacles</code> form floor 0. <code>levels</code> adds floors above or below it, <code>storey</code> metres apart, and each one has its own <code>walk</code>. Level -1 is the floor below, and level 1 is the floor above.</p>
 <div class="hl"><pre><span></span><code><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;ceiling&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">2.8</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;storey&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">3.3</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;levelLabel&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;First floor&quot;</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">&quot;walk&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">-6</span><span class="p">,</span><span class="w"> </span><span class="mi">-12</span><span class="p">,</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mf">-10.5</span><span class="p">,</span><span class="w"> </span><span class="mf">6.4</span><span class="p">,</span><span class="w"> </span><span class="mf">-8.6</span><span class="p">]],</span>
@@ -624,74 +641,90 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tbody>
 <tr>
 <td><code>storey</code></td>
-<td>Floor-to-floor height (default 3.3 m). A lower floor's walls and ceiling stop 0.25 m under the floor above (the slab).</td>
+<td>Height from floor to floor (3.3 m by default). The walls and ceiling of a lower floor stop 0.25 m under the floor above, which is the slab.</td>
 </tr>
 <tr>
 <td><code>levelLabel</code></td>
-<td>Name of floor 0 in the View menu (default <code>Level 0</code>)</td>
+<td>Name of floor 0 in the View menu (<code>Level 0</code> by default)</td>
 </tr>
 <tr>
 <td><code>voids</code></td>
-<td>Rectangles of a floor with no floor in them: open to the floor below, which shows through. They are cut out of that floor's walkable area, so nobody walks into one (except on a flight of stairs that goes down through it). Edge them with glass balustrades (<code>"type": "glass", "h": 1.1</code>).</td>
+<td>Rectangles of a floor that have no floor in them. They are open to the floor below, which shows through. They are cut out of the walkable area of that floor, so that nobody walks into one, except on a flight of stairs that goes down through it. Edge them with glass balustrades (<code>"type": "glass", "h": 1.1</code>).</td>
 </tr>
 <tr>
 <td><code>levels[]</code></td>
-<td><code>{ level, label, walk, voids, obstacles }</code> for each other floor. <code>level</code> is a whole number other than 0; <code>label</code> defaults to <code>Level &lt;n&gt;</code>.</td>
+<td><code>{ level, label, walk, voids, obstacles }</code> for each other floor. <code>level</code> is a whole number other than 0, and <code>label</code> is <code>Level &lt;n&gt;</code> by default.</td>
 </tr>
 <tr>
 <td><code>stairs[]</code></td>
-<td>A flight: its rectangle <code>x0, z0, x1, z1</code>, the way it goes <code>down</code> (<code>+x</code>, <code>-x</code>, <code>+z</code>, <code>-z</code>; default <code>+x</code>), the floors it joins (<code>top</code>, default 0; <code>bottom</code>, default <code>top - 1</code>) and an optional <code>id</code>. The rectangle is walkable on both floors, so leave the top end open onto the upper floor's <code>walk</code> and the bottom end onto the lower one's. Rails keep everyone from stepping on or off at the sides, and close the end that leads nowhere on each floor.</td>
+<td>Each entry is a flight of stairs. It has its rectangle <code>x0, z0, x1, z1</code>, the direction in which it goes <code>down</code> (<code>+x</code>, <code>-x</code>, <code>+z</code> or <code>-z</code>, with <code>+x</code> by default), the floors that it joins (<code>top</code>, 0 by default, and <code>bottom</code>, <code>top - 1</code> by default), and an optional <code>id</code>. The rectangle is walkable on both floors. Hence, leave the top end open onto the <code>walk</code> of the upper floor and the bottom end onto that of the lower one. Rails keep everyone from stepping on or off at the sides, and they close the end that leads nowhere on each floor.</td>
 </tr>
 <tr>
 <td><code>lifts[]</code></td>
-<td>An elevator: <code>id</code> and <code>label</code>, the car's rectangle <code>cab</code> [x min, z min, x max, z max], the side its doors are on (<code>face</code>: <code>+x</code>, <code>-x</code>, <code>+z</code>, <code>-z</code>; default <code>-x</code>), the door width <code>door</code> (1.2 m), the wall thickness <code>gap</code> between car and landing (0.2 m), the floors it serves <code>levels</code>, the floor the car starts at <code>at</code> (default the highest), and <code>speed</code> (1.2 m/s). Each floor gets a landing door 2.4 m high; the car is big enough for a robot and a few people.</td>
+<td>Each entry is an elevator. It has an <code>id</code> and a <code>label</code>, and the rectangle of the car <code>cab</code> [x min, z min, x max, z max]. <code>face</code> gives the side on which its doors are, which is <code>+x</code>, <code>-x</code>, <code>+z</code> or <code>-z</code> (<code>-x</code> by default). It also has the door width <code>door</code> (1.2 m), the wall thickness <code>gap</code> between car and landing (0.2 m), the floors it serves <code>levels</code>, the floor at which the car starts <code>at</code> (the highest by default), and <code>speed</code> (1.2 m/s). Each floor gets a landing door 2.4 m high, and the car is big enough for a robot and a few people.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="who-goes-where">Who goes where</h3>
-<p>People and robots each have a floor. Someone on another floor is ignored: forces, planners, metrics, sensors and conversations only consider those at about the same height. On a flight of stairs the height changes along the flight, and the floor changes half way.</p>
+<p>People and robots each have a floor, and someone on another floor is ignored. Forces, planners, metrics, sensors and conversations only consider those at about the same height. On a flight of stairs, the height changes along the flight, and the floor changes half way.</p>
 <ul>
-<li><strong>People</strong> take the stairs. A goal on another floor is planned across floors (A* over every floor, changing floor on a flight). They don't use elevators, and never choose a spot inside an elevator car as a random goal.</li>
-<li><strong>Robots</strong> with legs (the humanoid, or <code>"stairs": true</code>) take the stairs too. Robots on wheels take an elevator, and who presses its buttons is set by their <code>autoLift</code>: nobody (a script, ROS or you do it), the robot itself, or people it asks for help. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</li>
+<li><strong>People</strong> take the stairs. A goal on another floor is planned across floors, with A* over every floor that changes floor on a flight. People don't use elevators, and they never choose a spot inside an elevator car as a random goal.</li>
+<li><strong>Robots</strong> with legs (the humanoid, or a robot with <code>"stairs": true</code>) also take the stairs. Robots on wheels take an elevator, and their <code>autoLift</code> sets who presses its buttons. This can be nobody (then a script, ROS or you do it), the robot itself, or the people it asks for help. See <a href="robots.html#robots-and-elevators">Robots and elevators</a>.</li>
 </ul>
 <h3 id="elevators">Elevators</h3>
-<p>A car moves at 1.2 m/s (<code>speed</code>). It closes its doors first (1.2 s), takes whoever is inside with it, and opens its doors on arrival. Calling a car to the floor it already stands at opens its doors. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
-<p>Each landing's call panel is placed on the wall beside the door, flush with the wall's face, on the side with more wall. If there is no wall beside the door (the landing is open on both sides), it stands 0.4 m beside the door frame.</p>
-<p>Elevators and doors are operated from View → Doors and elevators, by clicking a door, with the <code>door</code> and <code>lift</code> <a href="scenario-files.html#events">script events</a>, or from ROS with <code>/sim/control</code>: <code>door &lt;id&gt; open|close|toggle|partial|&lt;0 to 1&gt;</code>, <code>lift &lt;id&gt; &lt;level&gt;</code> (call or send the car), <code>lift &lt;id&gt; open|close|toggle</code>.</p>
-<h3 id="on-the-stairs">On the stairs</h3>
-<p>People, and robots that climb, take one step per tread: about 1.7 steps a second going up and 2 going down, fewer for slow walkers. On the INRIA hall stairs (29 cm treads) that is about 0.5 m/s up and 0.6 m/s down, and less on steeper flights with shallower treads. A flight has as many steps of about 17.5 cm as fit its height, each as deep as its length allows. How people move on them is described in <a href="characters.html#how-they-move">How they move</a>.</p>
-<h3 id="placing-things-on-other-floors">Placing things on other floors</h3>
-<p>Add <code>"level": -1</code> to a region (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>at</code>), a robot's <code>start</code> or <code>goal</code>, or a waypoint (<code>[x, z, level]</code>). Without it, they are on floor 0. In the page, show a floor with View → Floor (or <kbd>PageUp</kbd> / <kbd>PageDown</kbd>): clicks then place things on that floor, and each person and robot is drawn at their own height.</p>
-<p>On ROS 2, <code>/map</code> is the occupancy of floor 0. Poses are 2D, so a robot on another floor appears at its x, y on the same map.</p>
-<h2 id="the-inria-world">The INRIA world</h2>
-<p>The INRIA world (World → Place → ★ INRIA) is a complete example of a building with two floors. Its first floor (<code>levelLabel</code>: First floor, level 0) is traced from the C104 and elevator-area SLAM maps, in their own map frame (<code>x = map x</code>, <code>z = -map y</code>), so <code>/map</code> matches the real map. It has:</p>
+<p>A car moves at 1.2 m/s (<code>speed</code>). It first closes its doors (1.2 s), takes whoever is inside with it, and opens its doors on arrival. Calling a car to the floor at which it already stands opens its doors. Landing doors block the doorway unless the car is at that floor with its doors open.</p>
+<p>The call panel of each landing is placed on the wall beside the door, flush with the face of the wall, on the side with more wall. If there is no wall beside the door (because the landing is open on both sides), the panel stands 0.4 m beside the door frame.</p>
+<p>Elevators and doors are operated from View → Doors and elevators, by clicking a door, or with the <code>door</code> and <code>lift</code> <a href="scenario-files.html#events">script events</a>. From ROS, they are operated with the following commands on <code>/sim/control</code>.</p>
 <ul>
-<li>offices R1–R7 and toilets with doors (ids <code>R1</code>…<code>R7</code>, <code>R4b</code>, <code>Toilet</code>), and a double glass <code>corridor_door</code> between the corridor and the hall by the elevator. Its 0.4 m right leaf (seen from the corridor) is fixed, and the 1.0 m left leaf opens into the hall;</li>
-<li>the lab, one open room with desks and boxes, above the seminar room and sharing its wall with the voids. Its double <code>lab</code> door is as wide as the corridor from the hall (1.85 m) and opens into the lab;</li>
-<li>a lounge with a curved glass wall;</li>
-<li>two voids over the entrance hall, edged with glass balustrades;</li>
-<li>a staircase in the stairwell (<code>stairs_hall</code>) and another by the elevator (<code>stairs_lobby</code>);</li>
-<li>an elevator (<code>lift</code>) that serves both floors;</li>
-<li>a ground floor (level -1) with reception, a cafeteria, a seminar room and the downstairs hall with the exit;</li>
-<li>couches in the downstairs hall, the ground-floor lobby and the corridor beside the elevator, where some people sit.</li>
+<li><code>door &lt;id&gt; open|close|toggle|partial|&lt;0 to 1&gt;|&lt;n&gt;%</code> sets a door.</li>
+<li><code>lift &lt;id&gt; &lt;level&gt;</code> calls or sends the car.</li>
+<li><code>lift &lt;id&gt; open|close|toggle</code> opens or closes the doors of the car.</li>
 </ul>
-<p>The scenario <strong>INRIA: C104 floor and ground floor</strong> (<code>inria_c104</code>, 54 people, 38 of them seated) sends two robots between the floors:</p>
+<h3 id="on-the-stairs">On the stairs</h3>
+<p>People, and robots that climb, take one step per tread. They make about 1.7 steps a second going up and 2 going down, and fewer for slow walkers. On the stairs of the INRIA hall (29 cm treads), this gives about 0.5 m/s up and 0.6 m/s down, and less on steeper flights with shallower treads. A flight has as many steps of about 17.5 cm as fit its height, and each step is as deep as the length of the flight allows. <a href="characters.html#how-they-move">How they move</a> describes how people move on the stairs.</p>
+<h3 id="placing-things-on-other-floors">Placing things on other floors</h3>
+<p>Add <code>"level": -1</code> to a region (<code>spawn</code>, <code>goal</code>, <code>area</code>, <code>at</code>), to a robot's <code>start</code> or <code>goal</code>, or to a waypoint (<code>[x, z, level]</code>). Without it, they are on floor 0. In the page, show a floor with View → Floor (or with <kbd>PageUp</kbd> and <kbd>PageDown</kbd>). Clicks then place things on that floor, and each person and robot is drawn at their own height.</p>
+<p>On ROS 2, <code>/map</code> is the occupancy of floor 0. Poses are 2D, so that a robot on another floor appears at its x, y on the same map.</p>
+<h2 id="the-inria-world">The INRIA world</h2>
+<p>The INRIA world (World → Place → ★ INRIA) is a complete example of a building with two floors. Its first floor (<code>levelLabel</code> First floor, level 0) is traced from the SLAM maps of C104 and of the elevator area. It is in their own map frame (<code>x = map x</code>, <code>z = -map y</code>), so that <code>/map</code> matches the real map. The world has the following parts.</p>
 <ul>
-<li>the humanoid <code>r2</code> walks up the stairs from the entrance hall to R7;</li>
-<li>the wheeled robot <code>r1</code> drives from the lab to the cafeteria below. It cannot press the elevator buttons (<code>"autoLift": "ask"</code>), so at the elevator it asks the people passing through the lobby for help; one of them calls the car, and sends it down once the robot is inside.</li>
+<li>Offices R1–R7 and toilets have doors (with the ids <code>R1</code>…<code>R7</code>, <code>R4b</code> and <code>Toilet</code>).</li>
+<li>A double glass <code>corridor_door</code> stands between the corridor and the hall by the elevator. Seen from the corridor, its right leaf of 0.4 m is fixed, and its left leaf of 1.0 m opens into the hall.</li>
+<li>The lab is one open room with desks and boxes, above the seminar room, and it shares its wall with the voids. Its double <code>lab</code> door is as wide as the corridor from the hall (1.85 m) and opens into the lab.</li>
+<li>A lounge has a curved glass wall.</li>
+<li>Two voids over the entrance hall are edged with glass balustrades.</li>
+<li>One staircase is in the stairwell (<code>stairs_hall</code>), and another is by the elevator (<code>stairs_lobby</code>).</li>
+<li>An elevator (<code>lift</code>) serves both floors.</li>
+<li>The ground floor (level -1) has the reception, a cafeteria, a seminar room and the downstairs hall with the exit.</li>
+<li>Couches stand in the downstairs hall, in the ground-floor lobby and in the corridor beside the elevator, where some people sit.</li>
+</ul>
+<p>The scenario <strong>INRIA: C104 floor and ground floor</strong> (<code>inria_c104</code>, with 54 people, 38 of them seated) sends two robots between the floors.</p>
+<ul>
+<li>The humanoid <code>r2</code> walks up the stairs from the entrance hall to R7.</li>
+<li>The wheeled robot <code>r1</code> drives from the lab to the cafeteria below. It cannot press the elevator buttons (<code>"autoLift": "ask"</code>), so at the elevator it asks the people passing through the lobby for help. One of them calls the car and sends it down once the robot is inside.</li>
 </ul>
 <p>The offices, R7, the cafeteria and the seminar room are busy, and people walk back and forth between the floors on both staircases.</p>
-<h2 id="importing-a-world-mesh">Importing a world mesh</h2>
-<p><code>File → Import world mesh…</code>, or <code>Import mesh…</code> in the World window (with <code>Place</code> set to <code>Custom layout / mesh</code>), takes a 3D model of a real place: a building scan, a CAD export or a game-engine level. <code>Or a file path</code> uses a file served next to the page instead.</p>
+<p>The scenario <strong>INRIA: holding the corridor door</strong> (<code>inria_door_hold</code>) is a single interaction at <code>corridor_door</code>. It is meant for testing a robot that talks to the person who holds a door, for example from a task planner over ROS. It works as follows.</p>
 <ul>
-<li><strong>Formats</strong>: GLB, glTF with embedded data, OBJ, STL.</li>
-<li><strong>Placement</strong>: GLB and glTF are Y-up. STL and most CAD and ROS meshes are Z-up, so tick <code>Z is up</code> (it's set automatically for STL). <code>Scale</code> converts units, for example 0.001 for millimetres. <code>Rotation</code> and <code>Position</code> place it.</li>
-<li><strong>Floor</strong>: the mesh is lowered so its floor surface sits at height 0. The floor is found by casting rays down and taking the median hit.</li>
-<li><strong>Occupancy</strong>: the mesh is sliced between 0.1 m and 1.8 m above the floor and rasterized into a 10 cm occupancy grid. Walls, furniture, door frames and table tops become obstacles for people and robots, and the same grid is published as <code>/map</code> on ROS.</li>
-<li><strong>Walkable area</strong>: defaults to the mesh's footprint. Add rectangles under <code>Walkable area</code> (<code>walk</code>) to restrict it, for example to one floor of a building. The mesh's occupancy applies to floor 0 only.</li>
+<li>The door starts shut. One person, <code>holder-1</code>, stands in the hall by the elevator. At t = 0, they open the door to 35% and hold it for <code>r1</code> ("Here you go."). Nobody else is in the building.</li>
+<li>Shelfy (<code>r1</code>) stands still in the corridor 1.9 m in front of the door and faces it, so that its camera sees the door and the person. Its task is <code>idle</code>, and it has no goal.</li>
+<li>The person accepts when the robot talks to them (<code>"respond": "accept"</code>), and they talk from where they stand (<code>"talkGap": 3</code>). Hence, the robot only turns to face them, and they keep holding the door during the conversation.</li>
+<li>The opening can be set with the % field in View → Doors and elevators, or with <code>/door/hold "corridor_door 70%"</code> or <code>/sim/control "door corridor_door 70%"</code>. It can also be set by a <code>/door/hold</code> that the robot's planner sends after the person agrees (<code>{"door": "corridor_door", "open": "full", "human": "holder-1", ...}</code>). In each case, the person holds the door at the new opening.</li>
+<li>The robot can also ask in words, for example "Could you open the door fully?" or "Open it to 70 percent." (see <a href="#people-holding-doors">Asking in words</a>). The person says "Sure." and holds the door at the new opening.</li>
+<li>Shelfy has a footprint radius of 0.378 m, so it only fits through <code>corridor_door</code> when the door is wide open. Every partial opening is too narrow for it.</li>
+<li>The scenario has no time limit, and it doesn't end by itself.</li>
 </ul>
-<p>Imported meshes are kept in this browser and referenced as <code>import:&lt;file name&gt;</code> in the scenario. For a permanent world, put the file in <code>web/worlds/</code> and reference it by path (<code>"url": "worlds/my_lab.glb"</code>).</p>
-<p>In JSON the mesh is <code>env.model</code>:</p>
+<h2 id="importing-a-world-mesh">Importing a world mesh</h2>
+<p><code>File → Import world mesh…</code>, or <code>Import mesh…</code> in the World window (with <code>Place</code> set to <code>Custom layout / mesh</code>), takes a 3D model of a real place. This can be a building scan, a CAD export or a level from a game engine. <code>Or a file path</code> uses a file served next to the page instead.</p>
+<ul>
+<li><strong>Formats.</strong> GLB, glTF with embedded data, OBJ and STL are supported.</li>
+<li><strong>Placement.</strong> GLB and glTF are Y-up. STL and most CAD and ROS meshes are Z-up, so tick <code>Z is up</code> for them (it is set automatically for STL). <code>Scale</code> converts units, for example 0.001 for millimetres. <code>Rotation</code> and <code>Position</code> place the mesh.</li>
+<li><strong>Floor.</strong> The mesh is lowered so that its floor surface sits at height 0. The floor is found by casting rays down and taking the median hit.</li>
+<li><strong>Occupancy.</strong> The mesh is sliced between 0.1 m and 1.8 m above the floor and rasterized into an occupancy grid of 10 cm. Walls, furniture, door frames and table tops become obstacles for people and robots, and the same grid is published as <code>/map</code> on ROS.</li>
+<li><strong>Walkable area.</strong> By default, it is the footprint of the mesh. Add rectangles under <code>Walkable area</code> (<code>walk</code>) to restrict it, for example to one floor of a building. The occupancy of the mesh applies to floor 0 only.</li>
+</ul>
+<p>Imported meshes are kept in this browser and referenced as <code>import:&lt;file name&gt;</code> in the scenario. For a permanent world, put the file in <code>web/worlds/</code> and reference it by its path (<code>"url": "worlds/my_lab.glb"</code>).</p>
+<p>In JSON, the mesh is <code>env.model</code>, with the following fields.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -709,7 +742,7 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>scale</code></td>
 <td>1</td>
-<td>Units to metres</td>
+<td>Factor from the file's units to metres</td>
 </tr>
 <tr>
 <td><code>rotation</code></td>
@@ -724,24 +757,24 @@ kbd { display: inline-block; min-width: 1.4em; text-align: center; font: 600 12p
 <tr>
 <td><code>zUp</code></td>
 <td>false</td>
-<td>The file is Z-up (CAD, STL, ROS meshes)</td>
+<td>The file is Z-up (CAD, STL, ROS meshes).</td>
 </tr>
 <tr>
 <td><code>ground</code></td>
 <td>true</td>
-<td>Lower the mesh so its floor surface is at height 0; <code>false</code> keeps its own heights</td>
+<td>The mesh is lowered so that its floor surface is at height 0. With <code>false</code>, it keeps its own heights.</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="adding-a-world-to-the-library">Adding a world to the library</h2>
-<p>Add the world to <code>web/worlds/index.json</code>. It then appears in the World window's <code>Place</code> list, marked ★:</p>
+<p>Add the world to <code>web/worlds/index.json</code>, as in the example below. It then appears in the <code>Place</code> list of the World window, marked with ★.</p>
 <div class="hl"><pre><span></span><code><span class="p">[</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;my_lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;My lab&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;custom&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;worlds/my_lab.glb&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scale&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">&quot;lighting&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bright&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
 <span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;key&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor_wide&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Wide corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;preset&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;corridor&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;layout&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;T&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;width&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
 <span class="p">]</span>
 </code></pre></div>
 
-<p>The <code>env</code> can be any environment: a preset with options, a custom layout or a mesh.</p>
+<p>The <code>env</code> can be any environment, such as a preset with options, a custom layout or a mesh.</p>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="conversations.html"><small>Previous</small>Conversations and speech</a><a class="next" href="scenario-files.html"><small>Next</small>Scenario files</a></nav>
 </main>
 </div>

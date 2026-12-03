@@ -289,13 +289,15 @@ export function normObstacle(o) {
 
 // Doors. o.open is how far a door is open: 0 shut, 1 wide open, in between part open (its leaves at that fraction of
 // DOOR_SWING). doorOpening turns a requested state into that number: true / 'open' / 'full', false / 'close',
-// 'partial' (the door's own `partial`, default 0.5) or a number from 0 to 1.
+// 'partial' (the door's own `partial`, default 0.5), a number from 0 to 1, or a percentage ('60%', or a number above 1).
 export const DOOR_SWING = Math.PI / 2 * 0.95;
 export function doorOpening(o, v) {
-  if (v === 'partial') return Math.min(1, Math.max(0, +(o.partial ?? 0.5)));
+  if (v === 'partial') return o.partial == null || o.partial === 'partial' ? 0.5 : doorOpening({}, o.partial);
   if (v === true || v === 'open' || v === 'full') return 1;
   if (v === false || v === 'close' || v === 'closed' || v == null) return 0;
-  const k = +v; return Number.isFinite(k) ? Math.min(1, Math.max(0, k)) : 0;
+  // a percentage: "60%" (or a number above 1, e.g. 60 from ROS, read as per cent)
+  const pct = typeof v === 'string' && /%\s*$/.test(v), k = pct ? parseFloat(v) / 100 : +v;
+  return Number.isFinite(k) ? Math.min(1, Math.max(0, k > 1 && !pct ? k / 100 : k)) : 0;
 }
 // The leaves of a door, in its own frame (front on +z, the doorway along x): { side: -1 hinged at the -x jamb, 1 at
 // the +x jamb; w: width; fixed: it never opens }. Left and right are as seen from the front: -x is left.

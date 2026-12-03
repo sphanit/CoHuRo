@@ -3,24 +3,23 @@
 // frames in parts (posing the scene, drawing it with the GPU finished) and counts draw calls and triangles. Also
 // reports which GPU the browser rendered on, and the page's own frame rate.
 //
-//   node tools/bench_render.mjs                          # INRIA, office, station on the default GPU
+//   node tools/bench_render.mjs                          # INRIA, office, station on the NVIDIA GPU if any, else the browser's
 //   node tools/bench_render.mjs inria_c104 plaza         # only these scenarios
-//   GPU=nvidia node tools/bench_render.mjs               # on the NVIDIA GPU of a hybrid (PRIME) laptop
+//   GPU=default node tools/bench_render.mjs              # on the GPU Chrome picks by itself (see tools/chrome_gpu.mjs)
 //   GPU=swiftshader node tools/bench_render.mjs          # software WebGL, for comparison
 //   QUALITY=high W=1920 H=1080 node tools/bench_render.mjs
 //
 // Needs Node 22+ and Google Chrome or Chromium.
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, extname, normalize, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { chromeGpu, findChrome } from './chrome_gpu.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'ros2_ws', 'src', 'cohuro_bridge', 'web');
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), FRAMES = +(process.env.FRAMES || 120), QUALITY = process.env.QUALITY || 'medium';
-const GPU = process.env.GPU || 'default';
 const keys = process.argv.slice(2).length ? process.argv.slice(2) : ['inria_c104', 'office', 'station'];
 
 // ---- static server for the page (same as tools/check_animation.mjs)
@@ -34,13 +33,10 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
-// ---- headless Chrome on the chosen GPU
-const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser', '/usr/bin/google-chrome'].find(c => c.startsWith('/') ? existsSync(c) : true);
+// ---- headless Chrome on the chosen GPU (GPU=auto | nvidia | default | swiftshader, see chrome_gpu.mjs)
+const chrome = findChrome();
 const prof = await mkdtemp(join(tmpdir(), 'cohuro-bench-'));
-const env = { ...process.env };
-// NVIDIA PRIME render offload: the same variables `prime-run` sets
-if (GPU === 'nvidia') Object.assign(env, { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __VK_LAYER_NV_optimus: 'NVIDIA_only' });
-const gpuFlags = GPU === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'];
+const { env, flags: gpuFlags } = chromeGpu('default');
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, ...gpuFlags,
   '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env });
 const wsUrl = await new Promise((ok, bad) => {

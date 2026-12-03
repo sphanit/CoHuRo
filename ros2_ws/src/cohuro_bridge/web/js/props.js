@@ -310,10 +310,10 @@ function door(w, d, label, o = {}) {
       leaf.add(new THREE.Mesh(new THREE.BoxGeometry(lw - 0.08, H - 0.12, 0.012), MAT.doorGlass).translateY(H / 2));
       leaf.add(mesh(new THREE.BoxGeometry(lw - 0.08, 0.3, 0.016), MAT.doorBand, 0, 1.25, 0));
       for (const [bw, bh, x, y] of [[lw, 0.06, 0, 0.03], [lw, 0.06, 0, H - 0.03], [0.05, H, -lw / 2 + 0.025, H / 2], [0.05, H, lw / 2 - 0.025, H / 2]]) leaf.add(mesh(new THREE.BoxGeometry(bw, bh, 0.04), MAT.steel, x, y, 0));
-      if (!fixed) leaf.add(mesh(new THREE.BoxGeometry(0.03, 0.9, 0.03), MAT.steel, side * (lw / 2 - 0.12), 1.05, 0.05));
+      if (!fixed) for (const z of [-1, 1]) leaf.add(mesh(new THREE.BoxGeometry(0.03, 0.9, 0.03), MAT.steel, -side * (lw / 2 - 0.12), 1.05, z * 0.05));   // a bar on each face, by the free edge
     } else {
       leaf.add(mesh(new THREE.BoxGeometry(lw, H - 0.05, 0.045), MAT.woodDark, 0, (H - 0.05) / 2, 0));
-      if (!fixed) for (const z of [-1, 1]) leaf.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.05), MAT.steel, side * (lw / 2 - 0.14), 1.0, z * 0.04));
+      if (!fixed) for (const z of [-1, 1]) leaf.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.05), MAT.steel, -side * (lw / 2 - 0.14), 1.0, z * 0.04));   // by the free edge
     }
     if (!fixed) leaves.push([pivot, side]);
   }
